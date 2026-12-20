@@ -18,10 +18,11 @@ describe('openapi stubs', () => {
   it('has stubs for Increment 1 services', () => {
     expect(services.sort()).toEqual(['design-svc.yaml', 'identity-svc.yaml', 'project-svc.yaml', 'site-svc.yaml']);
   });
-  it.each(services)('%s is OpenAPI 3.1, versioned /v1, with /healthz', f => {
+  it.each(services)('%s is OpenAPI 3.1, API paths under /v1, /healthz at root', f => {
     expect(docs[f].openapi).toBe('3.1.0');
-    expect(docs[f].servers[0].url).toBe('/v1');
+    expect(docs[f].servers[0].url).toBe('/');
     expect(docs[f].paths['/healthz'].get).toBeDefined();
+    for (const p of Object.keys(docs[f].paths)) expect(p === '/healthz' || p.startsWith('/.well-known/') || p.startsWith('/v1/'), p).toBe(true);
   });
   it.each(Object.keys(docs))('%s: every $ref resolves', f => {
     for (const ref of refs(docs[f])) {

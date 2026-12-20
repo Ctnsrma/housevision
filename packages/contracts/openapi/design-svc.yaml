@@ -1,27 +1,27 @@
 openapi: 3.1.0
 info: { title: design-svc, version: 0.1.0, description: 'FR-GEN, FR-EDT. Stub; filled in during Increment 1. Edits go through validated commands only.' }
-servers: [{ url: /v1 }]
+servers: [{ url: / }]
 security: [{ bearer: [] }]
 paths:
   /healthz:
     get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
-  /projects/{projectId}/design-requests:
+  /v1/projects/{projectId}/design-requests:
     parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
     post: { summary: Request generation (publishes generation.requested), parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }], responses: { '202': { description: Accepted; poll status }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /design-requests/{designRequestId}:
+  /v1/design-requests/{designRequestId}:
     parameters: [{ name: designRequestId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
     get: { summary: Generation status and option ids, responses: { '200': { description: Status }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /designs/{designId}:
+  /v1/designs/{designId}:
     parameters: [{ name: designId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
     get: { summary: Get design (latest layout doc), responses: { '200': { description: Design }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /designs/{designId}/commands:
+  /v1/designs/{designId}/commands:
     parameters: [{ name: designId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
     post: { summary: Apply a validated command (the one edit path), responses: { '200': { description: Applied }, '422': { $ref: 'common.yaml#/components/responses/Problem' }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /designs/{designId}/versions:
+  /v1/designs/{designId}/versions:
     parameters: [{ name: designId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
     get: { summary: List versions, parameters: [{ $ref: 'common.yaml#/components/parameters/Cursor' }, { $ref: 'common.yaml#/components/parameters/Limit' }], responses: { '200': { description: Versions }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
     post: { summary: Save a version (emits design.version_saved), responses: { '201': { description: Version }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /designs/{designId}/versions/{versionId}:
+  /v1/designs/{designId}/versions/{versionId}:
     parameters:
       - { name: designId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
       - { name: versionId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }

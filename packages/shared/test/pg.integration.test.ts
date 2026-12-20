@@ -101,3 +101,23 @@ describe.skipIf(!url)('postgres: outbox + idempotent consumer', () => {
     await expect(handle({ hello: 'world' })).rejects.toBeInstanceOf(NonRetryableError);
   });
 });
+
+describe.skipIf(!url)('postgres: runMigrations', () => {
+  it('applies files once, in order, and is safe to run concurrently', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { runMigrations } = await import('../src');
+    const dir = mkdtempSync(join(tmpdir(), 'mig-'));
+    writeFileSync(join(dir, '002_add.sql'), 'ALTER TABLE mig_t ADD COLUMN b int;');
+    writeFileSync(join(dir, '001_create.sql'), 'CREATE TABLE mig_t (a int);');
+    writeFileSync(join(dir, 'notes.txt'), 'ignored');
+    const pool = new pg.Pool({ connectionString: url, max: 4 });
+    await pool.query('DROP TABLE IF EXISTS mig_t; DROP TABLE IF EXISTS schema_migrations;');
+    const [a, b] = await Promise.all([runMigrations(pool, dir), runMigrations(pool, dir)]);
+    expect([...a, ...b].sort()).toEqual(['001_create.sql', '002_add.sql']);
+    expect(await runMigrations(pool, dir)).toEqual([]);
+    await pool.query('INSERT INTO mig_t (a, b) VALUES (1, 2)');
+    await pool.end();
+  });
+});

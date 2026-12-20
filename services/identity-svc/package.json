@@ -1,0 +1,30 @@
+{
+  "name": "@housevision/identity-svc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "node --import tsx src/main.ts",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.json --noEmit",
+    "grant-role": "node --import tsx src/cli/grant-role.ts"
+  },
+  "dependencies": {
+    "@housevision/contracts": "*",
+    "@housevision/shared": "*",
+    "fastify": "^5.12.0",
+    "tsx": "^4.19.0",
+    "jose": "^5.9.6",
+    "nodemailer": "^6.9.16",
+    "pg": "^8.13.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0",
+    "@types/nodemailer": "^6.4.17",
+    "@types/pg": "^8.11.10"
+  }
+}
