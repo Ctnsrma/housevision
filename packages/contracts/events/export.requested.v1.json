@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/export.requested.v1.json",
+  "title": "export.requested v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "exportId",
+    "versionId",
+    "format"
+  ],
+  "properties": {
+    "exportId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "versionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "svg",
+        "pdf",
+        "gltf",
+        "report_pdf"
+      ]
+    }
+  }
+}

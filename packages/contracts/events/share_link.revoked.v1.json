@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/share_link.revoked.v1.json",
+  "title": "share_link.revoked v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "linkId"
+  ],
+  "properties": {
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "linkId": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/review.requested.v1.json",
+  "title": "review.requested v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "versionId",
+    "reviewers"
+  ],
+  "properties": {
+    "versionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reviewers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    }
+  }
+}

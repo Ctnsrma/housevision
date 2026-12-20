@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/export.ready.v1.json",
+  "title": "export.ready v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "exportId",
+    "url"
+  ],
+  "properties": {
+    "exportId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

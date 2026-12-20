@@ -1,0 +1,32 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { parse } from 'yaml';
+import { OPENAPI_DIR } from '../src';
+
+const docs = Object.fromEntries(readdirSync(OPENAPI_DIR).filter(f => f.endsWith('.yaml'))
+  .map(f => [f, parse(readFileSync(OPENAPI_DIR + f, 'utf8'))]));
+
+function refs(node: unknown, out: string[] = []): string[] {
+  if (Array.isArray(node)) node.forEach(n => refs(n, out));
+  else if (node && typeof node === 'object') for (const [k, v] of Object.entries(node)) k === '$ref' ? out.push(v as string) : refs(v, out);
+  return out;
+}
+const resolve = (doc: any, pointer: string) => pointer.split('/').slice(1).reduce((n, p) => n?.[p], doc);
+
+describe('openapi stubs', () => {
+  const services = Object.keys(docs).filter(f => f !== 'common.yaml');
+  it('has stubs for Increment 1 services', () => {
+    expect(services.sort()).toEqual(['design-svc.yaml', 'identity-svc.yaml', 'project-svc.yaml', 'site-svc.yaml']);
+  });
+  it.each(services)('%s is OpenAPI 3.1, versioned /v1, with /healthz', f => {
+    expect(docs[f].openapi).toBe('3.1.0');
+    expect(docs[f].servers[0].url).toBe('/v1');
+    expect(docs[f].paths['/healthz'].get).toBeDefined();
+  });
+  it.each(Object.keys(docs))('%s: every $ref resolves', f => {
+    for (const ref of refs(docs[f])) {
+      const [file, pointer] = ref.split('#');
+      expect(resolve(file ? docs[file] : docs[f], pointer), ref).toBeDefined();
+    }
+  });
+});

@@ -1,0 +1,21 @@
+openapi: 3.1.0
+info: { title: site-svc, version: 0.1.0, description: 'FR-REQ, FR-SITE. Stub; filled in during Increment 1. Foundation output is advisory.' }
+servers: [{ url: /v1 }]
+security: [{ bearer: [] }]
+paths:
+  /healthz:
+    get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
+  /projects/{projectId}/requirements:
+    parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
+    get: { summary: List requirement versions, responses: { '200': { description: Versions }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    post: { summary: Save a new requirement version (emits requirement.version_saved), parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }], responses: { '201': { description: Version }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /projects/{projectId}/site:
+    parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
+    get: { summary: Get site profile, responses: { '200': { description: Site profile }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    put: { summary: Set site profile (plot, soil, SBC), responses: { '200': { description: Site profile }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /projects/{projectId}/site/foundation-suggestion:
+    parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
+    get: { summary: Advisory foundation suggestion from soil/SBC, responses: { '200': { description: Advisory suggestion }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /rule-sets/{ruleSetVersion}:
+    parameters: [{ name: ruleSetVersion, in: path, required: true, schema: { type: string } }]
+    get: { summary: Get a rule set (setbacks, FAR...), responses: { '200': { description: Rule set }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }

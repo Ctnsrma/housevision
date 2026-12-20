@@ -1,0 +1,23 @@
+openapi: 3.1.0
+info: { title: identity-svc, version: 0.1.0, description: 'FR-IDN. Stub; filled in during Increment 1.' }
+servers: [{ url: /v1 }]
+security: [{ bearer: [] }]
+paths:
+  /healthz:
+    get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
+  /auth/register:
+    post: { security: [], summary: Register a user (emits user.registered), parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }], responses: { '201': { description: Created }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /auth/verify-email:
+    post: { security: [], summary: Verify email with token, responses: { '204': { description: Verified }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /auth/login:
+    post: { security: [], summary: Log in; returns access + refresh tokens, responses: { '200': { description: Tokens }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /auth/refresh:
+    post: { security: [], summary: Rotate refresh token, responses: { '200': { description: Tokens }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /auth/logout:
+    post: { summary: Revoke the current session, responses: { '204': { description: Logged out }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /auth/password-reset:
+    post: { security: [], summary: Request a reset email, responses: { '202': { description: Accepted }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /auth/password-reset/confirm:
+    post: { security: [], summary: Set a new password with reset token, responses: { '204': { description: Done }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /users/me:
+    get: { summary: Current user and platform roles, responses: { '200': { description: User }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
