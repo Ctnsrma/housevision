@@ -1,0 +1,26 @@
+# @housevision/shared
+Cross-cutting helpers every Node service uses. See ADR-006.
+
+| Module | What | Requirement |
+|---|---|---|
+| `logger` | pino JSON logs with `service`, `correlationId`; drops password/token/secret keys, masks emails and phone numbers | NFR-OBS-01, NFR-PRIV-05 |
+| `correlation` | `withCorrelation(id, fn)` / `getCorrelationId()` (AsyncLocalStorage); header `x-correlation-id` | NFR-OBS-01 |
+| `config` | `loadConfig(zodSchema)` — fail fast listing every bad env var; `baseConfigSchema` | — |
+| `errors` | `ProblemError` + `notFound()`, `conflict()`, `fromZod()`…; `toProblem(err)` → RFC 7807, unknown errors become a bare 500 | HLD 4 |
+| `db` | `inTransaction(pool, fn)` over any `pg.Pool` | — |
+| `outbox` | `OUTBOX_DDL`, `enqueueEvent(tx, evt)` in the business transaction, `OutboxRelay` (SKIP LOCKED, backoff, multi-instance safe) | ADR-001, NFR-REL-05 |
+| `consumer` | `PROCESSED_EVENTS_DDL`, `idempotentHandler({pool, consumer, handle})` — dedupe row + effects in one transaction; malformed events throw `NonRetryableError` (dead-letter) | NFR-REL-05 |
+
+```ts
+await inTransaction(pool, async tx => {
+  await tx.query('INSERT INTO projects ...', [...]);
+  await enqueueEvent(tx, createEvent({ type: 'project.created', producer: 'project-svc', correlationId: getCorrelationId()!, data }));
+});
+new OutboxRelay(pool, rabbitPublisher, { logger }).start();
+```
+
+## Tests
+`npm test -w @housevision/shared`. PostgreSQL tests run when `TEST_DATABASE_URL` is set (CI does); locally:
+
+    docker run -d --rm --name hv-test-pg -e POSTGRES_PASSWORD=test -e POSTGRES_DB=hv_test -p 55432:5432 postgres:16
+    TEST_DATABASE_URL=postgres://postgres:test@localhost:55432/hv_test npm test -w @housevision/shared

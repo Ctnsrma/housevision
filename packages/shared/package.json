@@ -1,0 +1,4 @@
+{ "name": "@housevision/shared", "version": "0.1.0", "type": "module", "main": "src/index.ts",
+  "scripts": { "test": "vitest run", "build": "tsc -p tsconfig.json --noEmit" },
+  "dependencies": { "@housevision/contracts": "*", "pg": "^8.13.0", "pino": "^9.5.0", "zod": "^3.23.8" },
+  "devDependencies": { "@types/node": "^22.0.0", "@types/pg": "^8.11.10", "typescript": "^5.5.0", "vitest": "^2.0.0" } }
