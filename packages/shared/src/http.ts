@@ -1,4 +1,4 @@
-import Fastify, { LogController, type FastifyInstance, type FastifyError, type FastifyBaseLogger } from 'fastify';
+import Fastify, { LogController, type FastifyInstance, type FastifyError, type FastifyBaseLogger, type FastifyServerOptions } from 'fastify';
 import { ZodError } from 'zod';
 import { CORRELATION_HEADER, enterCorrelation } from './correlation.js';
 import { toProblem, fromZod, PROBLEM_CONTENT_TYPE, ProblemError, notFound } from './errors.js';
@@ -9,6 +9,8 @@ export interface HttpAppOptions {
   logger: Logger;
   /** Extra readiness checks for /healthz (db ping etc.). Each returns true when healthy. */
   healthChecks?: Record<string, () => Promise<boolean>>;
+  /** Extra Fastify options (trustProxy, bodyLimit...). */
+  fastifyOptions?: Omit<FastifyServerOptions, 'loggerInstance' | 'logger' | 'genReqId'>;
 }
 
 /**
@@ -17,6 +19,7 @@ export interface HttpAppOptions {
  */
 export function createHttpApp(opts: HttpAppOptions): FastifyInstance {
   const app = Fastify({
+    ...opts.fastifyOptions,
     loggerInstance: opts.logger as FastifyBaseLogger,
     logController: new LogController({ disableRequestLogging: true }), // we log one line per request in onResponse
     genReqId: req => {
@@ -41,7 +44,7 @@ export function createHttpApp(opts: HttpAppOptions): FastifyInstance {
     else if ('statusCode' in err && err.statusCode && err.statusCode < 500 && !(err instanceof ProblemError))
       mapped = new ProblemError(err.statusCode, 'bad-request', 'Bad request', err.message);
     const problem = toProblem(mapped, { instance: req.url, correlationId: req.id });
-    if (problem.status >= 500) req.log.error({ err }, 'unhandled error');
+    if (!(mapped instanceof ProblemError)) req.log.error({ err }, 'unhandled error'); // deliberate ProblemErrors are not crashes
     reply.status(problem.status).type(PROBLEM_CONTENT_TYPE).send(problem);
   });
   app.setNotFoundHandler((req, reply) => {

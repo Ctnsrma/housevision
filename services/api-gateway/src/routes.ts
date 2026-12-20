@@ -1,0 +1,26 @@
+export type Upstream = 'identity' | 'project' | 'site' | 'design';
+
+/**
+ * Path -> owning service (HLD 2). Ordered: the first match wins, so nested project resources
+ * owned by other services come before the generic /v1/projects rule.
+ */
+export const ROUTES: { pattern: RegExp; upstream: Upstream }[] = [
+  { pattern: /^\/v1\/(auth|users|admin\/users)(\/|$)/, upstream: 'identity' },
+  { pattern: /^\/v1\/projects\/[^/]+\/(requirements|site)(\/|$)/, upstream: 'site' },
+  { pattern: /^\/v1\/rule-sets(\/|$)/, upstream: 'site' },
+  { pattern: /^\/v1\/projects\/[^/]+\/design-requests(\/|$)/, upstream: 'design' },
+  { pattern: /^\/v1\/(design-requests|designs)(\/|$)/, upstream: 'design' },
+  { pattern: /^\/v1\/(projects|invitations|share-links)(\/|$)/, upstream: 'project' },
+];
+
+export function matchRoute(path: string): Upstream | undefined {
+  return ROUTES.find(r => r.pattern.test(path))?.upstream;
+}
+
+/** Endpoints reachable without an access token; all get the per-IP auth limit (NFR-SEC-09). */
+const PUBLIC = new Set([
+  'POST /v1/auth/register', 'POST /v1/auth/login', 'POST /v1/auth/refresh', 'POST /v1/auth/verify-email',
+  'POST /v1/auth/password-reset', 'POST /v1/auth/password-reset/confirm',
+]);
+export const isPublic = (method: string, path: string) => PUBLIC.has(`${method} ${path}`);
+export const isLogin = (method: string, path: string) => method === 'POST' && path === '/v1/auth/login';

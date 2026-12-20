@@ -1,0 +1,158 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import http from 'node:http';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { generateKeyPair, exportJWK, SignJWT } from 'jose';
+import { createLogger, createTokenVerifier, TOKEN_AUDIENCE, TOKEN_ISSUER } from '@housevision/shared';
+import { buildApp } from '../src/app.js';
+import { readConfig } from '../src/config.js';
+import { MemoryRateLimiter, type RateLimiter } from '../src/rate-limit.js';
+
+const { publicKey, privateKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519', extractable: true });
+const token = (userId = crypto.randomUUID()) =>
+  new SignJWT({ sid: 's', roles: ['user'], acct: 'homeowner', ev: true }).setProtectedHeader({ alg: 'EdDSA', kid: 'k1' })
+    .setSubject(userId).setIssuer(TOKEN_ISSUER).setAudience(TOKEN_AUDIENCE).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+
+// Fake upstream: JWKS + echo of whatever it receives.
+let upstream: FastifyInstance;
+let upstreamUrl: string;
+let hits = 0;
+beforeAll(async () => {
+  upstream = Fastify();
+  upstream.get('/.well-known/jwks.json', async () => ({ keys: [{ ...(await exportJWK(publicKey)), kid: 'k1', alg: 'EdDSA' }] }));
+  upstream.get('/v1/projects/slow', async () => { await new Promise(r => setTimeout(r, 2500)); return {}; });
+  upstream.all('/v1/*', async (req, reply) => {
+    hits++;
+    reply.status(req.url.includes('created') ? 201 : 200).header('x-upstream', 'yes');
+    return { method: req.method, url: req.url, headers: req.headers, body: req.body ?? null };
+  });
+  upstreamUrl = await upstream.listen({ port: 0, host: '127.0.0.1' });
+});
+afterAll(async () => { await upstream?.close(); });
+
+function gateway(env: Record<string, string> = {}, limiter: RateLimiter = new MemoryRateLimiter()) {
+  const config = readConfig({ IDENTITY_URL: upstreamUrl, PROJECT_URL: upstreamUrl, CORS_ORIGINS: 'http://localhost:5173', ...env });
+  const verify = createTokenVerifier({ jwksUrl: `${upstreamUrl}/.well-known/jwks.json` });
+  return buildApp({ config, logger: createLogger({ service: 'api-gateway', level: 'silent' }), verify, limiter });
+}
+
+describe('api-gateway', () => {
+  it('GET /healthz', async () => {
+    expect((await gateway().inject({ url: '/healthz' })).json()).toEqual({ status: 'ok', service: 'api-gateway' });
+  });
+
+  it('proxies public auth calls with body, correlation id and forwarding headers', async () => {
+    const r = await gateway().inject({
+      method: 'POST', url: '/v1/auth/login?x=1', payload: { email: 'a@b.co', password: 'p' },
+      headers: { 'x-correlation-id': 'corr-42' },
+    });
+    expect(r.statusCode).toBe(200);
+    const echo = r.json();
+    expect(echo).toMatchObject({ method: 'POST', url: '/v1/auth/login?x=1', body: { email: 'a@b.co', password: 'p' } });
+    expect(echo.headers['x-correlation-id']).toBe('corr-42');
+    expect(echo.headers['x-forwarded-for']).toBeDefined();
+    expect(r.headers['x-correlation-id']).toBe('corr-42');
+    expect(r.headers['x-upstream']).toBe('yes');
+  });
+
+  it('rejects protected routes without a valid token before reaching the service', async () => {
+    const before = hits;
+    const g = gateway();
+    expect((await g.inject({ url: '/v1/users/me' })).statusCode).toBe(401);
+    expect((await g.inject({ url: '/v1/users/me', headers: { authorization: 'Bearer nope' } })).statusCode).toBe(401);
+    const r = await g.inject({ method: 'POST', url: '/v1/auth/logout' });
+    expect(r.statusCode).toBe(401);
+    expect(r.headers['content-type']).toContain('application/problem+json');
+    expect(hits).toBe(before);
+  });
+
+  it('forwards authenticated requests with the original Authorization and upstream status', async () => {
+    const t = await token();
+    const r = await gateway().inject({ method: 'POST', url: '/v1/projects/created', payload: { name: 'House' }, headers: { authorization: `Bearer ${t}` } });
+    expect(r.statusCode).toBe(201);
+    expect(r.json().headers.authorization).toBe(`Bearer ${t}`);
+    expect(r.json().body).toEqual({ name: 'House' });
+  });
+
+  it('routes by owning service and answers 503 for services not deployed yet', async () => {
+    const auth = { authorization: `Bearer ${await token()}` };
+    const g = gateway();
+    expect((await g.inject({ url: '/v1/projects/p1', headers: auth })).statusCode).toBe(200); // project
+    const site = await g.inject({ url: '/v1/projects/p1/requirements', headers: auth }); // site: no SITE_URL
+    expect(site.statusCode).toBe(503);
+    expect(site.json()).toMatchObject({ title: 'Service unavailable', detail: 'site service is not available' });
+    expect((await g.inject({ url: '/v1/designs/d1', headers: auth })).statusCode).toBe(503); // design
+    expect((await g.inject({ url: '/v1/unknown', headers: auth })).json()).toMatchObject({ status: 404 });
+    expect((await g.inject({ url: '/internal/admin' })).statusCode).toBe(404);
+  });
+
+  it('limits login to 5 per minute per account, regardless of email case', async () => {
+    const g = gateway({ RATE_AUTH_PER_IP_PER_MIN: '100' });
+    const login = (email: string) => g.inject({ method: 'POST', url: '/v1/auth/login', payload: { email, password: 'x' } });
+    for (let i = 0; i < 5; i++) expect((await login(i % 2 ? 'Asha@Example.com' : 'asha@example.com')).statusCode).toBe(200);
+    const blocked = await login('asha@example.com');
+    expect(blocked.statusCode).toBe(429);
+    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+    expect(blocked.json()).toMatchObject({ status: 429 });
+    expect((await login('other@example.com')).statusCode).toBe(200);
+  });
+
+  it('limits public auth endpoints to 20 per minute per IP', async () => {
+    const g = gateway();
+    for (let i = 0; i < 20; i++) await g.inject({ method: 'POST', url: '/v1/auth/password-reset', payload: { email: `u${i}@x.co` } });
+    expect((await g.inject({ method: 'POST', url: '/v1/auth/register', payload: {} })).statusCode).toBe(429);
+  });
+
+  it('limits API calls per user and reports remaining quota', async () => {
+    const g = gateway({ RATE_API_PER_USER_PER_MIN: '3' });
+    const a = { authorization: `Bearer ${await token('11111111-1111-4111-8111-111111111111')}` };
+    const b = { authorization: `Bearer ${await token('22222222-2222-4222-8222-222222222222')}` };
+    const first = await g.inject({ url: '/v1/projects', headers: a });
+    expect(first.headers['ratelimit-remaining']).toBe('2');
+    await g.inject({ url: '/v1/projects', headers: a });
+    await g.inject({ url: '/v1/projects', headers: a });
+    expect((await g.inject({ url: '/v1/projects', headers: a })).statusCode).toBe(429);
+    expect((await g.inject({ url: '/v1/projects', headers: b })).statusCode).toBe(200);
+  });
+
+  it('fails open when the rate limiter is down', async () => {
+    const broken: RateLimiter = { hit: async () => { throw new Error('redis down'); } };
+    expect((await gateway({}, broken).inject({ method: 'POST', url: '/v1/auth/login', payload: { email: 'a@b.co' } })).statusCode).toBe(200);
+  });
+
+  it('maps unreachable and slow upstreams to 502/504 problems', { timeout: 10_000 }, async () => {
+    const auth = { authorization: `Bearer ${await token()}` };
+    const down = await gateway({ PROJECT_URL: 'http://127.0.0.1:1' }).inject({ url: '/v1/projects', headers: auth });
+    expect(down.statusCode).toBe(502);
+    expect(down.json()).toMatchObject({ title: 'Bad gateway', status: 502 });
+    const slow = await gateway({ UPSTREAM_TIMEOUT_MS: '500' }).inject({ url: '/v1/projects/slow', headers: auth });
+    expect(slow.statusCode).toBe(504);
+    expect(slow.json()).toMatchObject({ title: 'Upstream timeout' });
+  });
+
+  it('refuses path tricks that would route differently upstream', async () => {
+    // inject() normalises '..', so send raw request lines over a real socket.
+    const g = gateway();
+    const address = await g.listen({ port: 0, host: '127.0.0.1' });
+    const { port } = new URL(address);
+    const t = await token();
+    try {
+      for (const url of ['/v1/auth/../users/me', '/v1/projects/%2e%2e/x', '/v1/projects//x', '/v1/projects/a%2Fb', '/v1/projects/./x']) {
+        const status = await new Promise<number>((resolve, reject) => {
+          const req = http.request({ host: '127.0.0.1', port, path: url, headers: { authorization: `Bearer ${t}` } }, res => { res.resume(); resolve(res.statusCode!); });
+          req.on('error', reject).end();
+        });
+        expect(status, url).toBe(400);
+      }
+    } finally { await g.close(); }
+  });
+
+  it('sets security headers, no-store on API responses, and CORS for the web origin only', async () => {
+    const g = gateway();
+    const r = await g.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: 'h@x.co' } });
+    expect(r.headers).toMatchObject({ 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'cache-control': 'no-store' });
+    const ok = await g.inject({ method: 'OPTIONS', url: '/v1/projects', headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'POST' } });
+    expect(ok.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    const evil = await g.inject({ method: 'OPTIONS', url: '/v1/projects', headers: { origin: 'https://evil.example', 'access-control-request-method': 'POST' } });
+    expect(evil.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});
