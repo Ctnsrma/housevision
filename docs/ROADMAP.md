@@ -5,7 +5,7 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 - [x] Repo, workspaces, docker-compose, CI skeleton
 - [x] design-engine: types + hard-constraint validators (setback, FAR, envelope, reachability) + tests
 - [x] packages/contracts: event envelope + JSON schemas for events in HLD 4; OpenAPI stubs
-- [ ] packages/shared: logger (JSON + correlationId), config loader (zod), problem+json errors, outbox helper, idempotent consumer helper
+- [x] packages/shared: logger (JSON + correlationId), config loader (zod), problem+json errors, outbox helper, idempotent consumer helper
 - [ ] Service template (Fastify + TS + /healthz + Dockerfile) and generator script
 
 ## Increment 1 — Core (Capstone-I)
