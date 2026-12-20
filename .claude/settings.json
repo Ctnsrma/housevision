@@ -1,6 +1,28 @@
 {
   "permissions": {
-    "allow": ["Bash(npm *)", "Bash(npx *)", "Bash(node *)", "Bash(git status)", "Bash(git diff*)", "Bash(git add *)", "Bash(git commit *)", "Bash(docker compose *)", "Read", "Edit", "Write"],
-    "deny": ["Bash(git push*)", "Bash(rm -rf /*)", "Read(.env)"]
+    "allow": [
+      "Bash(npm *)",
+      "Bash(npx *)",
+      "Bash(node *)",
+      "Bash(git status)",
+      "Bash(git diff*)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(docker compose *)",
+      "Read",
+      "Edit",
+      "Write",
+      "Bash(git push origin *)",
+      "Bash(git checkout *)",
+      "Bash(git switch *)",
+      "Bash(git tag *)",
+      "Bash(git log*)"
+    ],
+    "deny": [
+      "Bash(rm -rf /*)",
+      "Read(.env)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)"
+    ]
   }
 }

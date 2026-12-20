@@ -37,3 +37,6 @@ TypeScript everywhere except `ai-svc` (Python). React + Vite + Three.js/R3F + Ta
 
 ## Definition of done for a backlog item
 Code + tests green + docs/README updated + ADR if a decision was made + roadmap checkbox ticked.
+
+## Git
+Follow `docs/GIT_WORKFLOW.md`: work on a `feat/*` branch, commit when a backlog item is done and tests pass, tag at each phase, push to `origin` (never force-push). Do not commit secrets.
