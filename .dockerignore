@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/test
+**/*.test.ts
+.git
+.github
+.claude
+docs
+apps
+templates
+tools
+**/.env
+**/.env.*
+*.log

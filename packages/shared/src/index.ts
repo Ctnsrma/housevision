@@ -5,3 +5,4 @@ export * from './errors.js';
 export * from './db.js';
 export * from './outbox.js';
 export * from './consumer.js';
+export * from './http.js';
