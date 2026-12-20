@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/estimate.ready.v1.json",
+  "title": "estimate.ready v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "versionId",
+    "lowPaise",
+    "likelyPaise",
+    "highPaise",
+    "priceDate"
+  ],
+  "properties": {
+    "versionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "lowPaise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Money in integer paise"
+    },
+    "likelyPaise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Money in integer paise"
+    },
+    "highPaise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Money in integer paise"
+    },
+    "priceDate": {
+      "type": "string",
+      "format": "date"
+    }
+  }
+}

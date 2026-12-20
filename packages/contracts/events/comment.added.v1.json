@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/comment.added.v1.json",
+  "title": "comment.added v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "threadId",
+    "mentions"
+  ],
+  "properties": {
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "threadId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "commentId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "mentions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "uniqueItems": true
+    }
+  }
+}

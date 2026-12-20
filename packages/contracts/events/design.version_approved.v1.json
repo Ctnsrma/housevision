@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/design.version_approved.v1.json",
+  "title": "design.version_approved v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "versionId",
+    "reviewerId"
+  ],
+  "properties": {
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "designId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "versionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reviewerId": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}

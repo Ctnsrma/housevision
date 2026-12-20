@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/user.registered.v1.json",
+  "title": "user.registered v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "userId",
+    "email"
+  ],
+  "properties": {
+    "userId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "email": {
+      "type": "string",
+      "format": "email"
+    }
+  }
+}

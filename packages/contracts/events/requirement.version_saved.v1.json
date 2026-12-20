@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/requirement.version_saved.v1.json",
+  "title": "requirement.version_saved v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "projectId",
+    "reqVersionId"
+  ],
+  "properties": {
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reqVersionId": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}

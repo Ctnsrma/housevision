@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/member.role_changed.v1.json",
+  "title": "member.role_changed v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "projectId",
+    "userId",
+    "role"
+  ],
+  "properties": {
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "userId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "owner",
+        "architect",
+        "designer",
+        "technician",
+        "viewer"
+      ]
+    },
+    "previousRole": {
+      "type": "string",
+      "enum": [
+        "owner",
+        "architect",
+        "designer",
+        "technician",
+        "viewer"
+      ]
+    }
+  }
+}

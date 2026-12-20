@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/generation.requested.v1.json",
+  "title": "generation.requested v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "designRequestId",
+    "projectId",
+    "reqVersionId",
+    "ruleSetVersion",
+    "priceSnapshotId",
+    "seed"
+  ],
+  "properties": {
+    "designRequestId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reqVersionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "ruleSetVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "priceSnapshotId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}
