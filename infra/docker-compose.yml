@@ -34,4 +34,13 @@ services:
       SMTP_URL: smtp://mailpit:1025
     ports: ["4001:4001"]
     depends_on: [postgres, rabbitmq, mailpit]
+  api-gateway:
+    build: { context: .., dockerfile: services/api-gateway/Dockerfile }
+    profiles: [services]
+    environment:
+      IDENTITY_URL: http://identity-svc:4001
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGINS: http://localhost:5173
+    ports: ["4000:4000"]
+    depends_on: [identity-svc, redis]
 volumes: { pgdata: {}, mongodata: {}, miniodata: {} }
