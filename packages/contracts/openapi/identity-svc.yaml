@@ -1,23 +1,169 @@
 openapi: 3.1.0
-info: { title: identity-svc, version: 0.1.0, description: 'FR-IDN. Stub; filled in during Increment 1.' }
-servers: [{ url: /v1 }]
+info:
+  title: identity-svc
+  version: 0.2.0
+  description: |
+    FR-IDN. Registration, email verification, login, sessions (refresh rotation), password reset, profile, admin deactivation.
+    Access tokens: EdDSA JWT, 5 min (ADR-003, NFR-SEC-05), verify with /.well-known/jwks.json. Refresh tokens: opaque, 30-day session, rotated on use; reuse revokes the session.
+servers: [{ url: / }]
 security: [{ bearer: [] }]
 paths:
   /healthz:
     get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
-  /auth/register:
-    post: { security: [], summary: Register a user (emits user.registered), parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }], responses: { '201': { description: Created }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /auth/verify-email:
-    post: { security: [], summary: Verify email with token, responses: { '204': { description: Verified }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /auth/login:
-    post: { security: [], summary: Log in; returns access + refresh tokens, responses: { '200': { description: Tokens }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /auth/refresh:
-    post: { security: [], summary: Rotate refresh token, responses: { '200': { description: Tokens }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /auth/logout:
-    post: { summary: Revoke the current session, responses: { '204': { description: Logged out }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /auth/password-reset:
-    post: { security: [], summary: Request a reset email, responses: { '202': { description: Accepted }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /auth/password-reset/confirm:
-    post: { security: [], summary: Set a new password with reset token, responses: { '204': { description: Done }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /users/me:
-    get: { summary: Current user and platform roles, responses: { '200': { description: User }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /.well-known/jwks.json:
+    get:
+      security: []
+      summary: Public keys for access-token verification
+      responses: { '200': { description: JWK set, content: { application/json: { schema: { type: object, required: [keys], properties: { keys: { type: array, items: { type: object } } } } } } } }
+  /v1/auth/register:
+    post:
+      security: []
+      summary: Register (FR-IDN-01,05,06,07; NFR-PRIV-04). Same 202 whether or not the email exists; emits user.registered for new users.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RegisterRequest' } } } }
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+  /v1/auth/verify-email:
+    post:
+      security: []
+      summary: Verify email with the emailed token (FR-IDN-02,03; 24 h, single use)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TokenRequest' } } } }
+      responses: { '204': { description: Verified }, '400': { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/auth/verify-email/resend:
+    post:
+      summary: Send a new verification link (FR-IDN-04; max 3 per hour)
+      responses: { '202': { $ref: '#/components/responses/Accepted' }, '429': { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/auth/login:
+    post:
+      security: []
+      summary: Log in (FR-IDN-10,12,13). One 401 message for unknown email, wrong password, locked (5 failures, 15 min) or deactivated account.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LoginRequest' } } } }
+      responses:
+        '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenPair' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+  /v1/auth/refresh:
+    post:
+      security: []
+      summary: Rotate refresh token (NFR-SEC-05). Reusing an old token revokes the session.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RefreshRequest' } } } }
+      responses:
+        '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenPair' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+  /v1/auth/logout:
+    post: { summary: End the current session (FR-IDN-15), responses: { '204': { description: Logged out } } }
+  /v1/auth/logout-all:
+    post: { summary: End every session of the user (FR-IDN-16), responses: { '204': { description: Logged out everywhere } } }
+  /v1/auth/password-reset:
+    post:
+      security: []
+      summary: Request a reset link (FR-IDN-18). Always 202.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email], additionalProperties: false, properties: { email: { type: string, format: email } } } } } }
+      responses: { '202': { $ref: '#/components/responses/Accepted' } }
+  /v1/auth/password-reset/confirm:
+    post:
+      security: []
+      summary: Set a new password with a reset token (FR-IDN-19; 30 min, single use). Ends all sessions (FR-IDN-17).
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token, newPassword], additionalProperties: false, properties: { token: { type: string }, newPassword: { $ref: '#/components/schemas/Password' } } } } } }
+      responses: { '204': { description: Password changed }, '400': { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/users/me:
+    get:
+      summary: Current user (FR-IDN-22)
+      responses: { '200': { description: User, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } } }
+    patch:
+      summary: Edit name / phone (FR-IDN-22). Emits user.updated when the name changes.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UpdateMe' } } } }
+      responses: { '200': { description: User, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } } }
+  /v1/users/me/password:
+    post:
+      summary: Change password with the current one (FR-IDN-20). Ends all other sessions (FR-IDN-17).
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [currentPassword, newPassword], additionalProperties: false, properties: { currentPassword: { type: string }, newPassword: { $ref: '#/components/schemas/Password' } } } } } }
+      responses: { '204': { description: Changed }, '400': { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/users/me/sessions:
+    get:
+      summary: Active sessions (FR-IDN-16)
+      responses: { '200': { description: Sessions, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Session' } } } } } } } }
+  /v1/users/me/sessions/{sessionId}:
+    parameters: [{ name: sessionId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
+    delete: { summary: End one session, responses: { '204': { description: Ended }, '404': { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /v1/users/me/security-events:
+    get:
+      summary: Recent security events (FR-IDN-30)
+      responses: { '200': { description: Events, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/SecurityEvent' } } } } } } } }
+  /v1/admin/users/{userId}/deactivate:
+    parameters: [{ name: userId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
+    post: { summary: Deactivate account and end its sessions (FR-IDN-29; Support, Super Admin), responses: { '204': { description: Deactivated }, '403': { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /v1/admin/users/{userId}/reactivate:
+    parameters: [{ name: userId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
+    post: { summary: Reactivate account (Support, Super Admin), responses: { '204': { description: Reactivated }, '403': { $ref: 'common.yaml#/components/responses/Problem' } } }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
+    Accepted:
+      description: Accepted (deliberately identical for every outcome)
+      content: { application/json: { schema: { type: object, required: [message], properties: { message: { type: string } } } } }
+  schemas:
+    Password: { type: string, minLength: 10, maxLength: 128 }
+    AccountType: { type: string, enum: [homeowner, architect, designer, technician] }
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [name, email, password, accountType, acceptTerms]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        email: { type: string, format: email, maxLength: 254 }
+        password: { $ref: '#/components/schemas/Password' }
+        accountType: { $ref: '#/components/schemas/AccountType' }
+        acceptTerms: { type: boolean, const: true }
+    TokenRequest: { type: object, required: [token], additionalProperties: false, properties: { token: { type: string } } }
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties: { email: { type: string, format: email }, password: { type: string, maxLength: 128 } }
+    RefreshRequest: { type: object, required: [refreshToken], additionalProperties: false, properties: { refreshToken: { type: string } } }
+    TokenPair:
+      type: object
+      required: [accessToken, tokenType, expiresIn, refreshToken, refreshExpiresAt]
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, const: Bearer }
+        expiresIn: { type: integer, description: seconds }
+        refreshToken: { type: string }
+        refreshExpiresAt: { type: string, format: date-time }
+    User:
+      type: object
+      required: [id, name, email, emailVerified, accountType, roles, createdAt]
+      properties:
+        id: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        name: { type: string }
+        email: { type: string, format: email }
+        emailVerified: { type: boolean }
+        phone: { type: [string, 'null'] }
+        accountType: { $ref: '#/components/schemas/AccountType' }
+        roles: { type: array, items: { type: string, enum: [user, support, content_admin, finance, super_admin] } }
+        createdAt: { type: string, format: date-time }
+    UpdateMe:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        phone: { type: [string, 'null'], pattern: '^\+?[0-9]{10,15}$' }
+    Session:
+      type: object
+      required: [id, createdAt, lastUsedAt, expiresAt, current]
+      properties:
+        id: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        userAgent: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        current: { type: boolean }
+    SecurityEvent:
+      type: object
+      required: [type, at]
+      properties:
+        type: { type: string, enum: [registered, login, login_failed, account_locked, logout, password_changed, password_reset, email_verified, session_revoked, refresh_reuse_detected, deactivated, reactivated] }
+        at: { type: string, format: date-time }
+        userAgent: { type: [string, 'null'] }

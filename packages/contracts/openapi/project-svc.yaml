@@ -1,38 +1,38 @@
 openapi: 3.1.0
 info: { title: project-svc, version: 0.1.0, description: 'FR-PRJ. Stub; filled in during Increment 1.' }
-servers: [{ url: /v1 }]
+servers: [{ url: / }]
 security: [{ bearer: [] }]
 paths:
   /healthz:
     get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
-  /projects:
+  /v1/projects:
     get: { summary: List my projects, parameters: [{ $ref: 'common.yaml#/components/parameters/Cursor' }, { $ref: 'common.yaml#/components/parameters/Limit' }], responses: { '200': { description: Page of projects }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
     post: { summary: Create project (emits project.created), parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }], responses: { '201': { description: Created }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /projects/{projectId}:
+  /v1/projects/{projectId}:
     parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
     get: { summary: Get project, responses: { '200': { description: Project }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
     patch: { summary: Update project, responses: { '200': { description: Project }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /projects/{projectId}/archive:
+  /v1/projects/{projectId}/archive:
     parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
     post: { summary: Archive (emits project.archived), responses: { '204': { description: Archived }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /projects/{projectId}/members:
+  /v1/projects/{projectId}/members:
     parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
     get: { summary: List members, responses: { '200': { description: Members }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /projects/{projectId}/members/{userId}:
+  /v1/projects/{projectId}/members/{userId}:
     parameters:
       - { name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
       - { name: userId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
     patch: { summary: Change role (emits member.role_changed), responses: { '200': { description: Member }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
     delete: { summary: Remove member (emits member.removed), responses: { '204': { description: Removed }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /projects/{projectId}/invitations:
+  /v1/projects/{projectId}/invitations:
     parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
     post: { summary: Invite by email, parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }], responses: { '201': { description: Invitation }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /invitations/{token}/accept:
+  /v1/invitations/{token}/accept:
     parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
     post: { summary: Accept invitation (emits member.added), responses: { '200': { description: Member }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /projects/{projectId}/share-links:
+  /v1/projects/{projectId}/share-links:
     parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
     post: { summary: Create share link, responses: { '201': { description: Link }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-  /share-links/{linkId}:
+  /v1/share-links/{linkId}:
     parameters: [{ name: linkId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
     delete: { summary: Revoke share link (emits share_link.revoked), responses: { '204': { description: Revoked }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
