@@ -1,0 +1,15 @@
+digraph G {
+rankdir=TB; nodesep=0.35; ranksep=0.32;
+node [shape=box, style="rounded,filled", fillcolor="#F4F4F4", fontname="Liberation Serif", fontsize=18, margin="0.15,0.07"];
+edge [color="#444444", fontname="Liberation Serif", fontsize=16, arrowsize=0.9];
+a [label="Requirements (plot, floors, budget, rooms)\n+ site profile + regional rules"];
+b [label="Feasibility check\n(setbacks, FAR, minimum room areas)"];
+c [label="Constraint-first layout search\n(seeded genetic algorithm, repair operators)"];
+d [shape=diamond, style="filled", fillcolor="white", label="All hard\nconstraints\nmet?", margin="0.02,0.02"];
+e [label="Multi-objective scoring\n(space · cost · light · adjacency · Vastu)"];
+f [label="Pareto selection and diversity filter"];
+g [label="3–5 explained candidate designs"];
+x [label="Report blocking constraints\nand suggest changes", style="rounded,dashed", fillcolor="white"];
+a->b; b->c [label=" feasible"]; c->d; d->e [label=" yes"]; d->x [label=" none"]; e->f->g;
+b->x [label=" infeasible"];
+}

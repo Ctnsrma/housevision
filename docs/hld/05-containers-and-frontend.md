@@ -1,0 +1,3 @@
+# HLD 5/6 — Containers and frontend
+Containers: web (SPA, static) → api-gateway → services; realtime-gateway (WS); broker; PG, Mongo, Redis, MinIO; observability stack. See `docs/diagrams/arch_report.png`.
+Frontend: React + Vite + TS, Feature-Sliced Design layers (app, pages, widgets, features, entities, shared). Server state: TanStack Query. Client/editor state: Zustand. 3D: R3F; the scene is a pure render of the layout doc; edits go through commands from `packages/design-engine` (same validation as the server). Optimistic apply + server confirm; rollback on reject. Performance budget: interactive on mid-range laptop, instancing + LOD, offscreen worker for heavy computes. WCAG 2.1 AA; keyboard-operable editor.

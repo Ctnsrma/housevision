@@ -1,0 +1,13 @@
+digraph G {
+rankdir=TB; nodesep=0.3; ranksep=0.34;
+node [shape=box, style="rounded,filled", fillcolor="#F4F4F4", fontname="Liberation Serif", fontsize=18, margin="0.15,0.07"];
+edge [color="#444444", fontname="Liberation Serif", fontsize=16, arrowsize=0.9];
+s [shape=plain, style="", label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="5" CELLPADDING="5"><TR><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16">Mouse / touch</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16">Typed command</FONT></TD></TR><TR><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16">AI assistant</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16">Collaborator</FONT></TD></TR></TABLE>>];
+c [label="Edit command (execute / undo)"];
+v [label="Role, layer-lock and plan check"];
+h [shape=diamond, style="filled", fillcolor="white", label="Valid?", margin="0.02,0.02"];
+u [label="Apply to layout; update 2D, 3D, scores, cost"];
+y [label="Replicate to other members (CRDT)"];
+r [label="Reject with explanation", style="rounded,dashed", fillcolor="white"];
+s->c->v->h; h->u [label=" yes"]; h->r [label=" no"]; u->y;
+}

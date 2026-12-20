@@ -1,0 +1,2 @@
+# ADR-001 Event-driven microservices in a monorepo
+Status: accepted. Context: team wants industry-grade, scalable system; side effects (notify, export, estimate) must not block users. Decision: microservices per bounded context with REST + RabbitMQ events + WS gateway, monorepo, services added by increment. Consequences: operational overhead (mitigated by incremental rollout, shared tooling); eventual consistency (mitigated by outbox, idempotency, read models).

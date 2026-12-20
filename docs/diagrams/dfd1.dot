@@ -1,0 +1,37 @@
+digraph G { rankdir=LR; nodesep=0.28; ranksep=1.15; splines=true; newrank=true;
+node [fontname="Liberation Serif", fontsize=12]; edge [fontname="Liberation Serif", fontsize=10, color="#444444"];
+P1 [shape=ellipse, style=filled, fillcolor="#F4F4F4", label="1.0\nManage Accounts\n& Access"];
+P2 [shape=ellipse, style=filled, fillcolor="#F4F4F4", label="2.0\nManage Projects &\nCollaboration"];
+P3 [shape=ellipse, style=filled, fillcolor="#F4F4F4", label="3.0\nProvide AI\nAssistance"];
+P4 [shape=ellipse, style=filled, fillcolor="#F4F4F4", label="4.0\nCapture Requirements\n& Site"];
+P5 [shape=ellipse, style=filled, fillcolor="#F4F4F4", label="5.0\nGenerate & Edit\nDesigns"];
+P6 [shape=ellipse, style=filled, fillcolor="#F4F4F4", label="6.0\nEstimate Costs"];
+P7 [shape=ellipse, style=filled, fillcolor="#F4F4F4", label="7.0\nShare, Export &\nIntegrate"];
+P8 [shape=ellipse, style=filled, fillcolor="#F4F4F4", label="8.0\nManage Billing"];
+P9 [shape=ellipse, style=filled, fillcolor="#F4F4F4", label="9.0\nNotify Users"];
+P10 [shape=ellipse, style=filled, fillcolor="#F4F4F4", label="10.0\nAdminister\nPlatform"];
+D1 [shape=plaintext, label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0"><TR><TD SIDES="TB" BORDER="1" CELLPADDING="5"><FONT POINT-SIZE="12">D1 Accounts</FONT></TD></TR></TABLE>>];
+D2 [shape=plaintext, label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0"><TR><TD SIDES="TB" BORDER="1" CELLPADDING="5"><FONT POINT-SIZE="12">D2 Projects &amp; Teams</FONT></TD></TR></TABLE>>];
+D3 [shape=plaintext, label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0"><TR><TD SIDES="TB" BORDER="1" CELLPADDING="5"><FONT POINT-SIZE="12">D3 Comments</FONT></TD></TR></TABLE>>];
+D4 [shape=plaintext, label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0"><TR><TD SIDES="TB" BORDER="1" CELLPADDING="5"><FONT POINT-SIZE="12">D4 Requirements</FONT></TD></TR></TABLE>>];
+D5 [shape=plaintext, label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0"><TR><TD SIDES="TB" BORDER="1" CELLPADDING="5"><FONT POINT-SIZE="12">D5 Regional Rules</FONT></TD></TR></TABLE>>];
+D6 [shape=plaintext, label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0"><TR><TD SIDES="TB" BORDER="1" CELLPADDING="5"><FONT POINT-SIZE="12">D6 Designs</FONT></TD></TR></TABLE>>];
+D7 [shape=plaintext, label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0"><TR><TD SIDES="TB" BORDER="1" CELLPADDING="5"><FONT POINT-SIZE="12">D7 Price Catalog</FONT></TD></TR></TABLE>>];
+D8 [shape=plaintext, label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0"><TR><TD SIDES="TB" BORDER="1" CELLPADDING="5"><FONT POINT-SIZE="12">D8 Estimates</FONT></TD></TR></TABLE>>];
+D9 [shape=plaintext, label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0"><TR><TD SIDES="TB" BORDER="1" CELLPADDING="5"><FONT POINT-SIZE="12">D9 Knowledge Base</FONT></TD></TR></TABLE>>];
+D10 [shape=plaintext, label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0"><TR><TD SIDES="TB" BORDER="1" CELLPADDING="5"><FONT POINT-SIZE="12">D10 Billing Ledger</FONT></TD></TR></TABLE>>];
+D11 [shape=plaintext, label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0"><TR><TD SIDES="TB" BORDER="1" CELLPADDING="5"><FONT POINT-SIZE="12">D11 Notifications</FONT></TD></TR></TABLE>>];
+D12 [shape=plaintext, label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0"><TR><TD SIDES="TB" BORDER="1" CELLPADDING="5"><FONT POINT-SIZE="12">D12 Share Links</FONT></TD></TR></TABLE>>];
+U [shape=box, style=filled, fillcolor="#FFFFFF", label="Homeowner /\nProfessional"]; G [shape=box, style=filled, fillcolor="#FFFFFF", label="Guest Viewer"]; AD [shape=box, style=filled, fillcolor="#FFFFFF", label="Administrator"]; AC [shape=box, style=filled, fillcolor="#FFFFFF", label="External AI client"];
+GO [shape=box, style=filled, fillcolor="#FFFFFF", label="Google identity"]; LL [shape=box, style=filled, fillcolor="#FFFFFF", label="LLM provider"]; MP [shape=box, style=filled, fillcolor="#FFFFFF", label="Map provider"]; PY [shape=box, style=filled, fillcolor="#FFFFFF", label="Payment provider"]; EM [shape=box, style=filled, fillcolor="#FFFFFF", label="Email provider"]; PS [shape=box, style=filled, fillcolor="#FFFFFF", label="Push service"];
+U->P1 [dir=both,label="account ⇄ session"]; U->P2 [dir=both,label="comments ⇄ reviews"]; U->P3 [dir=both,label="questions ⇄ answers"];
+U->P4 [dir=both,label="requirements ⇄ analysis"]; U->P5 [dir=both,label="edits ⇄ designs"]; U->P6 [dir=both,label="choices ⇄ estimates"];
+U->P8 [dir=both,label="plan ⇄ invoices"]; U->P9 [dir=both,label="preferences ⇄ alerts"];
+G->P7 [dir=both,label="token ⇄ design"]; AC->P7 [dir=both,label="requests ⇄ data"]; AD->P10 [dir=both,label="rules ⇄ reports"];
+P1->GO [dir=both]; P3->LL [dir=both]; P4->MP [dir=both]; P8->PY [dir=both]; P9->EM [dir=both]; P9->PS;
+P3->P4 [label="parsed values",style=dashed]; P4->P5 [label="validated brief",style=dashed]; P5->P6 [label="design versions",style=dashed]; P6->P7 [label="estimates",style=dashed];
+P1->D1 [dir=both]; P2->D2 [dir=both]; P2->D3 [dir=both]; P3->D9 [dir=both]; P4->D4 [dir=both]; D5->P4; P5->D6 [dir=both]; D7->P6; P6->D8 [dir=both]; P7->D12 [dir=both]; P8->D10 [dir=both]; P9->D11 [dir=both];
+P10->D5; P10->D7; P10->D9;
+{rank=same; U; G; AD; AC}
+{rank=same; P1;P2;P3;P4;P5;P6;P7;P8;P9;P10}
+}

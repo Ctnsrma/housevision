@@ -1,0 +1,2 @@
+# ADR-002 Design engine in TypeScript, shared package
+Status: proposed→accepted for build. The engine (constraints, commands, metrics, generation) is `packages/design-engine`, used by browser editor, design-svc and generation-worker so "valid" has one definition. Python only in ai-svc. Generation sits behind a queue contract so it can be rewritten later. Consequence: heavy optimisation in TS; acceptable at this scale.

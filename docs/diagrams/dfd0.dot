@@ -1,0 +1,18 @@
+digraph G { rankdir=LR; nodesep=0.4; ranksep=2.6; splines=true;
+node [fontname="Liberation Serif", fontsize=14]; edge [fontname="Liberation Serif", fontsize=11, dir=both, color="#444444"];
+HV [shape=circle, style=filled, fillcolor="#E4E4E4", fontsize=18, label="0.0\nHouseVision\nSystem", width=1.9, fixedsize=true];
+H [shape=box, style=filled, fillcolor="#FFFFFF", label="Homeowner"]; P [shape=box, style=filled, fillcolor="#FFFFFF", label="Professional\n(Architect, Designer,\nTechnician)"]; G [shape=box, style=filled, fillcolor="#FFFFFF", label="Guest Viewer"]; A [shape=box, style=filled, fillcolor="#FFFFFF", label="Administrator"];
+L [shape=box, style=filled, fillcolor="#FFFFFF", label="LLM provider"]; PAY [shape=box, style=filled, fillcolor="#FFFFFF", label="Payment provider"]; M [shape=box, style=filled, fillcolor="#FFFFFF", label="Email provider"]; GO [shape=box, style=filled, fillcolor="#FFFFFF", label="Google identity"]; MP [shape=box, style=filled, fillcolor="#FFFFFF", label="Map provider"]; PU [shape=box, style=filled, fillcolor="#FFFFFF", label="Push service"]; AI [shape=box, style=filled, fillcolor="#FFFFFF", label="External AI client"];
+H->HV [label="requirements, site data, edits ⇄\ndesigns, 3D model, estimates"];
+P->HV [label="edits, reviews, comments ⇄\ndesigns, review requests"];
+G->HV [label="share token ⇄ read-only design"];
+A->HV [label="rules, prices, documents ⇄\nreports, failed jobs"];
+HV->L [label="de-identified prompts ⇄\nstructured output, answers"];
+HV->PAY [label="payment requests ⇄ signed events"];
+HV->M [label="email messages ⇄ bounce reports"];
+HV->GO [label="sign-in request ⇄ ID token"];
+HV->MP [label="location queries ⇄ map tiles"];
+HV->PU [label="push messages", dir=forward];
+HV->AI [label="scoped data ⇄ tool requests"];
+{rank=same; H; P; G; A}
+}

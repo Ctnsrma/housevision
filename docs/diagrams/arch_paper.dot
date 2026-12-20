@@ -1,0 +1,12 @@
+digraph G {
+rankdir=TB; ratio=auto; nodesep=0.3; ranksep=0.42;
+node [shape=box, style="rounded,filled", fillcolor="#F4F4F4", fontname="Liberation Serif", fontsize=18, margin="0.15,0.08"];
+edge [color="#444444", arrowsize=0.9];
+web [label="Web client\nReact · TypeScript · Three.js"];
+gw [label="Edge: API gateway\nWebSocket gateway · MCP adapter"];
+svc [shape=plain, style="", label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="5" CELLPADDING="5"><TR><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16">Identity</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16">Project</FONT></TD></TR><TR><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16">Requirements &amp; Site</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16"><B>Design (core)</B></FONT></TD></TR><TR><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16">Estimation</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16">Collaboration</FONT></TD></TR><TR><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16">AI (Python)</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16">Export</FONT></TD></TR><TR><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16">Billing</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="16">Notification</FONT></TD></TR></TABLE>>];
+bus [style="filled", fillcolor="#E4E4E4", label="Message broker\nevents and job queues"];
+db [label="PostgreSQL · MongoDB · Redis\nObject storage · pgvector\n(per-service data stores)"];
+ext [style="rounded,dashed", fillcolor="white", label="External: LLM · payment\nemail · maps"];
+web -> gw -> svc; svc -> bus [dir=both]; svc -> db; svc -> ext [style=dashed];
+}

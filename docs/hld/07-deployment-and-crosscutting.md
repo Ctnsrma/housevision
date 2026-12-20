@@ -1,0 +1,5 @@
+# HLD 8/9 — Deployment and cross-cutting
+Local: docker-compose (PG, Mongo, Redis, RabbitMQ, MinIO). Capstone demo: single VM/managed containers, one compose stack, TLS at proxy. Production target: Kubernetes, HPA on queue depth for generation-worker, managed PG/Mongo, CDN for web. CI: lint, type-check, unit, contract, integration (containers), build images; CD to staging on main.
+Security (STRIDE highlights): Spoofing → JWT + short expiry + MFA option; Tampering → TLS, signed webhooks, immutable approved versions; Repudiation → audit event stream; Info disclosure → IDOR checks via project-scoped RBAC default-deny, hashed share tokens; DoS → rate limits, job queue limits, per-plan quotas; Elevation → AI permission intersection, no cross-service DB access, secrets in env/secret store.
+Observability: structured JSON logs, OpenTelemetry traces with correlation id, RED metrics per service, dashboards + alerts on queue depth and error rate.
+Resilience: timeouts, retries with jitter, circuit breakers, bulkheads (generation isolated), graceful degradation (AI/billing/notification down ≠ editing down).

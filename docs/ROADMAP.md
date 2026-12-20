@@ -1,0 +1,42 @@
+# Roadmap and backlog (work top to bottom; tick when done)
+Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan–May 2027).
+
+## Increment 0 — Foundation
+- [x] Repo, workspaces, docker-compose, CI skeleton
+- [x] design-engine: types + hard-constraint validators (setback, FAR, envelope, reachability) + tests
+- [ ] packages/contracts: event envelope + JSON schemas for events in HLD 4; OpenAPI stubs
+- [ ] packages/shared: logger (JSON + correlationId), config loader (zod), problem+json errors, outbox helper, idempotent consumer helper
+- [ ] Service template (Fastify + TS + /healthz + Dockerfile) and generator script
+
+## Increment 1 — Core (Capstone-I)
+- [ ] identity-svc: register, verify email, login, refresh, logout, reset, roles (FR-IDN)
+- [ ] api-gateway: routing, JWT verify, rate limit, correlation id
+- [ ] project-svc: projects, members, invitations, share links, outbox events (FR-PRJ)
+- [ ] site-svc: requirement versions, site profile, rule sets, soil/SBC → foundation suggestion (FR-REQ, FR-SITE)
+- [ ] design-engine: command model (add/move/resize room, walls, openings), undo/redo, metrics (daylight, circulation, adjacency, compactness)
+- [ ] design-engine: seeded NSGA-II generator + diversity filter + tests for determinism and 100% validity
+- [ ] design-svc: store layout (Mongo) + index (PG), versions, generate endpoint, job publish/consume
+- [ ] generation-worker: consume jobs, run engine, publish results
+- [ ] web: app shell, auth pages, project list, requirement form, options gallery
+- [ ] web: 3D viewer (R3F) rendering a layout doc; orbit, sections
+- [ ] Integration test: register → project → requirements → generate → view
+- [ ] Capstone-I demo script + test report
+
+## Increment 2 — Editor and estimation
+- [ ] web editor: select/move/resize, snapping, dimensions, layers, undo/redo, material customization (FR-EDT)
+- [ ] estimation-svc: quantities, price catalog admin, cost range, material suggestions (FR-EST)
+- [ ] admin-bff + admin console: rules, prices, users
+
+## Increment 3 — Collaboration, real time, notifications
+- [ ] collab-svc: comments, mentions, reviews, version-bound approval
+- [ ] realtime-gateway: presence, CRDT sync (Yjs), role/layer-lock enforcement
+- [ ] notification-svc: in-app, email, push, preferences, digests
+- [ ] membership read models + ADR-003 revocation behaviour
+
+## Increment 4 — Billing, AI, export, hardening
+- [ ] billing-svc: plans, checkout, signed webhooks, ledger, entitlements
+- [ ] ai-svc: NL requirement parser (schema output), RAG over pgvector with citations, design assistant via commands, guardrails, MCP adapter
+- [ ] export-worker: drawing (SVG/PDF), model (glTF), report (PDF), share links
+- [ ] Observability, load tests, security review (OWASP/IDOR), accessibility audit
+- [ ] Evaluation plan runs (validity, diversity, NDCG@5, latency, convergence, RAG citation accuracy, SUS)
+- [ ] Deploy + final report + viva prep

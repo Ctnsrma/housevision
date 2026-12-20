@@ -1,0 +1,21 @@
+digraph G {
+rankdir=TB; fontname="Liberation Serif"; nodesep=0.45; ranksep=0.55; compound=true;
+node [shape=box, style="rounded,filled", fillcolor="#F4F4F4", fontname="Liberation Serif", fontsize=14, margin="0.18,0.10"];
+edge [fontname="Liberation Serif", fontsize=12, color="#444444"];
+web [label="Web application\nReact · TypeScript · Three.js (React Three Fiber)"];
+aic [label="External AI clients\n(Model Context Protocol)"];
+subgraph cluster_edge { label="Edge layer"; fontsize=14; style="rounded,dashed"; color="#777777";
+ cdn [label="CDN\n(static assets)"]; gw [label="API Gateway\nauthentication · rate limits · routing"]; rt [label="Realtime Gateway\n(WebSockets)"]; mcp [label="MCP Adapter"]; }
+svc [shape=plain, style="", label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="5" CELLPADDING="5"><TR><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12">Identity &amp; Access</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12">Project &amp; Members</FONT></TD></TR><TR><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12">Requirements &amp; Site</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12"><B>Design (core)</B></FONT></TD></TR><TR><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12">Estimation</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12">Collaboration</FONT></TD></TR><TR><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12">AI Assistance (Python)</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12">Export &amp; Sharing</FONT></TD></TR><TR><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12">Billing</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12">Notification</FONT></TD></TR></TABLE>>];
+svc_t [shape=plaintext, style="", fontsize=14, label="Domain services — one per bounded context (REST + events)"];
+broker [shape=box, style="filled", fillcolor="#E4E4E4", label="Message broker (RabbitMQ)\nevents · job queues"];
+wrk [label="Workers\ngeneration · export · notification"];
+data [shape=plain, style="", label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="5" CELLPADDING="5"><TR><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12">PostgreSQL<BR/>(per-service databases)</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12">MongoDB<BR/>(designs, notifications)</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12">Redis<BR/>(sessions, cache, presence)</FONT></TD><TD BGCOLOR="#F4F4F4"><FONT POINT-SIZE="12">Object storage<BR/>(exports, uploads)</FONT></TD></TR></TABLE>>];
+ext [shape=box, style="rounded,dashed", fillcolor="white", label="External providers\nLLM · payment · email · maps · Google sign-in"];
+web -> cdn; web -> gw; web -> rt [dir=both]; aic -> mcp; mcp -> gw;
+gw -> svc_t [lhead=cluster_s]; rt -> svc_t;
+svc_t -> svc [style=invis];
+svc -> broker [dir=both, label=" events "]; broker -> wrk [label=" jobs "];
+svc -> data [label=" owns data "]; wrk -> data;
+svc -> ext [style=dashed, label=" HTTPS "];
+}

@@ -1,0 +1,2 @@
+# HLD 1 — Architecture style
+Event-driven microservices in a monorepo. REST for the critical path (user waits), RabbitMQ events/jobs for side effects, WebSocket gateway for real time. Services introduced incrementally. Database per service. Principles AP-1..AP-11: outbox, idempotent consumers, stateless services, zero trust, observability (correlation id), contracts first, simplest thing that works. See ADR-001.

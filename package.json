@@ -1,0 +1,13 @@
+{
+  "name": "housevision",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["packages/*", "services/*", "apps/*"],
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "echo \"add eslint in Increment 0\"",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker-compose.yml down"
+  }
+}

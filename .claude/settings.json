@@ -1,0 +1,6 @@
+{
+  "permissions": {
+    "allow": ["Bash(npm *)", "Bash(npx *)", "Bash(node *)", "Bash(git status)", "Bash(git diff*)", "Bash(git add *)", "Bash(git commit *)", "Bash(docker compose *)", "Read", "Edit", "Write"],
+    "deny": ["Bash(git push*)", "Bash(rm -rf /*)", "Read(.env)"]
+  }
+}

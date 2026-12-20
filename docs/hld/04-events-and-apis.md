@@ -1,0 +1,29 @@
+# HLD 4 — Communication and event catalog
+Envelope (all events): `{ id (uuid), type, version, occurredAt (UTC ISO), producer, correlationId, actor?:{userId}, data }`. Routing key = `type`. At-least-once; consumers dedupe on `id`. Schemas live in `packages/contracts/events/*.json`; changing a payload bumps `version` (additive changes only within a version).
+
+| Event | Producer | Consumers | Key data |
+|---|---|---|---|
+| user.registered | identity | notification, billing | userId, email |
+| user.updated | identity | project, collab | userId, displayName |
+| user.deletion.requested | identity | all | userId |
+| project.created | project | site, notification | projectId, ownerId, region |
+| member.added / member.removed / member.role_changed | project | design, collab, ai, estimation, realtime | projectId, userId, role |
+| project.archived | project | design, export | projectId |
+| requirement.version_saved | site | design | projectId, reqVersionId |
+| generation.requested (JOB) | design | generation-worker | designRequestId, reqVersionId, ruleSetVersion, priceSnapshotId, seed |
+| generation.completed | generation-worker | design | designRequestId, candidates[] |
+| generation.failed | generation-worker | design, notification | designRequestId, reason |
+| design.options_ready | design | notification | projectId, designIds |
+| design.version_saved | design | estimation, collab, ai, export | designId, versionId |
+| design.version_approved | collab | design, notification, export | versionId, reviewerId |
+| review.requested | collab | notification | versionId, reviewers |
+| comment.added | collab | notification | threadId, mentions |
+| estimate.ready | estimation | notification, design | versionId, low/likely/high paise |
+| subscription.changed | billing | project, collab, ai, export, notification | userId, planId, entitlements |
+| payment.failed | billing | notification | userId |
+| export.requested (JOB) | design/export API | export-worker | versionId, format |
+| export.ready | export-worker | notification | exportId, url (signed) |
+| share_link.revoked | project | realtime, export | linkId |
+
+Synchronous calls (REST): gateway → services; design → site (rules, cached); collab → design (version exists + hard constraints pass, at approval); sensitive actions → project (not the replica). Timeouts 2 s default, retries with jitter only on idempotent calls, circuit breaker around site/ai/billing.
+API style: versioned `/v1`, JSON, cursor pagination, RFC 7807 problem errors, `Idempotency-Key` header on creates/payments, correlation id header `X-Correlation-Id`.
