@@ -11,6 +11,13 @@ export function withCorrelation<T>(correlationId: string | undefined, fn: () => 
   return store.run({ correlationId: correlationId || randomUUID() }, fn);
 }
 
+/** Bind a correlation id to the rest of the current async context (for framework hooks that cannot wrap a callback). */
+export function enterCorrelation(correlationId: string | undefined): string {
+  const id = correlationId || randomUUID();
+  store.enterWith({ correlationId: id });
+  return id;
+}
+
 export function getCorrelationId(): string | undefined {
   return store.getStore()?.correlationId;
 }
