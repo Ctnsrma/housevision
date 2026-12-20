@@ -1,5 +1,5 @@
 # Requirements index
-The full requirement documents are Claude Docs. Export each as Markdown (Docs menu → Export) into this folder and keep these names, so Claude Code can read them:
+The full requirement documents are Claude Docs, exported to Markdown here (source of truth stays the Claude Doc; each file header names its source). Re-export with `tools/docs-xml-to-md.mjs` (see tools/README.md).
 
 | File to save here | Source doc | Contents |
 |---|---|---|
