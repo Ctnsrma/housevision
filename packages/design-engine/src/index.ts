@@ -5,3 +5,6 @@ export * from './commands';
 export * from './history';
 export * from './metrics';
 export * from './requirements';
+export * from './nsga2';
+export * from './vastu';
+export * from './generator';

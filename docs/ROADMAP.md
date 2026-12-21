@@ -14,7 +14,7 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 - [x] project-svc: projects, members, invitations, share links, outbox events (FR-PRJ)
 - [x] site-svc: requirement versions, site profile, rule sets, soil/SBC → foundation suggestion (FR-REQ, FR-SITE)
 - [x] design-engine: command model (add/move/resize room, walls, openings), undo/redo, metrics (daylight, circulation, adjacency, compactness)
-- [ ] design-engine: seeded NSGA-II generator + diversity filter + tests for determinism and 100% validity
+- [x] design-engine: seeded NSGA-II generator + diversity filter + tests for determinism and 100% validity
 - [ ] design-svc: store layout (Mongo) + index (PG), versions, generate endpoint, job publish/consume
 - [ ] generation-worker: consume jobs, run engine, publish results
 - [ ] web: app shell, auth pages, project list, requirement form, options gallery
