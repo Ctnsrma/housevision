@@ -15,5 +15,11 @@ validateEvent(incoming); // { ok: true } | { ok: false, errors }
 ## APIs (`openapi/`)
 `common.yaml` holds shared pieces (RFC 7807 `Problem`, `X-Correlation-Id`, `Idempotency-Key`, cursor pagination, `/healthz`). One stub per service as it comes online; Increment 1: identity, project, site, design.
 
+## Documents (`schemas/`)
+- `layout.v1.json`: the layout document (design-engine `types.ts`).
+- `command.v1.json`: the edit commands, the one edit path (ADR-012).
+- These check shape only. Whether a design is valid is decided by the design-engine.
+- `validateLayoutDocument(doc)` and `validateCommand(cmd)` return the same result shape as `validateEvent`.
+
 ## Tests
 `npm test -w @housevision/contracts` — checks the catalog matches HLD 4, sample valid/invalid events, and that every OpenAPI `$ref` resolves.
