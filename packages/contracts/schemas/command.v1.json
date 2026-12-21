@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/schemas/command.v1.json",
+  "title": "Layout edit command v1 (packages/design-engine/src/commands.ts): the one edit path for every change",
+  "$ref": "#/$defs/command",
+  "$defs": {
+    "id": { "$ref": "layout.v1.json#/$defs/id" },
+    "coord": { "$ref": "layout.v1.json#/$defs/coord" },
+    "size": { "$ref": "layout.v1.json#/$defs/size" },
+    "level": { "type": "integer", "minimum": 0, "maximum": 3 },
+    "index": { "type": "integer", "minimum": 0 },
+    "command": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["type", "floor", "room"],
+          "properties": { "type": { "const": "addRoom" }, "floor": { "$ref": "#/$defs/level" }, "room": { "$ref": "layout.v1.json#/$defs/room" }, "index": { "$ref": "#/$defs/index" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "roomId"],
+          "properties": { "type": { "const": "removeRoom" }, "roomId": { "$ref": "#/$defs/id" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "roomId", "x", "y"],
+          "properties": { "type": { "const": "moveRoom" }, "roomId": { "$ref": "#/$defs/id" }, "x": { "$ref": "#/$defs/coord" }, "y": { "$ref": "#/$defs/coord" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "roomId", "x", "y", "w", "d"],
+          "properties": { "type": { "const": "resizeRoom" }, "roomId": { "$ref": "#/$defs/id" }, "x": { "$ref": "#/$defs/coord" }, "y": { "$ref": "#/$defs/coord" }, "w": { "$ref": "#/$defs/size" }, "d": { "$ref": "#/$defs/size" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "roomId"],
+          "properties": { "type": { "const": "updateRoom" }, "roomId": { "$ref": "#/$defs/id" }, "roomType": { "type": "string", "minLength": 1, "maxLength": 40 }, "name": { "type": ["string", "null"], "maxLength": 80 } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "floor", "opening"],
+          "properties": { "type": { "const": "addOpening" }, "floor": { "$ref": "#/$defs/level" }, "opening": { "$ref": "layout.v1.json#/$defs/opening" }, "index": { "$ref": "#/$defs/index" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "openingId"],
+          "properties": { "type": { "const": "updateOpening" }, "openingId": { "$ref": "#/$defs/id" }, "room": { "$ref": "#/$defs/id" }, "side": { "$ref": "layout.v1.json#/$defs/side" }, "offset": { "type": "number", "minimum": 0, "maximum": 10000 }, "width": { "$ref": "#/$defs/size" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "openingId"],
+          "properties": { "type": { "const": "removeOpening" }, "openingId": { "$ref": "#/$defs/id" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "level"],
+          "properties": { "type": { "const": "addFloor" }, "level": { "$ref": "#/$defs/level" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "level"],
+          "properties": { "type": { "const": "removeFloor" }, "level": { "$ref": "#/$defs/level" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "roomId"],
+          "properties": { "type": { "const": "setEntrance" }, "roomId": { "$ref": "#/$defs/id" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "commands"],
+          "properties": { "type": { "const": "batch" }, "label": { "type": "string", "maxLength": 120 }, "commands": { "type": "array", "minItems": 1, "maxItems": 500, "items": { "$ref": "#/$defs/command" } } } }
+      ]
+    }
+  }
+}
