@@ -32,7 +32,7 @@ export const requirementDocument = z.object({
     livingDining: z.enum(['combined', 'separate']),
     parkingSlots: z.number().int().min(0).max(6),
     extras: z.array(z.enum(EXTRA_ROOMS)).max(20).default([]),
-    minSizes: z.record(z.enum(ROOM_TYPES), num.positive().max(100_000)).default({}),
+    minSizes: z.partialRecord(z.enum(ROOM_TYPES), num.positive().max(100_000)).default({}),
     floorPlacements: z.array(z.object({ room: z.enum(ROOM_TYPES), floor: z.number().int().min(0).max(3) }).strict()).max(30).default([]),
   }).strict(),
   style: z.enum(STYLES),
@@ -48,7 +48,7 @@ export const requirementDocument = z.object({
 export type RequirementDocument = z.infer<typeof requirementDocument>;
 
 /** Draft documents are free-form while the user types; only their size is bounded. */
-export const draftDocument = z.record(z.unknown()).refine(d => JSON.stringify(d).length <= 32_768, 'draft is too large');
+export const draftDocument = z.record(z.string(), z.unknown()).refine(d => JSON.stringify(d).length <= 32_768, 'draft is too large');
 
 const zodErrors = (e: z.ZodError) => e.issues.map(i => ({ path: '/' + i.path.join('/'), message: i.message }));
 

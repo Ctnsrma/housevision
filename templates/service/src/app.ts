@@ -11,8 +11,8 @@ export function buildApp({ config, logger }: Deps) {
   const app = createHttpApp({ service: config.SERVICE_NAME, logger });
 
   // Routes are versioned under /v1 (HLD 4); contract: packages/contracts/openapi/__NAME__.yaml
-  app.register(async v1 => {
-    // v1.get('/things/:id', async req => { ... });
+  app.register(async _v1 => {
+    // _v1.get('/things/:id', async req => { ... });
   }, { prefix: '/v1' });
 
   return app;

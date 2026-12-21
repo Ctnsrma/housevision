@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Local shortcut: every check CI runs, with independent parts side by side. Prints one summary per part.
+# Suites that share the test databases or broker run one after another inside a single group.
+cd "$(dirname "$0")/.." || exit 1
+: "${TEST_DATABASE_URL:=postgres://postgres:test@localhost:55432/hv_test}"
+: "${TEST_AMQP_URL:=amqp://guest:guest@localhost:55672}"
+: "${TEST_MONGO_URL:=mongodb://localhost:57017}"
+: "${TEST_REDIS_URL:=redis://localhost:56379}"
+export TEST_DATABASE_URL TEST_AMQP_URL TEST_MONGO_URL TEST_REDIS_URL NO_COLOR=1
+
+suites() { local rc=0 out; for w in "$@"; do out=$(npm test -w "@housevision/$w" 2>&1) || { rc=1; echo "$out" | tail -80; }; echo "$w: $(echo "$out" | grep -E '^ +Tests ' | xargs)"; done; return $rc; }
+
+suites shared identity-svc api-gateway project-svc site-svc design-svc generation-worker integration-tests & a=$!
+{ suites contracts web design-engine && node --test tools/test/*.test.mjs | grep -E '^. (pass|fail)'; } & b=$!
+{ out=$(npm run build 2>&1) && echo "build: ok" || { echo "$out" | grep -E "error|Error" | head -40; false; }; } & c=$!
+{ out=$(npm run lint 2>&1) && echo "lint: ok" || { echo "$out" | tail -60; false; }; } & d=$!
+rc=0; for p in $a $b $c $d; do wait "$p" || rc=1; done
+[ $rc = 0 ] && echo "ALL GREEN" || echo "FAILED"
+exit $rc

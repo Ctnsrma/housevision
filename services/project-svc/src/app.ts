@@ -54,7 +54,7 @@ const S = {
     shows: z.object({
       model3d: z.boolean().default(true), plans2d: z.boolean().default(true),
       estimate: z.boolean().default(false), siteAnalysis: z.boolean().default(false),
-    }).strict().default({}),
+    }).strict().prefault({}),
     expiresAt: z.string().datetime().nullable().optional(),
   }).strict(),
 };

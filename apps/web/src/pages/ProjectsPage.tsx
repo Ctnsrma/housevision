@@ -58,7 +58,7 @@ function NewProject({ onClose }: { onClose: () => void }) {
     if (!name.trim()) { setError('Give the project a name'); return; }
     try {
       const p = await create.mutateAsync({ input: { name: name.trim(), region }, key: key.current });
-      navigate(`/projects/${p.id}`);
+      void navigate(`/projects/${p.id}`);
     } catch (err) { setError(describeError(err)); }
   }
   return (

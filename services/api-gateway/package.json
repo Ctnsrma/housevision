@@ -17,12 +17,12 @@
     "@fastify/reply-from": "^12.0.0",
     "@fastify/cors": "^10.0.1",
     "ioredis": "^5.4.1",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.5.0",
-    "vitest": "^2.0.0",
+    "vitest": "^5.1.2",
     "jose": "^5.9.6"
   }
 }

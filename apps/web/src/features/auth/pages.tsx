@@ -20,7 +20,7 @@ export function LoginPage() {
     setBusy(true); setError(undefined);
     try {
       await login(email.trim(), password);
-      navigate(from, { replace: true });
+      void navigate(from, { replace: true });
     } catch (err) {
       // One message for every failed login, as the server does (no account enumeration).
       setError(err instanceof ApiError && err.status === 401 ? 'Email or password is incorrect, or the account is locked. Try again in a few minutes.' : describeError(err));

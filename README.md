@@ -4,6 +4,7 @@ AI-based parametric house design and interactive 3D visualization. Start with `C
     npm install
     npm test            # all workspaces + tooling tests; set TEST_DATABASE_URL, TEST_AMQP_URL, TEST_MONGO_URL
                         # (and TEST_REDIS_URL) to include the database, broker and end-to-end tests
+    npm run lint        # also: npm run audit; bash tools/test-all.sh runs every CI check side by side
     npm run infra:up    # PG, Mongo, Redis, RabbitMQ, Mailpit (dev passwords only)
 
 ## Demo
