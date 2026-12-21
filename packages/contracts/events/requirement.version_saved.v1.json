@@ -16,6 +16,22 @@
     "reqVersionId": {
       "type": "string",
       "format": "uuid"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "complete": {
+      "type": "boolean",
+      "description": "true when the version passed all hard checks and was marked complete (FR-REQ-28); only complete versions can be generated from"
+    },
+    "supersedes": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "previous version id; designs from it become outdated (FR-REQ-29)"
     }
   }
 }

@@ -174,7 +174,7 @@ describe.skipIf(!url)('project-svc (PostgreSQL)', () => {
     it('membership endpoint reports role and state for other services', async () => {
       const owner = await user();
       const p = await createProject(owner);
-      expect((await call('GET', `/projects/${p.id}/membership`, owner)).json()).toEqual({ projectId: p.id, userId: owner.id, role: 'owner', state: 'active', status: 'draft' });
+      expect((await call('GET', `/projects/${p.id}/membership`, owner)).json()).toEqual({ projectId: p.id, userId: owner.id, role: 'owner', state: 'active', status: 'draft', region: 'IN-PB-LDH' });
     });
   });
 

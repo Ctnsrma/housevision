@@ -108,7 +108,7 @@ export class ProjectsService {
   /** ADR-003: other services ask this for sensitive actions. */
   async membership(user: AuthUser, projectId: string) {
     const a = await access(this.d.pool, projectId, user.userId);
-    return { projectId, userId: user.userId, role: a.role, state: a.state, status: a.project.status };
+    return { projectId, userId: user.userId, role: a.role, state: a.state, status: a.project.status, region: a.project.region };
   }
 
   /** FR-PRJ-14, 13. */

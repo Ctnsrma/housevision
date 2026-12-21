@@ -185,13 +185,14 @@ components:
             purgeAt: { type: [string, 'null'], format: date-time }
     Membership:
       type: object
-      required: [projectId, userId, role, state, status]
+      required: [projectId, userId, role, state, status, region]
       properties:
         projectId: { $ref: 'common.yaml#/components/schemas/Uuid' }
         userId: { $ref: 'common.yaml#/components/schemas/Uuid' }
         role: { $ref: '#/components/schemas/Role' }
         state: { $ref: '#/components/schemas/State' }
         status: { $ref: '#/components/schemas/Status' }
+        region: { type: string, description: 'Project region; site-svc picks the rule set from it' }
     Member:
       type: object
       required: [userId, role, joinedAt]

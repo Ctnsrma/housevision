@@ -1,21 +1,242 @@
 openapi: 3.1.0
-info: { title: site-svc, version: 0.1.0, description: 'FR-REQ, FR-SITE. Stub; filled in during Increment 1. Foundation output is advisory.' }
+info:
+  title: site-svc
+  version: 0.2.0
+  description: >
+    Requirements (FR-REQ) and site analysis (FR-SITE-01..16). Feasibility is decided by the deterministic
+    design-engine (checkRequirement), never by a model. Permissions follow docs/requirements/ROLES.md and are
+    checked against project-svc's /membership on every call; a project the caller cannot see is 404.
+    Every site analysis result is ADVISORY (FR-SITE-15): a soil test and structural design by a qualified
+    engineer are required. Seeded rule-set values are PLACEHOLDERS until replaced with regional data.
 servers: [{ url: / }]
 security: [{ bearer: [] }]
 paths:
   /healthz:
     get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
+
   /v1/projects/{projectId}/requirements:
-    parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    get: { summary: List requirement versions, responses: { '200': { description: Versions }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-    post: { summary: Save a new requirement version (emits requirement.version_saved), parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }], responses: { '201': { description: Version }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: Requirement versions, newest first (FR-REQ-30; all members)
+      parameters: [{ $ref: 'common.yaml#/components/parameters/Cursor' }, { $ref: 'common.yaml#/components/parameters/Limit' }]
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { type: object, required: [items, nextCursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/RequirementVersionSummary' } }, nextCursor: { type: [string, 'null'] } } } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+    post:
+      summary: >
+        Save a new immutable version (Owner, Architect). complete=true is refused with 422 while any hard check fails
+        (FR-REQ-28) or while AI-prefilled values are unconfirmed (FR-REQ-31). Changing setbackOverride needs an Architect
+        and a justification (FR-REQ-32). Emits requirement.version_saved; designs from older versions become outdated (FR-REQ-29).
+      parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [document], additionalProperties: false, properties: { document: { $ref: '#/components/schemas/RequirementDocument' }, complete: { type: boolean, default: false } } } } }
+      responses:
+        '201': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/RequirementVersion' } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+  /v1/projects/{projectId}/requirements/draft:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: The autosaved draft (FR-REQ-27; all members). 404 when none.
+      responses: { '200': { description: Draft, content: { application/json: { schema: { $ref: '#/components/schemas/Draft' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+    put:
+      summary: Autosave the form (Owner, Architect). Partial documents are accepted; the answer carries per-field errors (FR-REQ-20) and, once complete enough, the feasibility check.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [document], properties: { document: { type: object } } } } } }
+      responses: { '200': { description: Draft, content: { application/json: { schema: { $ref: '#/components/schemas/Draft' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/projects/{projectId}/requirements/latest:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: Latest version; ?complete=true for the latest complete one. 404 when none.
+      parameters: [{ name: complete, in: query, schema: { type: boolean } }]
+      responses: { '200': { description: Version, content: { application/json: { schema: { $ref: '#/components/schemas/RequirementVersion' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/projects/{projectId}/requirements/{versionId}:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }, { name: versionId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
+    get: { summary: One version, responses: { '200': { description: Version, content: { application/json: { schema: { $ref: '#/components/schemas/RequirementVersion' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+
   /v1/projects/{projectId}/site:
-    parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    get: { summary: Get site profile, responses: { '200': { description: Site profile }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-    put: { summary: Set site profile (plot, soil, SBC), responses: { '200': { description: Site profile }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: Site profile with regional defaults applied and labelled (FR-SITE-07, 09; all members). 404 when never set.
+      responses: { '200': { description: Site profile, content: { application/json: { schema: { $ref: '#/components/schemas/SiteProfile' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+    put:
+      summary: Set orientation and soil (Owner, Architect, Technician)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SiteInput' } } } }
+      responses: { '200': { description: Site profile, content: { application/json: { schema: { $ref: '#/components/schemas/SiteProfile' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
   /v1/projects/{projectId}/site/foundation-suggestion:
-    parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    get: { summary: Advisory foundation suggestion from soil/SBC, responses: { '200': { description: Advisory suggestion }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: >
+        ADVISORY foundation suggestion, risks and seismic zone (FR-SITE-10..16). floors and constructionType default to the
+        latest requirement version; 422 when neither is available. Unset soil values use conservative regional defaults.
+      parameters:
+        - { name: floors, in: query, schema: { type: integer, minimum: 1, maximum: 4 } }
+        - { name: constructionType, in: query, schema: { $ref: '#/components/schemas/ConstructionType' } }
+      responses: { '200': { description: Advisory result, content: { application/json: { schema: { $ref: '#/components/schemas/FoundationSuggestion' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/projects/{projectId}/site/rules:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: The regional rule set applied to this project (FR-REQ-26; all members)
+      responses: { '200': { description: Rule set, content: { application/json: { schema: { $ref: '#/components/schemas/RuleSet' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
   /v1/rule-sets/{ruleSetVersion}:
-    parameters: [{ name: ruleSetVersion, in: path, required: true, schema: { type: string } }]
-    get: { summary: Get a rule set (setbacks, FAR...), responses: { '200': { description: Rule set }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ name: ruleSetVersion, in: path, required: true, schema: { type: string, pattern: '^[A-Z]{2}(-[A-Z0-9]+)*@[0-9]+$' }, example: 'IN@1' }]
+    get:
+      summary: A rule set by version; versions are immutable, so callers cache by version (HLD 3)
+      responses: { '200': { description: Rule set, content: { application/json: { schema: { $ref: '#/components/schemas/RuleSet' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+
+components:
+  parameters:
+    ProjectId: { name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
+  schemas:
+    Unit: { type: string, enum: [ft, m], description: 'Lengths in the unit, areas in unit squared (FR-REQ-02)' }
+    ConstructionType: { type: string, enum: [rcc_frame, load_bearing, steel_frame, prefab] }
+    Setbacks:
+      type: object
+      required: [front, rear, left, right]
+      additionalProperties: false
+      properties: { front: { type: number, minimum: 0 }, rear: { type: number, minimum: 0 }, left: { type: number, minimum: 0 }, right: { type: number, minimum: 0 } }
+    RequirementDocument:
+      type: object
+      additionalProperties: false
+      required: [unit, plot, builtUpArea, floors, budgetPaise, budgetIncludesInteriors, constructionType, rooms, style, priorities, vastu]
+      properties:
+        unit: { $ref: '#/components/schemas/Unit' }
+        plot: { type: object, required: [width, depth], additionalProperties: false, properties: { width: { type: number, exclusiveMinimum: 0 }, depth: { type: number, exclusiveMinimum: 0 } } }
+        builtUpArea: { type: number, exclusiveMinimum: 0, description: Total across all floors (FR-REQ-04) }
+        floors: { type: integer, minimum: 1, maximum: 4, description: 'FR-REQ-05 (TBD-4 pending: 1-4 assumed)' }
+        budgetPaise: { type: integer, minimum: 0 }
+        budgetIncludesInteriors: { type: boolean }
+        constructionType: { $ref: '#/components/schemas/ConstructionType' }
+        rooms:
+          type: object
+          additionalProperties: false
+          required: [bedrooms, bathrooms, kitchens, attachedBathrooms, livingDining, parkingSlots]
+          properties:
+            bedrooms: { type: integer, minimum: 0, maximum: 12 }
+            bathrooms: { type: integer, minimum: 0, maximum: 12 }
+            kitchens: { type: integer, minimum: 0, maximum: 4 }
+            attachedBathrooms: { type: integer, minimum: 0, maximum: 12 }
+            livingDining: { type: string, enum: [combined, separate] }
+            parkingSlots: { type: integer, minimum: 0, maximum: 6 }
+            extras: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/ExtraRoom' } }
+            minSizes: { type: object, additionalProperties: { type: number, exclusiveMinimum: 0 }, description: room type -> minimum area }
+            floorPlacements: { type: array, maxItems: 30, items: { type: object, required: [room, floor], properties: { room: { type: string }, floor: { type: integer, minimum: 0, maximum: 3 } } } }
+        style: { type: string, enum: [modern, contemporary, traditional, minimalist, indo_contemporary, colonial] }
+        priorities: { type: array, items: { type: string, enum: [budget, space, light, vastu] }, minItems: 4, maxItems: 4, uniqueItems: true, description: Most important first (FR-REQ-17) }
+        vastu: { type: boolean }
+        notes: { type: string, maxLength: 1000 }
+        aiPrefilled: { type: array, items: { type: string }, description: Field paths filled by AI and not yet confirmed (FR-REQ-31) }
+        setbackOverride:
+          allOf: [{ $ref: '#/components/schemas/Setbacks' }]
+          type: object
+          required: [justification]
+          properties: { justification: { type: string, minLength: 10, maxLength: 2000 } }
+    ExtraRoom: { type: string, enum: [puja, study, store, balcony, utility, guest] }
+    Issue:
+      type: object
+      required: [code, severity, message, fields, suggestions]
+      properties:
+        code: { type: string }
+        severity: { type: string, enum: [hard, soft] }
+        message: { type: string }
+        fields: { type: array, items: { type: string } }
+        suggestions: { type: array, items: { type: string } }
+    Check:
+      type: object
+      required: [valid, issues, figures, ruleSetVersion]
+      properties:
+        valid: { type: boolean }
+        issues: { type: array, items: { $ref: '#/components/schemas/Issue' } }
+        figures: { type: object, description: Areas in the document's unit squared; minCostPaise integer paise }
+        ruleSetVersion: { type: string }
+    RequirementVersionSummary:
+      type: object
+      required: [id, version, complete, valid, createdBy, createdAt]
+      properties:
+        id: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        version: { type: integer, minimum: 1 }
+        complete: { type: boolean }
+        valid: { type: boolean }
+        createdBy: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        createdAt: { type: string, format: date-time }
+    RequirementVersion:
+      allOf:
+        - { $ref: '#/components/schemas/RequirementVersionSummary' }
+        - type: object
+          required: [projectId, document, check]
+          properties:
+            projectId: { $ref: 'common.yaml#/components/schemas/Uuid' }
+            document: { $ref: '#/components/schemas/RequirementDocument' }
+            check: { $ref: '#/components/schemas/Check' }
+    Draft:
+      type: object
+      required: [document, fieldErrors, check, updatedAt, updatedBy]
+      properties:
+        document: { type: object }
+        fieldErrors: { type: array, items: { type: object, required: [path, message], properties: { path: { type: string }, message: { type: string } } } }
+        check: { oneOf: [{ $ref: '#/components/schemas/Check' }, { type: 'null' }] }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { $ref: 'common.yaml#/components/schemas/Uuid' }
+    SoilType: { type: string, enum: [sandy, clayey, silty, gravelly, rocky, expansive, unknown] }
+    Sourced:
+      type: object
+      required: [value, source]
+      properties:
+        value: {}
+        source: { type: string, enum: [user, report, default], description: FR-SITE-09 }
+        assumed: { type: boolean, description: true when a regional default stands in for an unknown value (FR-SITE-07) }
+    SiteInput:
+      type: object
+      additionalProperties: false
+      required: [northDeg, roadSides]
+      properties:
+        northDeg: { type: number, minimum: 0, exclusiveMaximum: 360, description: 'Degrees clockwise from the plot axis front->rear (design-engine +y) to true north; 0 = rear faces north (FR-SITE-01)' }
+        roadSides: { type: array, minItems: 1, maxItems: 4, uniqueItems: true, items: { type: string, enum: [front, rear, left, right] }, description: FR-SITE-02 }
+        soilType: { $ref: '#/components/schemas/SoilType' }
+        sbcKnPerM2: { type: number, exclusiveMinimum: 0, maximum: 5000, description: Safe bearing capacity from a soil test (FR-SITE-05) }
+        groundwaterDepthM: { type: number, minimum: 0, maximum: 500 }
+        sources: { type: object, description: "Optional per-field source: user (default) or report. Report values were confirmed by the user (FR-SITE-08).", additionalProperties: { type: string, enum: [user, report] } }
+    SiteProfile:
+      type: object
+      required: [projectId, northDeg, roadSides, soilType, sbcKnPerM2, groundwaterDepthM, updatedAt, updatedBy, advisory]
+      properties:
+        projectId: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        northDeg: { type: number }
+        roadSides: { type: array, items: { type: string } }
+        soilType: { $ref: '#/components/schemas/Sourced' }
+        sbcKnPerM2: { $ref: '#/components/schemas/Sourced' }
+        groundwaterDepthM: { $ref: '#/components/schemas/Sourced' }
+        advisory: { type: string }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { $ref: 'common.yaml#/components/schemas/Uuid' }
+    FoundationSuggestion:
+      type: object
+      required: [advisory, disclaimer, foundation, reasons, risks, seismicZone, earthquakeResistantRequired, soilTestRecommended, assumedValues, inputs, ruleSetVersion]
+      properties:
+        advisory: { const: true }
+        disclaimer: { type: string, description: Shown on every result (FR-SITE-15) }
+        foundation: { type: string, enum: [isolated, combined, raft, pile] }
+        reasons: { type: array, items: { type: string }, minItems: 1 }
+        risks: { type: array, items: { type: object, required: [code, severity, message], properties: { code: { type: string }, severity: { type: string, enum: [low, medium, high] }, message: { type: string } } } }
+        seismicZone: { type: string, enum: [II, III, IV, V] }
+        earthquakeResistantRequired: { type: boolean }
+        soilTestRecommended: { type: boolean }
+        assumedValues: { type: array, items: { type: string } }
+        inputs: { type: object }
+        ruleSetVersion: { type: string }
+    RuleSet:
+      type: object
+      required: [version, region, placeholder, setbacks, maxFar, minRoomArea, seismicZone]
+      properties:
+        version: { type: string, example: 'IN@1' }
+        region: { type: string }
+        placeholder: { type: boolean, description: true until the values are replaced with sourced regional data }
+        source: { type: string }
+        setbacks: { $ref: '#/components/schemas/Setbacks' }
+        maxFar: { type: number }
+        minRoomArea: { type: object, additionalProperties: { type: number }, description: sq ft by room type }
+        circulationFactor: { type: number }
+        parkingSlotArea: { type: number }
+        minCostPerSqftPaise: { type: object, additionalProperties: { type: integer } }
+        interiorsFactor: { type: number }
+        seismicZone: { type: string, enum: [II, III, IV, V] }
+        soilDefaults: { type: object }
