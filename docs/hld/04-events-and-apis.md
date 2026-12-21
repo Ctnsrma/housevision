@@ -3,12 +3,14 @@ Envelope (all events): `{ id (uuid), type, version, occurredAt (UTC ISO), produc
 
 | Event | Producer | Consumers | Key data |
 |---|---|---|---|
-| user.registered | identity | notification, billing | userId, email |
+| user.registered | identity | notification, billing, project | userId, email, displayName? |
 | user.updated | identity | project, collab | userId, displayName |
 | user.deletion.requested | identity | all | userId |
 | project.created | project | site, notification | projectId, ownerId, region |
 | member.added / member.removed / member.role_changed | project | design, collab, ai, estimation, realtime | projectId, userId, role |
 | project.archived | project | design, export | projectId |
+| project.deleted | project | design, export, collab, notification | projectId, purgeAt (in trash; purged after) |
+| project.restored | project | design, export, collab | projectId, from (archive/trash) |
 | requirement.version_saved | site | design | projectId, reqVersionId |
 | generation.requested (JOB) | design | generation-worker | designRequestId, reqVersionId, ruleSetVersion, priceSnapshotId, seed |
 | generation.completed | generation-worker | design | designRequestId, candidates[] |

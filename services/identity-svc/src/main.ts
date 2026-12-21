@@ -1,11 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { createLogger, startHttpApp, runMigrations, OutboxRelay, createAmqpPublisher, type AmqpPublisher } from '@housevision/shared';
+import { createLogger, startHttpApp, runMigrations, OutboxRelay, createAmqpPublisher, createSmtpMailer, type AmqpPublisher } from '@housevision/shared';
 import { readConfig } from './config.js';
 import { buildApp } from './app.js';
 import { IdentityService } from './identity.js';
 import { createSigner } from './tokens.js';
-import { createSmtpMailer } from './mailer.js';
 
 const config = readConfig();
 const logger = createLogger({ service: config.SERVICE_NAME, level: config.LOG_LEVEL });

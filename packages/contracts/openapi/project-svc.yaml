@@ -1,38 +1,264 @@
 openapi: 3.1.0
-info: { title: project-svc, version: 0.1.0, description: 'FR-PRJ. Stub; filled in during Increment 1.' }
+info:
+  title: project-svc
+  version: 0.2.0
+  description: |
+    FR-PRJ, membership (FR-COL-01..11) and share links (FR-EXP-01..09). Permissions follow docs/requirements/ROLES.md:
+    a project a caller cannot see is reported as 404 (never 403), so ids cannot be probed.
 servers: [{ url: / }]
 security: [{ bearer: [] }]
 paths:
   /healthz:
     get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
+
   /v1/projects:
-    get: { summary: List my projects, parameters: [{ $ref: 'common.yaml#/components/parameters/Cursor' }, { $ref: 'common.yaml#/components/parameters/Limit' }], responses: { '200': { description: Page of projects }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-    post: { summary: Create project (emits project.created), parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }], responses: { '201': { description: Created }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    get:
+      summary: My projects (FR-PRJ-06..10). Archived hidden unless state=archived; trash via state=trashed (Owner only).
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: name contains (case-insensitive) }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/Status' } }
+        - { name: role, in: query, schema: { $ref: '#/components/schemas/Role' } }
+        - { name: state, in: query, schema: { type: string, enum: [active, archived, trashed], default: active } }
+        - { name: sort, in: query, schema: { type: string, enum: [updated, created, name], default: updated } }
+        - { $ref: 'common.yaml#/components/parameters/Cursor' }
+        - { $ref: 'common.yaml#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: Page
+          content: { application/json: { schema: { type: object, required: [items, nextCursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/ProjectSummary' } }, nextCursor: { type: [string, 'null'] } } } } }
+    post:
+      summary: Create (FR-PRJ-01..05,24). Verified email required. Emits project.created + member.added (owner).
+      parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateProject' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Project' } } } }
+        '403': { $ref: 'common.yaml#/components/responses/Problem' }
+        '409': { $ref: 'common.yaml#/components/responses/Problem' }
   /v1/projects/{projectId}:
-    parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    get: { summary: Get project, responses: { '200': { description: Project }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-    patch: { summary: Update project, responses: { '200': { description: Project }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get: { summary: Project (members), responses: { '200': { description: Project, content: { application/json: { schema: { $ref: '#/components/schemas/Project' } } } }, '404': { $ref: 'common.yaml#/components/responses/Problem' } } }
+    patch:
+      summary: Edit name, description, location (FR-PRJ-14; Owner; not when archived, trashed or approved)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UpdateProject' } } } }
+      responses: { '200': { description: Project, content: { application/json: { schema: { $ref: '#/components/schemas/Project' } } } }, '409': { $ref: 'common.yaml#/components/responses/Problem' } }
+    delete:
+      summary: Move to trash (FR-PRJ-18,19; Owner; must type the name). Emits project.deleted; purged after 30 days.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [confirmName], additionalProperties: false, properties: { confirmName: { type: string } } } } } }
+      responses: { '204': { description: In trash }, '422': { $ref: 'common.yaml#/components/responses/Problem' } }
   /v1/projects/{projectId}/archive:
-    parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    post: { summary: Archive (emits project.archived), responses: { '204': { description: Archived }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    post: { summary: Archive (FR-PRJ-16; Owner). Emits project.archived., responses: { '204': { description: Archived } } }
+  /v1/projects/{projectId}/restore:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    post: { summary: Restore from archive or trash (FR-PRJ-17,18; Owner; counts against the plan limit). Emits project.restored., responses: { '204': { description: Restored }, '409': { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /v1/projects/{projectId}/reopen:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    post: { summary: Reopen an Approved project (FR-PRJ-13; Owner) -> design_selected, responses: { '204': { description: Reopened }, '409': { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /v1/projects/{projectId}/membership:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: The caller's role and the project state. Other services call this for sensitive actions (ADR-003).
+      responses: { '200': { description: Membership, content: { application/json: { schema: { $ref: '#/components/schemas/Membership' } } } }, '404': { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/projects/{projectId}/activity:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: Activity history (FR-PRJ-23; members)
+      parameters: [{ $ref: 'common.yaml#/components/parameters/Cursor' }, { $ref: 'common.yaml#/components/parameters/Limit' }]
+      responses: { '200': { description: Page, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Activity' } }, nextCursor: { type: [string, 'null'] } } } } } } }
+
   /v1/projects/{projectId}/members:
-    parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    get: { summary: List members, responses: { '200': { description: Members }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get: { summary: Members (all members), responses: { '200': { description: Members, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Member' } } } } } } } } }
   /v1/projects/{projectId}/members/{userId}:
-    parameters:
-      - { name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
-      - { name: userId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
-    patch: { summary: Change role (emits member.role_changed), responses: { '200': { description: Member }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-    delete: { summary: Remove member (emits member.removed), responses: { '204': { description: Removed }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }, { $ref: '#/components/parameters/UserId' }]
+    patch:
+      summary: Change role (FR-COL-07,10; Owner). Emits member.role_changed.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [role], additionalProperties: false, properties: { role: { $ref: '#/components/schemas/InvitableRole' } } } } } }
+      responses: { '200': { description: Member, content: { application/json: { schema: { $ref: '#/components/schemas/Member' } } } } }
+    delete: { summary: Remove a member (Owner, FR-COL-08) or leave (self, FR-COL-09; not the Owner). Emits member.removed., responses: { '204': { description: Removed } } }
   /v1/projects/{projectId}/invitations:
-    parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    post: { summary: Invite by email, parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }], responses: { '201': { description: Invitation }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get: { summary: Pending invitations (Owner), responses: { '200': { description: Invitations, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Invitation' } } } } } } } } }
+    post:
+      summary: Invite by email (FR-COL-01,04,11; Owner). 7-day link emailed.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, role], additionalProperties: false, properties: { email: { type: string, format: email }, role: { $ref: '#/components/schemas/InvitableRole' } } } } } }
+      responses: { '201': { description: Invitation, content: { application/json: { schema: { $ref: '#/components/schemas/Invitation' } } } }, '409': { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/projects/{projectId}/invitations/{invitationId}:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }, { name: invitationId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
+    delete: { summary: Cancel (FR-COL-06; Owner), responses: { '204': { description: Cancelled } } }
+  /v1/invitations/{token}:
+    parameters: [{ $ref: '#/components/parameters/Token' }]
+    get:
+      security: []
+      summary: Invitation preview for the accept page (project name, inviter, role)
+      responses: { '200': { description: Preview, content: { application/json: { schema: { $ref: '#/components/schemas/InvitationPreview' } } } }, '404': { $ref: 'common.yaml#/components/responses/Problem' } }
   /v1/invitations/{token}/accept:
-    parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
-    post: { summary: Accept invitation (emits member.added), responses: { '200': { description: Member }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/Token' }]
+    post: { summary: Accept (FR-COL-03,05,10). Emits member.added., responses: { '200': { description: Member, content: { application/json: { schema: { $ref: '#/components/schemas/Member' } } } }, '409': { $ref: 'common.yaml#/components/responses/Problem' } } }
+  /v1/invitations/{token}/decline:
+    parameters: [{ $ref: '#/components/parameters/Token' }]
+    post: { security: [], summary: Decline (FR-COL-05), responses: { '204': { description: Declined } } }
+  /v1/projects/{projectId}/ownership-transfer:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    post:
+      summary: Offer ownership to a member (FR-PRJ-21; Owner)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [userId], additionalProperties: false, properties: { userId: { $ref: 'common.yaml#/components/schemas/Uuid' } } } } } }
+      responses: { '202': { description: Offered } }
+    delete: { summary: Withdraw the offer (Owner), responses: { '204': { description: Withdrawn } } }
+  /v1/projects/{projectId}/ownership-transfer/accept:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    post: { summary: Accept ownership (offered member). Atomic swap; old Owner becomes Viewer (FR-PRJ-22). Emits member.role_changed x2., responses: { '204': { description: Accepted } } }
+
   /v1/projects/{projectId}/share-links:
-    parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    post: { summary: Create share link, responses: { '201': { description: Link }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get: { summary: Share links (Owner), responses: { '200': { description: Links, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/ShareLink' } } } } } } } } }
+    post:
+      summary: Create (FR-EXP-01..04,07; Owner). The token is returned only here.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateShareLink' } } } }
+      responses: { '201': { description: Link with token, content: { application/json: { schema: { allOf: [{ $ref: '#/components/schemas/ShareLink' }, { type: object, required: [token], properties: { token: { type: string } } }] } } } } }
   /v1/share-links/{linkId}:
     parameters: [{ name: linkId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    delete: { summary: Revoke share link (emits share_link.revoked), responses: { '204': { description: Revoked }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    delete: { summary: Revoke (FR-EXP-05; Owner). Emits share_link.revoked., responses: { '204': { description: Revoked } } }
+  /v1/shared/{token}:
+    parameters: [{ $ref: '#/components/parameters/Token' }]
+    get:
+      security: []
+      summary: Guest view (FR-EXP-08,09). Never member names, comments or exact location. X-Robots-Tag noindex.
+      responses: { '200': { description: Shared project, content: { application/json: { schema: { $ref: '#/components/schemas/SharedProject' } } } }, '404': { $ref: 'common.yaml#/components/responses/Problem' } }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    ProjectId: { name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
+    UserId: { name: userId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
+    Token: { name: token, in: path, required: true, schema: { type: string, maxLength: 200 } }
+  schemas:
+    Role: { type: string, enum: [owner, architect, designer, technician, viewer] }
+    InvitableRole: { type: string, enum: [architect, designer, technician, viewer] }
+    Status: { type: string, enum: [draft, requirements_complete, designs_generated, design_selected, in_review, approved] }
+    State: { type: string, enum: [active, archived, trashed] }
+    Location:
+      type: object
+      required: [lat, lng]
+      additionalProperties: false
+      properties: { lat: { type: number, minimum: -90, maximum: 90 }, lng: { type: number, minimum: -180, maximum: 180 } }
+    CreateProject:
+      type: object
+      required: [name, region]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        region: { type: string, minLength: 2, maxLength: 64, description: 'City/region code, e.g. IN-PB-LDH; selects rules and prices' }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        location: { oneOf: [{ $ref: '#/components/schemas/Location' }, { type: 'null' }] }
+    UpdateProject:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        location: { oneOf: [{ $ref: '#/components/schemas/Location' }, { type: 'null' }] }
+    ProjectSummary:
+      type: object
+      required: [id, name, region, status, state, myRole, updatedAt, createdAt]
+      properties:
+        id: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        name: { type: string }
+        region: { type: string }
+        status: { $ref: '#/components/schemas/Status' }
+        state: { $ref: '#/components/schemas/State' }
+        myRole: { $ref: '#/components/schemas/Role' }
+        previewUrl: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Project:
+      allOf:
+        - { $ref: '#/components/schemas/ProjectSummary' }
+        - type: object
+          required: [ownerId]
+          properties:
+            ownerId: { $ref: 'common.yaml#/components/schemas/Uuid' }
+            description: { type: [string, 'null'] }
+            location: { oneOf: [{ $ref: '#/components/schemas/Location' }, { type: 'null' }] }
+            purgeAt: { type: [string, 'null'], format: date-time }
+    Membership:
+      type: object
+      required: [projectId, userId, role, state, status]
+      properties:
+        projectId: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        userId: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        role: { $ref: '#/components/schemas/Role' }
+        state: { $ref: '#/components/schemas/State' }
+        status: { $ref: '#/components/schemas/Status' }
+    Member:
+      type: object
+      required: [userId, role, joinedAt]
+      properties:
+        userId: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        displayName: { type: [string, 'null'] }
+        role: { $ref: '#/components/schemas/Role' }
+        joinedAt: { type: string, format: date-time }
+    Invitation:
+      type: object
+      required: [id, email, role, expiresAt, createdAt]
+      properties:
+        id: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        email: { type: string }
+        role: { $ref: '#/components/schemas/InvitableRole' }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    InvitationPreview:
+      type: object
+      required: [projectName, role, expiresAt]
+      properties:
+        projectName: { type: string }
+        invitedBy: { type: [string, 'null'] }
+        role: { $ref: '#/components/schemas/InvitableRole' }
+        expiresAt: { type: string, format: date-time }
+    Activity:
+      type: object
+      required: [action, at]
+      properties:
+        actorId: { type: [string, 'null'] }
+        actorName: { type: [string, 'null'] }
+        action: { type: string }
+        details: { type: object }
+        at: { type: string, format: date-time }
+    Shows:
+      type: object
+      additionalProperties: false
+      properties:
+        model3d: { type: boolean, default: true }
+        plans2d: { type: boolean, default: true }
+        estimate: { type: boolean, default: false }
+        siteAnalysis: { type: boolean, default: false }
+    CreateShareLink:
+      type: object
+      additionalProperties: false
+      properties:
+        versionMode: { type: string, enum: [latest_approved, fixed], default: latest_approved }
+        versionId: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        shows: { $ref: '#/components/schemas/Shows' }
+        expiresAt: { type: [string, 'null'], format: date-time }
+    ShareLink:
+      type: object
+      required: [id, versionMode, shows, createdAt, viewCount]
+      properties:
+        id: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        versionMode: { type: string, enum: [latest_approved, fixed] }
+        versionId: { type: [string, 'null'] }
+        shows: { $ref: '#/components/schemas/Shows' }
+        expiresAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        viewCount: { type: integer }
+    SharedProject:
+      type: object
+      required: [projectName, region, versionMode, shows]
+      properties:
+        projectName: { type: string }
+        region: { type: string }
+        versionMode: { type: string, enum: [latest_approved, fixed] }
+        versionId: { type: [string, 'null'] }
+        shows: { $ref: '#/components/schemas/Shows' }

@@ -9,6 +9,7 @@ import type { Logger } from './logger.js';
 export const OUTBOX_DDL = `
 CREATE TABLE IF NOT EXISTS outbox (
   id              uuid PRIMARY KEY,
+  seq             bigserial NOT NULL,  -- insertion order; created_at is equal for every row of one transaction
   type            text NOT NULL,
   version         int  NOT NULL,
   envelope        jsonb NOT NULL,
@@ -18,7 +19,7 @@ CREATE TABLE IF NOT EXISTS outbox (
   last_error      text,
   next_attempt_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS outbox_pending_idx ON outbox (next_attempt_at, created_at) WHERE published_at IS NULL;
+CREATE INDEX IF NOT EXISTS outbox_pending_seq_idx ON outbox (seq) WHERE published_at IS NULL;
 `;
 
 /** Insert a validated event into the outbox using the caller's transaction. */
@@ -54,7 +55,7 @@ export class OutboxRelay {
       const { rows } = await tx.query<{ id: string; envelope: EventEnvelope; attempts: number }>(
         `SELECT id, envelope, attempts FROM outbox
          WHERE published_at IS NULL AND next_attempt_at <= now()
-         ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [batchSize]);
+         ORDER BY seq LIMIT $1 FOR UPDATE SKIP LOCKED`, [batchSize]);
       let published = 0, failed = 0;
       for (const row of rows) {
         try {

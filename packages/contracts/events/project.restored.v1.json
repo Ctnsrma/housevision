@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/project.restored.v1.json",
+  "title": "project.restored v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "projectId",
+    "from"
+  ],
+  "properties": {
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "from": {
+      "type": "string",
+      "enum": [
+        "archive",
+        "trash"
+      ]
+    }
+  }
+}

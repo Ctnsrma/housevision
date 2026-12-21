@@ -7,7 +7,7 @@ import { buildApp } from '../src/app.js';
 import { readConfig } from '../src/config.js';
 import { IdentityService, LOGIN_FAILED } from '../src/identity.js';
 import { createSigner } from '../src/tokens.js';
-import { MemoryMailer } from '../src/mailer.js';
+import { MemoryMailer } from '@housevision/shared';
 
 const url = process.env.TEST_DATABASE_URL;
 const SCHEMA = 'identity_svc_test';
@@ -215,7 +215,7 @@ describe.skipIf(!url)('identity-svc (PostgreSQL)', () => {
       expect((await patch({ name: 'Asha K' })).json().name).toBe('Asha K');
       expect((await patch({})).statusCode).toBe(422);
       expect((await patch({ email: 'x@y.z' })).statusCode).toBe(422);
-      const types = (await pool.query('SELECT type FROM outbox ORDER BY created_at')).rows.map(r => r.type);
+      const types = (await pool.query('SELECT type FROM outbox ORDER BY seq')).rows.map(r => r.type);
       expect(types).toEqual(['user.registered', 'user.updated']);
     });
     it('records security events', async () => {
