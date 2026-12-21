@@ -1,5 +1,5 @@
 # web
-The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query for server state, Zustand for client state, and Feature-Sliced Design (HLD 5). Decisions: ADR-016.
+The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query for server state, Zustand for client state, and Feature-Sliced Design (HLD 5). Decisions: ADR-016 (shell), ADR-017 (3D viewer).
 
 | Area | Routes | Requirements |
 |---|---|---|
@@ -7,14 +7,15 @@ The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query fo
 | Projects | `/projects` (list, search, new project) | FR-PRJ-01..10 |
 | Requirements and site | `/projects/:id` (Requirements tab) | FR-REQ-01..20, 28; FR-SITE-01, 02 |
 | Options gallery | `/projects/:id?tab=designs` (generate, progress, cancel, compare, select) | FR-GEN-01..05, 20..29, 33, 34 |
-| Design | `/designs/:id`: plan per floor, scores, the engine's checks | FR-GEN-24, 26 (2D) |
+| Design | `/designs/:id`: plan per floor, scores, the engine's checks | FR-GEN-24, 26 |
+| 3D viewer | `/designs/:id`, 3D tab: orbit, six view presets, plan and vertical sections, floors and roof on or off, room list; 2D fallback without WebGL 2 | FR-EDT-01..04, 08 (axis cuts); NFR-COMP-02 |
 
 Layers in `src/`:
 - `app`: providers, routes, guards, styles.
 - `pages`: one per route.
-- `widgets`: header, requirement and site forms, options gallery.
+- `widgets`: header, requirement and site forms, options gallery, `Viewer3D` (lazy-loaded).
 - `features/auth`: sign-in and account flows.
-- `entities`: user, project, requirement (form model), design (API hooks, `FloorPlan`).
+- `entities`: user, project, requirement (form model), design (API hooks, `FloorPlan`, `model3d`: layout to 3D boxes).
 - `shared`: API client, session, UI primitives, formatting.
 
 Rules worth knowing:
@@ -29,11 +30,12 @@ Rules worth knowing:
   - labelled fields with linked hints and errors, a skip link and visible focus;
   - tabs with ARIA roles, keyboard ranking of priorities;
   - progress announced in a live region;
-  - floor plans with a text label for every room, not colour alone.
+  - floor plans with a text label for every room, not colour alone;
+  - the 3D view has keyboard buttons for every camera move and a room list as its text alternative.
 - **CSP** in `nginx.conf` allows `'self'` only, with no inline script or style.
 
 Not yet:
-- the 3D viewer (next roadmap item);
+- in 3D: orthographic switching, walk-through, sections along any line, furniture;
 - requirement draft autosave (FR-REQ-27);
 - minimum room sizes, floor placements and setback override in the form (they are kept when present);
 - members and invitations;
@@ -41,7 +43,7 @@ Not yet:
 
 ```
 npm run dev -w @housevision/web        # http://localhost:5173, API proxied to GATEWAY_URL
-npm test -w @housevision/web           # jsdom: session/client, form model, pages against a fake gateway
+npm test -w @housevision/web           # jsdom: session/client, form model, 3D model, pages against a fake gateway
 npm run build -w @housevision/web      # type-check + production bundle
 docker compose -f infra/docker-compose.yml --profile services up --build   # everything, web on http://localhost:8080
 ```

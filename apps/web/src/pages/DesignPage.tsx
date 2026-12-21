@@ -1,15 +1,19 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { FOCUS_LABEL, FloorPlan, useDesign } from '../entities/design';
 import { describeError } from '../shared/api';
 import { Alert, Card, Meter, Spinner } from '../shared/ui';
 import { sqft } from '../shared/lib/format';
 
-/** One design: plan per floor, scores and the engine's checks (FR-GEN-24, 26 in 2D; 3D is the viewer item). */
+// three.js is large: load the viewer only when the 3D tab opens.
+const Viewer3D = lazy(() => import('../widgets/Viewer3D'));
+
+/** One design: plan per floor, scores and the engine's checks in 2D and 3D (FR-GEN-24, 26). */
 export function DesignPage() {
   const { designId = '' } = useParams();
   const design = useDesign(designId);
   const [level, setLevel] = useState(0);
+  const [view, setView] = useState<'plan' | '3d'>('plan');
   if (design.isPending) return <main id="main" className="page"><Spinner label="Loading design" /></main>;
   if (design.isError) return <main id="main" className="page"><Alert>{describeError(design.error)}</Alert></main>;
   const d = design.data;
@@ -20,7 +24,18 @@ export function DesignPage() {
       <p><Link to={`/projects/${d.projectId}?tab=designs`}>← Back to options</Link></p>
       <h1>{(d.focus && FOCUS_LABEL[d.focus]) ?? 'Design'}</h1>
       <p className="hint">{sqft(d.totalArea)} · revision {d.head.revision}</p>
-      <div className="two-col">
+      <div role="tablist" aria-label="View" className="tabs">
+        <button role="tab" aria-selected={view === 'plan'} className={view === 'plan' ? 'active' : ''} onClick={() => setView('plan')}>Plan</button>
+        <button role="tab" aria-selected={view === '3d'} className={view === '3d' ? 'active' : ''} onClick={() => setView('3d')}>3D</button>
+      </div>
+      {view === '3d' && (
+        <Card>
+          <Suspense fallback={<Spinner label="Loading 3D viewer" />}>
+            <Viewer3D layout={layout} />
+          </Suspense>
+        </Card>
+      )}
+      <div className="two-col" hidden={view !== 'plan'}>
         <Card>
           {layout.floors.length > 1 && (
             <div role="tablist" aria-label="Floors" className="tabs">
