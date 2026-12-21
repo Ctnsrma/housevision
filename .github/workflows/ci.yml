@@ -33,3 +33,17 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+
+  demo-stack:
+    runs-on: ubuntu-latest
+    env:
+      STACK: docker compose -p housevision-demo --env-file infra/demo.env -f infra/docker-compose.yml --profile services
+    steps:
+      - uses: actions/checkout@v4
+      - run: $STACK up -d --build --wait --wait-timeout 180
+      - name: The app and the API answer
+        run: |
+          curl -fsS http://localhost:18080/ | grep -q '<div id="root">'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/v1/projects)" = 401
+      - if: failure()
+        run: $STACK ps -a; $STACK logs --tail 50

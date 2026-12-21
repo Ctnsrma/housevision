@@ -1,0 +1,14 @@
+# Used instead of the root .dockerignore, which leaves out apps/ for the service images.
+**/node_modules
+**/dist
+**/test
+**/*.test.ts
+.git
+.github
+.claude
+docs
+templates
+tools
+**/.env
+**/.env.*
+*.log

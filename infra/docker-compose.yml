@@ -1,29 +1,34 @@
 services:
   postgres:
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "hv", "-d", "housevision"], interval: 3s, timeout: 10s, retries: 30 }
     image: postgres:16
     environment: { POSTGRES_USER: hv, POSTGRES_PASSWORD: hv_dev_only, POSTGRES_DB: housevision }
-    ports: ["5432:5432"]
+    ports: ["${HV_PG_PORT:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data, ./postgres-init:/docker-entrypoint-initdb.d:ro]
   mongo:
+    healthcheck: { test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"], interval: 3s, timeout: 10s, retries: 30 }
     image: mongo:7
-    ports: ["27017:27017"]
+    ports: ["${HV_MONGO_PORT:-27017}:27017"]
     volumes: [mongodata:/data/db]
   redis:
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 3s, timeout: 10s, retries: 30 }
     image: redis:7
-    ports: ["6379:6379"]
+    ports: ["${HV_REDIS_PORT:-6379}:6379"]
   rabbitmq:
+    healthcheck: { test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"], interval: 3s, timeout: 10s, retries: 30 }
     image: rabbitmq:3-management
     environment: { RABBITMQ_DEFAULT_USER: hv, RABBITMQ_DEFAULT_PASS: hv_dev_only }
-    ports: ["5672:5672", "15672:15672"]
+    ports: ["${HV_AMQP_PORT:-5672}:5672", "${HV_AMQP_UI_PORT:-15672}:15672"]
   minio:
-    image: minio/minio
+    image: minio/minio   # not pullable from Docker Hub in Dec 2026: choose a replacement when object storage is needed
+    profiles: [storage]   # first user is export-worker (Increment 4)
     command: server /data --console-address ":9001"
     environment: { MINIO_ROOT_USER: hv_dev, MINIO_ROOT_PASSWORD: hv_dev_only_pw }
-    ports: ["9000:9000", "9001:9001"]
+    ports: ["${HV_S3_PORT:-9000}:9000", "${HV_S3_UI_PORT:-9001}:9001"]
     volumes: [miniodata:/data]
   mailpit:
     image: axllent/mailpit
-    ports: ["1025:1025", "8025:8025"]   # SMTP, web UI for dev emails
+    ports: ["${HV_SMTP_PORT:-1025}:1025", "${HV_MAIL_UI_PORT:-8025}:8025"]   # SMTP, web UI for dev emails
   identity-svc:
     build: { context: .., dockerfile: services/identity-svc/Dockerfile }
     profiles: [services]   # docker compose --profile services up
@@ -32,9 +37,12 @@ services:
       DATABASE_URL: postgres://hv:hv_dev_only@postgres:5432/housevision_identity
       AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
       SMTP_URL: smtp://mailpit:1025
-      APP_BASE_URL: http://localhost:8080   # links in emails open the web container
-    ports: ["4001:4001"]
-    depends_on: [postgres, rabbitmq, mailpit]
+      APP_BASE_URL: http://localhost:${HV_WEB_PORT:-8080}   # links in emails open the web container
+    ports: ["${HV_IDENTITY_PORT:-4001}:4001"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      mailpit: { condition: service_started }
   project-svc:
     build: { context: .., dockerfile: services/project-svc/Dockerfile }
     profiles: [services]
@@ -42,10 +50,15 @@ services:
       NODE_ENV: development
       DATABASE_URL: postgres://hv:hv_dev_only@postgres:5432/housevision_project
       AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
+      APP_BASE_URL: http://localhost:${HV_WEB_PORT:-8080}   # invitation and share links
       SMTP_URL: smtp://mailpit:1025
       JWKS_URL: http://identity-svc:4001/.well-known/jwks.json
-    ports: ["4002:4002"]
-    depends_on: [postgres, rabbitmq, mailpit, identity-svc]
+    ports: ["${HV_PROJECT_PORT:-4002}:4002"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      mailpit: { condition: service_started }
+      identity-svc: { condition: service_started }
   site-svc:
     build: { context: .., dockerfile: services/site-svc/Dockerfile }
     profiles: [services]
@@ -55,8 +68,12 @@ services:
       AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
       JWKS_URL: http://identity-svc:4001/.well-known/jwks.json
       PROJECT_URL: http://project-svc:4002
-    ports: ["4003:4003"]
-    depends_on: [postgres, rabbitmq, identity-svc, project-svc]
+    ports: ["${HV_SITE_PORT:-4003}:4003"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      identity-svc: { condition: service_started }
+      project-svc: { condition: service_started }
   design-svc:
     build: { context: .., dockerfile: services/design-svc/Dockerfile }
     profiles: [services]
@@ -68,15 +85,22 @@ services:
       JWKS_URL: http://identity-svc:4001/.well-known/jwks.json
       PROJECT_URL: http://project-svc:4002
       SITE_URL: http://site-svc:4003
-    ports: ["4004:4004"]
-    depends_on: [postgres, mongo, rabbitmq, identity-svc, project-svc, site-svc]
+    ports: ["${HV_DESIGN_PORT:-4004}:4004"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      identity-svc: { condition: service_started }
+      project-svc: { condition: service_started }
+      site-svc: { condition: service_started }
   generation-worker:
     build: { context: .., dockerfile: services/generation-worker/Dockerfile }
     profiles: [services]
     environment:
       NODE_ENV: development
       AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
-    depends_on: [rabbitmq]
+    depends_on:
+      rabbitmq: { condition: service_healthy }
   api-gateway:
     build: { context: .., dockerfile: services/api-gateway/Dockerfile }
     profiles: [services]
@@ -87,11 +111,17 @@ services:
       DESIGN_URL: http://design-svc:4004
       REDIS_URL: redis://redis:6379
       CORS_ORIGINS: http://localhost:5173
-    ports: ["4000:4000"]
-    depends_on: [identity-svc, project-svc, site-svc, design-svc, redis]
+    ports: ["${HV_GATEWAY_PORT:-4000}:4000"]
+    depends_on:
+      identity-svc: { condition: service_started }
+      project-svc: { condition: service_started }
+      site-svc: { condition: service_started }
+      design-svc: { condition: service_started }
+      redis: { condition: service_healthy }
   web:
     build: { context: .., dockerfile: apps/web/Dockerfile }
     profiles: [services]
-    ports: ["8080:8080"]
-    depends_on: [api-gateway]
+    ports: ["${HV_WEB_PORT:-8080}:8080"]
+    depends_on:
+      api-gateway: { condition: service_started }
 volumes: { pgdata: {}, mongodata: {}, miniodata: {} }
