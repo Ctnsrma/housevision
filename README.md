@@ -4,7 +4,10 @@ AI-based parametric house design and interactive 3D visualization. Start with `C
     npm install
     npm test            # all workspaces + tooling tests; set TEST_DATABASE_URL, TEST_AMQP_URL, TEST_MONGO_URL
                         # (and TEST_REDIS_URL) to include the database, broker and end-to-end tests
-    npm run infra:up    # PG, Mongo, Redis, RabbitMQ, MinIO (dev passwords only)
+    npm run infra:up    # PG, Mongo, Redis, RabbitMQ, Mailpit (dev passwords only)
+
+## Demo
+`docs/reports/CAPSTONE-1-DEMO.md` starts the full stack in Docker and walks through it. Results: `docs/reports/CAPSTONE-1-TEST-REPORT.md`.
 
 ## Layout
 - `packages/contracts` — event schemas + OpenAPI (write these first)

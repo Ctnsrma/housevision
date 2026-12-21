@@ -10,6 +10,9 @@ const LABEL: Record<string, string> = { living_dining: 'Living + dining', bathro
 
 const roomLabel = (r: Room) => r.name ?? LABEL[r.type] ?? r.type.charAt(0).toUpperCase() + r.type.slice(1);
 
+/** Largest size (ft) up to 2.2 at which the label fits between the walls; a glyph is about 0.6 em wide on average. */
+export const labelSize = (r: Room) => Math.min(2.2, (r.w - 1) / (0.6 * roomLabel(r).length), r.d / 2);
+
 /** The wall piece an opening sits on, in plan coordinates (y grows to the rear). */
 function openingLine(o: Opening, r: Room): [number, number, number, number] {
   switch (o.side) {
@@ -40,7 +43,7 @@ export function FloorPlan({ layout, level = 0, compact = false, title }: { layou
           <rect x={r.x} y={Y(r.y + r.d)} width={r.w} height={r.d} fill={FILL[r.type] ?? '#f4f4f4'} className="room" />
           {!compact && r.w >= 5 && r.d >= 4 && (
             <text x={r.x + r.w / 2} y={Y(r.y + r.d / 2)} className="room-label" textAnchor="middle" dominantBaseline="middle"
-              fontSize={Math.min(2.2, r.w / 6)}>
+              fontSize={labelSize(r)}>
               {roomLabel(r)}
             </text>
           )}

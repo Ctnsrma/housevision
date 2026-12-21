@@ -20,7 +20,7 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 - [x] web: app shell, auth pages, project list, requirement form, options gallery
 - [x] web: 3D viewer (R3F) rendering a layout doc; orbit, sections
 - [x] Integration test: register → project → requirements → generate → view
-- [ ] Capstone-I demo script + test report
+- [x] Capstone-I demo script + test report (`docs/reports/`)
 
 ## Increment 2 — Editor and estimation
 - [ ] web editor: select/move/resize, snapping, dimensions, layers, undo/redo, material customization (FR-EDT)
