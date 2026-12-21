@@ -3,7 +3,7 @@ services:
     image: postgres:16
     environment: { POSTGRES_USER: hv, POSTGRES_PASSWORD: hv_dev_only, POSTGRES_DB: housevision }
     ports: ["5432:5432"]
-    volumes: [pgdata:/var/lib/postgresql/data]
+    volumes: [pgdata:/var/lib/postgresql/data, ./postgres-init:/docker-entrypoint-initdb.d:ro]
   mongo:
     image: mongo:7
     ports: ["27017:27017"]
@@ -29,18 +29,30 @@ services:
     profiles: [services]   # docker compose --profile services up
     environment:
       NODE_ENV: development   # throwaway JWT key; set JWT_PRIVATE_KEY for anything shared
-      DATABASE_URL: postgres://hv:hv_dev_only@postgres:5432/housevision
+      DATABASE_URL: postgres://hv:hv_dev_only@postgres:5432/housevision_identity
       AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
       SMTP_URL: smtp://mailpit:1025
     ports: ["4001:4001"]
     depends_on: [postgres, rabbitmq, mailpit]
+  project-svc:
+    build: { context: .., dockerfile: services/project-svc/Dockerfile }
+    profiles: [services]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://hv:hv_dev_only@postgres:5432/housevision_project
+      AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
+      SMTP_URL: smtp://mailpit:1025
+      JWKS_URL: http://identity-svc:4001/.well-known/jwks.json
+    ports: ["4002:4002"]
+    depends_on: [postgres, rabbitmq, mailpit, identity-svc]
   api-gateway:
     build: { context: .., dockerfile: services/api-gateway/Dockerfile }
     profiles: [services]
     environment:
       IDENTITY_URL: http://identity-svc:4001
+      PROJECT_URL: http://project-svc:4002
       REDIS_URL: redis://redis:6379
       CORS_ORIGINS: http://localhost:5173
     ports: ["4000:4000"]
-    depends_on: [identity-svc, redis]
+    depends_on: [identity-svc, project-svc, redis]
 volumes: { pgdata: {}, mongodata: {}, miniodata: {} }

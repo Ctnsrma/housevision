@@ -9,3 +9,6 @@ export * from './http.js';
 export * from './migrate.js';
 export * from './auth.js';
 export * from './amqp.js';
+export * from './mail.js';
+export * from './amqp-consumer.js';
+export * from './tokens.js';

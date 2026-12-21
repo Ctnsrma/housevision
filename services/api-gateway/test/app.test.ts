@@ -85,6 +85,15 @@ describe('api-gateway', () => {
     expect((await g.inject({ url: '/internal/admin' })).statusCode).toBe(404);
   });
 
+  it('lets guests use share views and invitation preview/decline, but not accept', async () => {
+    const g = gateway();
+    expect((await g.inject({ url: '/v1/shared/abcDEF_123-x' })).json().url).toBe('/v1/shared/abcDEF_123-x');
+    expect((await g.inject({ url: '/v1/invitations/tok_1' })).statusCode).toBe(200);
+    expect((await g.inject({ method: 'POST', url: '/v1/invitations/tok_1/decline' })).statusCode).toBe(200);
+    expect((await g.inject({ method: 'POST', url: '/v1/invitations/tok_1/accept' })).statusCode).toBe(401);
+    expect((await g.inject({ method: 'DELETE', url: '/v1/shared/abc' })).statusCode).toBe(401);
+  });
+
   it('limits login to 5 per minute per account, regardless of email case', async () => {
     const g = gateway({ RATE_AUTH_PER_IP_PER_MIN: '100' });
     const login = (email: string) => g.inject({ method: 'POST', url: '/v1/auth/login', payload: { email, password: 'x' } });

@@ -41,6 +41,14 @@ describe.skipIf(!url)('postgres: outbox + idempotent consumer', () => {
     expect(sent).toEqual(events.map(e => e.id));
   });
 
+  it('relay keeps write order for events from the same transaction', async () => {
+    const events = Array.from({ length: 6 }, evt);
+    await inTransaction(pool, async tx => { for (const e of events) await enqueueEvent(tx, e); });
+    const sent: string[] = [];
+    await new OutboxRelay(pool, { publish: async e => { sent.push(e.id); } }).runOnce();
+    expect(sent).toEqual(events.map(e => e.id));
+  });
+
   it('relay backs off a failing row and retries it later', async () => {
     const e = evt();
     await inTransaction(pool, tx => enqueueEvent(tx, e));

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/project.deleted.v1.json",
+  "title": "project.deleted v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "projectId",
+    "purgeAt"
+  ],
+  "properties": {
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "purgeAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

@@ -1,11 +1,8 @@
-import { randomBytes, createHash, createPublicKey, type KeyObject } from 'node:crypto';
+import { createPublicKey, type KeyObject } from 'node:crypto';
 import { SignJWT, exportJWK, generateKeyPair, importPKCS8, type KeyLike, type JWK } from 'jose';
 import { TOKEN_AUDIENCE, TOKEN_ISSUER, type AuthUser } from '@housevision/shared';
 
-/** 256-bit random opaque token (refresh tokens, email links). */
-export const newOpaqueToken = () => randomBytes(32).toString('base64url');
-/** Only hashes are stored, so a database leak does not leak usable tokens. */
-export const hashToken = (t: string) => createHash('sha256').update(t).digest('base64url');
+export { newOpaqueToken, hashToken } from '@housevision/shared';
 
 export interface Signer {
   sign(user: Omit<AuthUser, 'scope'>): Promise<string>;

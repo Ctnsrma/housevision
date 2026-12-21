@@ -6,7 +6,8 @@ import {
 } from '@housevision/shared';
 import { hashPassword, verifyPassword, isCommonPassword } from './passwords.js';
 import { newOpaqueToken, hashToken, type Signer } from './tokens.js';
-import { templates, type Mailer, type Mail } from './mailer.js';
+import type { Mailer, Mail } from '@housevision/shared';
+import { templates } from './emails.js';
 
 export const ACCEPTED_MESSAGE = 'If the details are valid, we have sent an email with the next step.';
 /** FR-IDN-12: one message for unknown email, wrong password, locked or deactivated account. */
@@ -70,7 +71,7 @@ export class IdentityService {
         `INSERT INTO users (id, email, name, password_hash, account_type, terms_accepted_at) VALUES ($1, $2, $3, $4, $5, now())`,
         [userId, email, input.name.trim(), passwordHash, input.accountType]);
       const token = await this.issueOneTimeToken(tx, userId, 'verify_email', `${VERIFY_TTL_HOURS} hours`);
-      await enqueueEvent(tx, this.event('user.registered', { userId, email }, userId));
+      await enqueueEvent(tx, this.event('user.registered', { userId, email, displayName: input.name.trim(), accountType: input.accountType }, userId));
       await this.securityEvent(tx, userId, 'registered', ctx);
       return { to: email, ...templates.verify(input.name.trim(), `${this.d.appBaseUrl}/verify-email?token=${token}`) };
     });

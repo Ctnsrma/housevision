@@ -10,7 +10,7 @@ export const ROUTES: { pattern: RegExp; upstream: Upstream }[] = [
   { pattern: /^\/v1\/rule-sets(\/|$)/, upstream: 'site' },
   { pattern: /^\/v1\/projects\/[^/]+\/design-requests(\/|$)/, upstream: 'design' },
   { pattern: /^\/v1\/(design-requests|designs)(\/|$)/, upstream: 'design' },
-  { pattern: /^\/v1\/(projects|invitations|share-links)(\/|$)/, upstream: 'project' },
+  { pattern: /^\/v1\/(projects|invitations|share-links|shared)(\/|$)/, upstream: 'project' },
 ];
 
 export function matchRoute(path: string): Upstream | undefined {
@@ -22,5 +22,14 @@ const PUBLIC = new Set([
   'POST /v1/auth/register', 'POST /v1/auth/login', 'POST /v1/auth/refresh', 'POST /v1/auth/verify-email',
   'POST /v1/auth/password-reset', 'POST /v1/auth/password-reset/confirm',
 ]);
-export const isPublic = (method: string, path: string) => PUBLIC.has(`${method} ${path}`);
+/** Token-in-path public endpoints (guest share view, invitation preview/decline). */
+const PUBLIC_PATTERNS: RegExp[] = [
+  /^GET \/v1\/shared\/[\w-]+$/,
+  /^GET \/v1\/invitations\/[\w-]+$/,
+  /^POST \/v1\/invitations\/[\w-]+\/decline$/,
+];
+export const isPublic = (method: string, path: string) => {
+  const key = `${method} ${path}`;
+  return PUBLIC.has(key) || PUBLIC_PATTERNS.some(p => p.test(key));
+};
 export const isLogin = (method: string, path: string) => method === 'POST' && path === '/v1/auth/login';

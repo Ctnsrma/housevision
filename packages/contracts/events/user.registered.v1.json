@@ -16,6 +16,20 @@
     "email": {
       "type": "string",
       "format": "email"
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "accountType": {
+      "type": "string",
+      "enum": [
+        "homeowner",
+        "architect",
+        "designer",
+        "technician"
+      ]
     }
   }
 }

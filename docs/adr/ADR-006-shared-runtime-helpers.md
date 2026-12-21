@@ -12,3 +12,6 @@ Status: accepted (2026-12-20)
 
 ## Consequences
 At-least-once delivery end to end: a crash between publish and commit can republish; consumers must use `idempotentHandler`. Mongo-only services (none yet) would need their own dedupe store.
+
+## Amendment (2026-12-21)
+Outbox rows are published in `seq` (bigserial) order, not `created_at`: every row written in one transaction shares the same `now()`, so `created_at` could publish e.g. `member.added` before `project.created`. Services add the column with a new migration.

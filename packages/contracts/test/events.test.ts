@@ -5,7 +5,7 @@ import { validateEvent, createEvent, EVENT_TYPES } from '../src';
 // The catalog in docs/hld/04-events-and-apis.md. Adding an event there means adding a schema here.
 const HLD4 = [
   'user.registered', 'user.updated', 'user.deletion.requested', 'project.created',
-  'member.added', 'member.removed', 'member.role_changed', 'project.archived',
+  'member.added', 'member.removed', 'member.role_changed', 'project.archived', 'project.deleted', 'project.restored',
   'requirement.version_saved', 'generation.requested', 'generation.completed', 'generation.failed',
   'design.options_ready', 'design.version_saved', 'design.version_approved', 'review.requested',
   'comment.added', 'estimate.ready', 'subscription.changed', 'payment.failed',
