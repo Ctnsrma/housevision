@@ -81,6 +81,8 @@ describe('api-gateway', () => {
     expect(site.statusCode).toBe(503);
     expect(site.json()).toMatchObject({ title: 'Service unavailable', detail: 'site service is not available' });
     expect((await g.inject({ url: '/v1/designs/d1', headers: auth })).statusCode).toBe(503); // design
+    expect((await g.inject({ url: '/v1/projects/p1/designs', headers: auth })).json().detail).toBe('design service is not available');
+    expect((await g.inject({ method: 'PUT', url: '/v1/projects/p1/selected-design', headers: auth })).json().detail).toBe('design service is not available');
     expect((await g.inject({ url: '/v1/unknown', headers: auth })).json()).toMatchObject({ status: 404 });
     expect((await g.inject({ url: '/internal/admin' })).statusCode).toBe(404);
   });

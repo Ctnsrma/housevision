@@ -16,6 +16,44 @@
     "reason": {
       "type": "string",
       "minLength": 1
+    },
+    "explanation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message",
+        "reasons"
+      ],
+      "description": "FR-GEN-33, 34: why there are no designs, or fewer than three",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "count",
+              "explanation"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "explanation": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

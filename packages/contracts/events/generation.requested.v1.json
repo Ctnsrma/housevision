@@ -35,7 +35,78 @@
     },
     "seed": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "input": {
+      "type": "object",
+      "description": "design-engine GenerationRequest without the seed (feet; requirement, rules, site, preferences, settings), so the worker needs no other service (ADR-014)",
+      "required": [
+        "requirement",
+        "rules",
+        "site",
+        "preferences"
+      ],
+      "properties": {
+        "requirement": {
+          "type": "object"
+        },
+        "rules": {
+          "type": "object"
+        },
+        "site": {
+          "type": "object",
+          "required": [
+            "northDeg",
+            "roadSides"
+          ],
+          "properties": {
+            "northDeg": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360
+            },
+            "roadSides": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "enum": [
+                  "front",
+                  "rear",
+                  "left",
+                  "right"
+                ]
+              }
+            }
+          }
+        },
+        "preferences": {
+          "type": "object",
+          "required": [
+            "priorities",
+            "vastu"
+          ],
+          "properties": {
+            "priorities": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "budget",
+                  "space",
+                  "light",
+                  "vastu"
+                ]
+              }
+            },
+            "vastu": {
+              "type": "boolean"
+            }
+          }
+        },
+        "settings": {
+          "type": "object"
+        }
+      }
     }
   }
 }

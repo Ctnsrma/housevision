@@ -36,6 +36,81 @@
             "additionalProperties": {
               "type": "number"
             }
+          },
+          "focus": {
+            "type": "string",
+            "description": "best-match, <priority>-focused or alternative (FR-GEN-22)"
+          },
+          "bestMatch": {
+            "type": "boolean"
+          },
+          "scores": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "0..1 per objective plus composite (FR-GEN-18, 24)"
+          }
+        }
+      }
+    },
+    "generatorVersion": {
+      "type": "string"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "settings": {
+      "type": "object"
+    },
+    "weights": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "explanation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message",
+        "reasons"
+      ],
+      "description": "FR-GEN-33, 34: why there are no designs, or fewer than three",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "count",
+              "explanation"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "explanation": {
+                "type": "string"
+              }
+            }
           }
         }
       }

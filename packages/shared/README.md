@@ -10,6 +10,7 @@ Cross-cutting helpers every Node service uses. See ADR-006.
 | `db` | `inTransaction(pool, fn)` over any `pg.Pool` | — |
 | `outbox` | `OUTBOX_DDL`, `enqueueEvent(tx, evt)` in the business transaction, `OutboxRelay` (SKIP LOCKED, backoff, multi-instance safe) | ADR-001, NFR-REL-05 |
 | `consumer` | `PROCESSED_EVENTS_DDL`, `idempotentHandler({pool, consumer, handle})` — dedupe row + effects in one transaction; malformed events throw `NonRetryableError` (dead-letter) | NFR-REL-05 |
+| `membership` | `createHttpMembershipClient(projectUrl)` calls project-svc `/membership` with the caller's token (fails closed with 503); `authorize(m, {roles, writable})` applies ROLES.md roles and project-state overrides | ROLES.md Matrix 1, 3 |
 
 ```ts
 await inTransaction(pool, async tx => {

@@ -1,28 +1,256 @@
 openapi: 3.1.0
-info: { title: design-svc, version: 0.1.0, description: 'FR-GEN, FR-EDT. Stub; filled in during Increment 1. Edits go through validated commands only.' }
+info:
+  title: design-svc
+  version: 0.2.0
+  description: >
+    Designs (FR-GEN, FR-EDT). Generation runs in generation-worker; this service queues the job, stores the results and
+    owns layout documents. Validity is decided by the deterministic design-engine, and every stored candidate is
+    re-checked here. A layout changes only through validated commands (one edit path). Versions are immutable
+    snapshots. Permissions follow docs/requirements/ROLES.md (Matrix 1b, 2) and are checked against project-svc's
+    /membership on every call; a project the caller cannot see is 404. Decisions: ADR-013, ADR-014.
 servers: [{ url: / }]
 security: [{ bearer: [] }]
 paths:
   /healthz:
     get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
+
   /v1/projects/{projectId}/design-requests:
-    parameters: [{ name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    post: { summary: Request generation (publishes generation.requested), parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }], responses: { '202': { description: Accepted; poll status }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: Generation runs for the project, newest first (all members)
+      parameters: [{ $ref: 'common.yaml#/components/parameters/Cursor' }, { $ref: 'common.yaml#/components/parameters/Limit' }]
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { type: object, required: [items, nextCursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/DesignRequest' } }, nextCursor: { type: [string, 'null'] } } } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+    post:
+      summary: >
+        Start generation (Owner, Architect; FR-GEN-01, 02, 29). Uses the given requirement version, or the latest complete
+        one; an incomplete version is refused with 409. One queued run per project, and a daily cap per project
+        (placeholder for plan quotas, FR-GEN-06): 429. The same requirement version and seed give the same designs (FR-GEN-31).
+        Publishes generation.requested.
+      parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reqVersionId: { $ref: 'common.yaml#/components/schemas/Uuid' }
+                seed: { type: integer, minimum: 0, maximum: 4294967295, description: Random when omitted }
+      responses:
+        '202': { description: Queued; poll the request, content: { application/json: { schema: { $ref: '#/components/schemas/DesignRequest' } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+
   /v1/design-requests/{designRequestId}:
     parameters: [{ name: designRequestId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    get: { summary: Generation status and option ids, responses: { '200': { description: Status }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    get:
+      summary: Status, explanation and the candidate designs (FR-GEN-03, 20..24, 33, 34)
+      responses:
+        '200': { description: Request, content: { application/json: { schema: { $ref: '#/components/schemas/DesignRequest' } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/design-requests/{designRequestId}/cancel:
+    parameters: [{ name: designRequestId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
+    post:
+      summary: Cancel a queued run (Owner, Architect; FR-GEN-04). Results that arrive later are discarded. 409 when it already finished.
+      responses:
+        '200': { description: Cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/DesignRequest' } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/projects/{projectId}/designs:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: >
+        The project's designs, newest run first, with the selected one marked (FR-GEN-25, 28). A design made from a
+        superseded requirement version is marked outdated (FR-REQ-29).
+      responses:
+        '200': { description: Designs, content: { application/json: { schema: { type: object, required: [items, selectedDesignId], properties: { items: { type: array, items: { $ref: '#/components/schemas/DesignSummary' } }, selectedDesignId: { type: [string, 'null'], format: uuid } } } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/projects/{projectId}/selected-design:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    put:
+      summary: Select the project's design (Owner only; FR-GEN-27)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [designId], properties: { designId: { $ref: 'common.yaml#/components/schemas/Uuid' } } } } }
+      responses:
+        '200': { description: Selected, content: { application/json: { schema: { type: object, required: [designId, selectedBy, selectedAt], properties: { designId: { type: string, format: uuid }, selectedBy: { type: string, format: uuid }, selectedAt: { type: string, format: date-time } } } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+
   /v1/designs/{designId}:
-    parameters: [{ name: designId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    get: { summary: Get design (latest layout doc), responses: { '200': { description: Design }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/DesignId' }]
+    get:
+      summary: The design with its working layout (head), validation and indicative metrics
+      responses:
+        '200': { description: Design, content: { application/json: { schema: { $ref: '#/components/schemas/Design' } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+
   /v1/designs/{designId}/commands:
-    parameters: [{ name: designId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    post: { summary: Apply a validated command (the one edit path), responses: { '200': { description: Applied }, '422': { $ref: 'common.yaml#/components/responses/Problem' }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/DesignId' }]
+    post:
+      summary: >
+        Apply one command to the working layout (the one edit path; FR-EDT-13..18). The command must match
+        command.v1.json and the caller's layers (ROLES.md Matrix 2: rooms, stairs and openings are Owner and Architect).
+        baseRevision must be the current revision, else 409 with the current one. A command the engine refuses is 422.
+        The answer carries the exact inverse, which the client sends back as a command to undo (FR-EDT-19).
+        Drafts may be invalid; the validation result is returned with every change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [baseRevision, command]
+              properties:
+                baseRevision: { type: integer, minimum: 0 }
+                command: { $ref: '../schemas/command.v1.json' }
+      responses:
+        '200':
+          description: Applied
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, inverse, validation]
+                properties:
+                  revision: { type: integer }
+                  inverse: { $ref: '../schemas/command.v1.json' }
+                  validation: { $ref: '#/components/schemas/Validation' }
+        '409': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+
   /v1/designs/{designId}/versions:
-    parameters: [{ name: designId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    get: { summary: List versions, parameters: [{ $ref: 'common.yaml#/components/parameters/Cursor' }, { $ref: 'common.yaml#/components/parameters/Limit' }], responses: { '200': { description: Versions }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
-    post: { summary: Save a version (emits design.version_saved), responses: { '201': { description: Version }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    parameters: [{ $ref: '#/components/parameters/DesignId' }]
+    get:
+      summary: Versions, newest first (all members)
+      parameters: [{ $ref: 'common.yaml#/components/parameters/Cursor' }, { $ref: 'common.yaml#/components/parameters/Limit' }]
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { type: object, required: [items, nextCursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/VersionSummary' } }, nextCursor: { type: [string, 'null'] } } } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+    post:
+      summary: Save the working layout as a new immutable version (all roles but Viewer). Emits design.version_saved.
+      parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: false
+        content: { application/json: { schema: { type: object, additionalProperties: false, properties: { label: { type: string, maxLength: 120 } } } } }
+      responses:
+        '201': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/VersionSummary' } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+
   /v1/designs/{designId}/versions/{versionId}:
     parameters:
-      - { name: designId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
+      - { $ref: '#/components/parameters/DesignId' }
       - { name: versionId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
-    get: { summary: Get a version (immutable once approved), responses: { '200': { description: Version }, default: { $ref: 'common.yaml#/components/responses/Problem' } } }
+    get:
+      summary: A version with its layout. Versions never change; `valid` is what approval checks (hard constraints).
+      responses:
+        '200': { description: Version, content: { application/json: { schema: { $ref: '#/components/schemas/Version' } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+
+components:
+  parameters:
+    ProjectId: { name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
+    DesignId: { name: designId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
+  schemas:
+    Scores:
+      type: object
+      description: Each 0..1; vastu only when enabled (FR-GEN-18, 24)
+      required: [budget, space, light, composite]
+      properties: { budget: { type: number }, space: { type: number }, light: { type: number }, vastu: { type: number }, composite: { type: number } }
+    Violation:
+      type: object
+      required: [code, severity, message, refs]
+      properties:
+        code: { type: string }
+        severity: { enum: [hard, soft] }
+        message: { type: string }
+        refs: { type: array, items: { type: string } }
+    Validation:
+      type: object
+      required: [valid, violations]
+      properties: { valid: { type: boolean }, violations: { type: array, items: { $ref: '#/components/schemas/Violation' } } }
+    Explanation:
+      type: object
+      required: [message, reasons]
+      properties:
+        message: { type: string }
+        reasons: { type: array, items: { type: object, required: [code, count, explanation], properties: { code: { type: string }, count: { type: integer }, explanation: { type: string } } } }
+    DesignSummary:
+      type: object
+      required: [id, projectId, designRequestId, reqVersionId, focus, bestMatch, scores, valid, outdated, selected, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        designRequestId: { type: [string, 'null'], format: uuid }
+        reqVersionId: { type: string, format: uuid }
+        rank: { type: [integer, 'null'] }
+        focus: { type: [string, 'null'], description: 'best-match, <priority>-focused or alternative (FR-GEN-22)' }
+        bestMatch: { type: boolean }
+        scores: { oneOf: [{ $ref: '#/components/schemas/Scores' }, { type: 'null' }] }
+        totalArea: { type: number, description: sq ft }
+        valid: { type: boolean, description: The working layout passes every hard check }
+        outdated: { type: boolean, description: Made from a superseded requirement version (FR-REQ-29) }
+        selected: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    Design:
+      allOf:
+        - { $ref: '#/components/schemas/DesignSummary' }
+        - type: object
+          required: [head, metrics]
+          properties:
+            head:
+              type: object
+              required: [revision, layout, validation, updatedAt]
+              properties:
+                revision: { type: integer }
+                layout: { $ref: '../schemas/layout.v1.json' }
+                validation: { $ref: '#/components/schemas/Validation' }
+                updatedAt: { type: string, format: date-time }
+            metrics: { type: object, description: Indicative compactness, circulation, adjacency and daylight }
+    DesignRequest:
+      type: object
+      required: [id, projectId, reqVersionId, ruleSetVersion, seed, status, createdBy, createdAt, designs]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        reqVersionId: { type: string, format: uuid }
+        ruleSetVersion: { type: string }
+        seed: { type: integer }
+        status: { enum: [queued, completed, failed, cancelled] }
+        assumptions: { type: array, items: { type: string }, description: Inputs that were defaulted, e.g. a missing site profile }
+        generatorVersion: { type: [string, 'null'] }
+        settings: { type: [object, 'null'] }
+        weights: { type: [object, 'null'] }
+        explanation: { oneOf: [{ $ref: '#/components/schemas/Explanation' }, { type: 'null' }] }
+        failureReason: { type: [string, 'null'] }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        designs: { type: array, items: { $ref: '#/components/schemas/DesignSummary' } }
+    VersionSummary:
+      type: object
+      required: [id, designId, number, valid, hardViolations, source, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        designId: { type: string, format: uuid }
+        number: { type: integer, minimum: 1 }
+        label: { type: [string, 'null'] }
+        valid: { type: boolean }
+        hardViolations: { type: integer }
+        source: { enum: [generated, saved] }
+        revision: { type: integer, description: Working-layout revision the snapshot was taken at }
+        createdBy: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+    Version:
+      allOf:
+        - { $ref: '#/components/schemas/VersionSummary' }
+        - type: object
+          required: [layout, validation]
+          properties:
+            layout: { $ref: '../schemas/layout.v1.json' }
+            validation: { $ref: '#/components/schemas/Validation' }

@@ -66,6 +66,28 @@ export function requestedRooms(r: RequirementInput): Record<string, number> {
 const round = (n: number) => Math.round(n * 100) / 100;
 export const FT_PER_M = 3.28084;
 
+/** A requirement as the user entered it, in feet or metres (site-svc RequirementDocument has this shape and more). */
+export type UnitRequirement = Omit<RequirementInput, 'setbackOverride'> & { unit: 'ft' | 'm'; setbackOverride?: Setbacks };
+
+/** Convert to the engine's feet and square feet. Only the fields the engine reads are kept. */
+export function toFeet(d: UnitRequirement): RequirementInput {
+  const l = d.unit === 'm' ? FT_PER_M : 1, a = l * l;
+  const o = d.setbackOverride;
+  const r = d.rooms;
+  return {
+    plot: { width: d.plot.width * l, depth: d.plot.depth * l },
+    builtUpArea: d.builtUpArea * a, floors: d.floors, budgetPaise: d.budgetPaise,
+    budgetIncludesInteriors: d.budgetIncludesInteriors, constructionType: d.constructionType,
+    rooms: {
+      bedrooms: r.bedrooms, bathrooms: r.bathrooms, kitchens: r.kitchens, attachedBathrooms: r.attachedBathrooms,
+      livingDining: r.livingDining, parkingSlots: r.parkingSlots, extras: [...(r.extras ?? [])],
+      minSizes: Object.fromEntries(Object.entries(r.minSizes ?? {}).map(([k, v]) => [k, v * a])),
+      floorPlacements: (r.floorPlacements ?? []).map(p => ({ room: p.room, floor: p.floor })),
+    },
+    ...(o ? { setbackOverride: { front: o.front * l, rear: o.rear * l, left: o.left * l, right: o.right * l } } : {}),
+  };
+}
+
 /** Display unit for messages and figures; the input and rules are always feet. */
 export interface CheckOptions { unit?: 'ft' | 'm' }
 

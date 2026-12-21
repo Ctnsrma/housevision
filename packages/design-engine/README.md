@@ -9,10 +9,10 @@ The one definition of "valid" (ADR-002). It is used by the browser editor, desig
 | `commands.ts` | `apply(layout, command)` returns `{ layout, inverse }`. Pure, with exact inverses and atomic `batch`. Schema: `contracts/schemas/command.v1.json` | FR-EDT-13..18 |
 | `history.ts` | Per-actor undo/redo (at least 100 actions). Conflicts are reported, never guessed | FR-EDT-19 |
 | `metrics.ts` | Compactness, circulation, adjacency and summer/winter daylight scores, each 0..1 | FR-GEN-18, FR-EDT-41, FR-SITE-23 |
-| `requirements.ts` | Requirement feasibility (`checkRequirement`) | FR-REQ-21..25 |
+| `requirements.ts` | Requirement feasibility (`checkRequirement`); `toFeet` converts a requirement entered in metres | FR-REQ-21..25 |
 | `nsga2.ts` | Seeded NSGA-II: constraint-domination, crowding distance, SBX, polynomial mutation, mulberry32 PRNG | FR-GEN-31 |
 | `vastu.ts` | Vastu zone checks, each with a reason and suggestion (placeholder rules) | FR-GEN-18 |
-| `generator.ts` | `generate(request)` returns 3–5 valid, diverse, labelled candidates with score breakdowns, or an explanation | FR-GEN-03, 04, 07..24, 31..34 |
+| `generator.ts` | `generate(request)` returns 3–5 valid, diverse, labelled candidates with score breakdowns, or an explanation. `designChecks(request)` gives the rules and options a design from that request is checked with | FR-GEN-03, 04, 07..24, 31..34 |
 
 ```ts
 import { apply, validate, metrics, History, generate } from '@housevision/design-engine';
