@@ -11,7 +11,7 @@ Envelope (all events): `{ id (uuid), type, version, occurredAt (UTC ISO), produc
 | project.archived | project | design, export | projectId |
 | project.deleted | project | design, export, collab, notification | projectId, purgeAt (in trash; purged after) |
 | project.restored | project | design, export, collab | projectId, from (archive/trash) |
-| requirement.version_saved | site | design | projectId, reqVersionId |
+| requirement.version_saved | site | design | projectId, reqVersionId, version, complete, supersedes |
 | generation.requested (JOB) | design | generation-worker | designRequestId, reqVersionId, ruleSetVersion, priceSnapshotId, seed |
 | generation.completed | generation-worker | design | designRequestId, candidates[] |
 | generation.failed | generation-worker | design, notification | designRequestId, reason |

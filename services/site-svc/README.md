@@ -1,2 +1,34 @@
 # site-svc
-See docs/hld/02-services.md. Not started; see docs/ROADMAP.md for its increment.
+Requirements (FR-REQ) and site analysis (FR-SITE-01..16). Contract: `packages/contracts/openapi/site-svc.yaml`. Decisions: ADR-011.
+
+| Area | Endpoints | Requirements |
+|---|---|---|
+| Requirement versions | `GET/POST /v1/projects/{id}/requirements`, `GET …/requirements/latest[?complete=true]`, `GET …/requirements/{versionId}` | FR-REQ-01..26, 28..32 |
+| Autosave draft | `GET/PUT /v1/projects/{id}/requirements/draft` | FR-REQ-20, 27 |
+| Site profile | `GET/PUT /v1/projects/{id}/site` | FR-SITE-01, 02, 04..09 |
+| Foundation (advisory) | `GET /v1/projects/{id}/site/foundation-suggestion[?floors&constructionType]` | FR-SITE-10..16 |
+| Rules | `GET /v1/projects/{id}/site/rules`, `GET /v1/rule-sets/{version}` | FR-REQ-26 |
+
+Rules worth knowing:
+- **Feasibility is decided by the design-engine** (`checkRequirement`), not here. Hard issues block `complete`; the budget check only warns.
+- Versions are immutable. Saving needs an `Idempotency-Key` and emits `requirement.version_saved`.
+- Every call checks the caller's membership with project-svc (`PROJECT_URL`) using the caller's token. If project-svc is down, the answer is 503 (fail closed).
+- **Everything under `/site` is advisory**, and every result carries the disclaimer. Unknown soil values are conservative regional defaults, marked `assumed`.
+- Seeded rule sets `IN@1` and `IN-PB@1` are **placeholders** (setbacks 5/3/3/3 ft). Replace them with sourced data as a new revision (a new row); never edit a published version.
+
+Events out (outbox): `requirement.version_saved` `{projectId, reqVersionId, version, complete, supersedes}`. Events in: none.
+
+Not yet:
+- North suggested from the map location (FR-SITE-03).
+- Soil values extracted from reports (FR-SITE-08, via ai-svc).
+- Vastu, sunlight and daylight (FR-SITE-17..26, need layouts).
+- Purge on `project.deleted`.
+
+| Env | Default | |
+|---|---|---|
+| `DATABASE_URL` | — | required |
+| `AMQP_URL` | — | publish events (without it they stay in the outbox) |
+| `JWKS_URL` | http://localhost:4001/.well-known/jwks.json | identity-svc keys |
+| `PROJECT_URL` / `PROJECT_TIMEOUT_MS` | http://localhost:4002 / 2000 | membership checks |
+
+    TEST_DATABASE_URL=postgres://... npm test -w @housevision/site-svc
