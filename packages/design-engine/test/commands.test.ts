@@ -49,6 +49,19 @@ describe('commands (FR-EDT-13..18)', () => {
     expect(e.layout.entranceRoomId).toBe('bed1');
   });
 
+  it('sets and clears finishes, and leaves no trace when cleared (FR-EDT-34)', () => {
+    const f = roundTrip(good(), { type: 'setFinish', surface: 'floor', roomId: 'bed1', material: 'wood-laminate' });
+    expect(f.layout.floors[0].rooms[1].floorFinish).toBe('wood-laminate');
+    const r = roundTrip(f.layout, { type: 'setFinish', surface: 'roof', material: 'clay-roof-tile' });
+    expect(r.layout.finishes).toEqual({ roof: 'clay-roof-tile' });
+    roundTrip(r.layout, { type: 'setFinish', surface: 'roof', material: 'cement-roof' });
+    roundTrip(r.layout, { type: 'removeRoom', roomId: 'bed1' }); // the finish comes back with the room
+    expect(validateLayoutDocument(r.layout)).toEqual({ ok: true });
+    for (const c of [f.inverse, r.inverse]) expect(validateCommand(c)).toEqual({ ok: true });
+    expect(code(() => apply(good(), { type: 'setFinish', surface: 'roof', material: 'marble' }))).toBe('INVALID');
+    expect(code(() => apply(good(), { type: 'setFinish', surface: 'floor', roomId: 'ghost', material: 'marble' }))).toBe('NOT_FOUND');
+  });
+
   it('applies a batch atomically with one inverse (AI assistant, multi-step edits)', () => {
     const batch: Command = { type: 'batch', label: 'Add kitchen', commands: [
       { type: 'addRoom', floor: 0, room: { id: 'kit', type: 'kitchen', x: 3, y: 17, w: 10, d: 8 } },

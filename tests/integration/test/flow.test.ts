@@ -114,6 +114,17 @@ describe.skipIf(!env)('Increment 1 flow across the services', () => {
     ok(await call('PUT', `/v1/projects/${P}/selected-design`, { token: at, body: { designId: best.id } }));
     expect(ok(await call('GET', `/v1/projects/${P}/designs`, { token: at })).selectedDesignId).toBe(best.id);
 
+    // Edit the design through the gateway, as the web editor does: checks and scores come back, and the inverse undoes it (FR-EDT-13, 18, 34).
+    const send = (baseRevision: number, command: unknown) => call('POST', `/v1/designs/${best.id}/commands`, { token: at, body: { baseRevision, command } });
+    const moved = ok(await send(design.head.revision, { type: 'moveRoom', roomId: bedrooms[0].id, x: 0, y: 0 }));
+    expect(moved.validation.valid).toBe(false); // over the setback: a draft may be invalid, but it says so
+    expect((await send(design.head.revision, moved.inverse)).status).toBe(409); // based on an old revision
+    const undone = ok(await send(moved.revision, moved.inverse));
+    expect(undone.validation.valid).toBe(true);
+    ok(await send(undone.revision, { type: 'setFinish', surface: 'roof', material: 'clay-roof-tile' }));
+    const edited = ok(await call('GET', `/v1/designs/${best.id}`, { token: at }));
+    expect(edited.head.layout).toEqual({ ...layout, finishes: { roof: 'clay-roof-tile' } });
+
     // Another user sees none of it (FR-PRJ: membership checked by each service).
     const stranger = `it-${randomUUID().slice(0, 8)}@example.test`;
     ok(await call('POST', '/v1/auth/register', { body: { name: 'Stranger', email: stranger, password, accountType: 'homeowner', acceptTerms: true } }), 202);

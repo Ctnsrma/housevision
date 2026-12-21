@@ -49,6 +49,21 @@
     },
     "entranceRoomId": {
       "$ref": "#/$defs/id"
+    },
+    "finishes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exteriorWall": {
+          "$ref": "#/$defs/material"
+        },
+        "interiorWall": {
+          "$ref": "#/$defs/material"
+        },
+        "roof": {
+          "$ref": "#/$defs/material"
+        }
+      }
     }
   },
   "$defs": {
@@ -112,6 +127,9 @@
         },
         "attachedTo": {
           "$ref": "#/$defs/id"
+        },
+        "floorFinish": {
+          "$ref": "#/$defs/material"
         }
       }
     },
@@ -181,6 +199,11 @@
           }
         }
       }
+    },
+    "material": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,64}$",
+      "description": "Material id (packages/design-engine/src/materials.ts)"
     }
   }
 }

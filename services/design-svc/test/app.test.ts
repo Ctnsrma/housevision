@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { generateKeyPair, SignJWT } from 'jose';
 import { createEvent, validateEvent, type EventEnvelope } from '@housevision/contracts';
-import { generate, type Command } from '@housevision/design-engine';
+import { evaluate, generate, type Command } from '@housevision/design-engine';
 import {
   createLogger, runMigrations, createTokenVerifier, notFound, TOKEN_AUDIENCE, TOKEN_ISSUER,
   type Membership, type MembershipClient, type Role,
@@ -138,7 +138,7 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     expect(r.statusCode).toBe(202);
     const [job] = await outbox('generation.requested');
     await work(job);
-    const designs = (await call('GET', `/v1/projects/${projectId}/designs`, owner)).json().items as { id: string; valid: boolean }[];
+    const designs = (await call('GET', `/v1/projects/${projectId}/designs`, owner)).json().items as { id: string; valid: boolean; scores: Record<string, number> }[];
     return { projectId, requestId: r.json().id as string, designs };
   }
 
@@ -318,13 +318,23 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     expect((await call('POST', `/v1/designs/${id}/commands`, owner, cmd(1, { type: 'moveRoom', roomId: 'nope', x: 1, y: 1 }))).statusCode).toBe(422);
     expect((await call('POST', `/v1/designs/${id}/commands`, owner, cmd(1, { type: 'teleport' }))).statusCode).toBe(422);
 
+    // Checks and scores: the client can run the same engine on the same context and get the same answer (FR-EDT-41).
+    const edited = (await call('GET', `/v1/designs/${id}`, owner)).json();
+    const own = evaluate(edited.head.layout, edited.context);
+    expect(r.json()).toMatchObject({ scores: own.scores, validation: JSON.parse(JSON.stringify(own.validation)) });
+    expect(edited.scores).toEqual(own.scores);
+    expect(edited.scores).not.toEqual(designs[0].scores);
+
     const undo = await call('POST', `/v1/designs/${id}/commands`, owner, cmd(1, r.json().inverse));
     expect(undo.json()).toMatchObject({ revision: 2, validation: { valid: true } });
     expect((await call('GET', `/v1/designs/${id}`, owner)).json().head.layout).toEqual(before);
     expect((await call('GET', `/v1/projects/${projectId}/designs`, owner)).json().items.find((d: { id: string }) => d.id === id).valid).toBe(true);
 
+    expect((await call('GET', `/v1/designs/${id}`, owner)).json().scores).toEqual(designs[0].scores); // back to the generated ones
+    expect((await call('POST', `/v1/designs/${id}/commands`, designer, cmd(2, { type: 'setFinish', surface: 'floor', roomId: room.id, material: 'marble' }))).statusCode).toBe(200);
+
     membership.projects.get(projectId)!.get(owner.id)!.status = 'approved';
-    expect((await call('POST', `/v1/designs/${id}/commands`, owner, cmd(2, move))).statusCode).toBe(409);
+    expect((await call('POST', `/v1/designs/${id}/commands`, owner, cmd(3, move))).statusCode).toBe(409);
   });
 
   it('saves immutable versions of the working layout (FR-EDT, design.version_saved)', async () => {

@@ -29,6 +29,12 @@ describe('layer permissions (ROLES.md Matrix 2)', () => {
     expect([...layersOf({ type: 'removeOpening', openingId: 'd' })]).toEqual(['openings']);
     expect([...layersOf({ type: 'batch', commands: [{ type: 'setEntrance', roomId: 'a' }, { type: 'addFloor', level: 1 }] })].sort()).toEqual(['openings', 'structure']);
   });
+  it('lets a Designer change finishes, alone but not mixed with structure', () => {
+    const finish = { type: 'setFinish', surface: 'roof', material: 'clay-roof-tile' } as const;
+    expect(() => authorizeCommand('designer', finish)).not.toThrow();
+    expect(() => authorizeCommand('technician', finish)).toThrow(/materials/);
+    expect(() => authorizeCommand('designer', { type: 'batch', commands: [finish, { type: 'removeRoom', roomId: 'a' }] })).toThrow(/structure/);
+  });
   it('lets Owner and Architect edit structure and openings, nobody else', () => {
     const cmd = { type: 'removeRoom', roomId: 'a' } as const;
     expect(() => authorizeCommand('owner', cmd)).not.toThrow();

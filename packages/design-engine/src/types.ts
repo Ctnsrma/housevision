@@ -12,6 +12,8 @@ export interface Room {
   id: string; type: string; name?: string; x: number; y: number; w: number; d: number;
   /** For an attached bathroom: the bedroom it belongs to (FR-REQ-10, FR-GEN-15). */
   attachedTo?: string;
+  /** Floor material id (materials.ts); absent = not chosen. */
+  floorFinish?: string;
 }
 
 /** Room walls, named like the plot edges: front = y, rear = y+d, left = x, right = x+w. */
@@ -25,7 +27,9 @@ export type Side = 'front' | 'rear' | 'left' | 'right';
 export interface Opening { id: string; kind: 'door' | 'window'; room: string; side: Side; offset: number; width: number }
 
 export interface Floor { level: number; rooms: Room[]; openings: Opening[] }
-export interface Layout { schemaVersion: 1; plot: Plot; floors: Floor[]; entranceRoomId: string }
+/** Material ids for the whole house (materials.ts); absent = not chosen. */
+export interface Finishes { exteriorWall?: string; interiorWall?: string; roof?: string }
+export interface Layout { schemaVersion: 1; plot: Plot; floors: Floor[]; entranceRoomId: string; finishes?: Finishes }
 
 export type Severity = 'hard' | 'soft';
 export interface Violation { code: string; severity: Severity; message: string; refs: string[] }

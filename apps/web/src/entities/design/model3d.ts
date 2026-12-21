@@ -1,4 +1,4 @@
-import { walls, type Floor, type Layout, type Opening, type Room } from '@housevision/design-engine';
+import { material, walls, type Floor, type Layout, type Opening, type Room } from '@housevision/design-engine';
 
 /**
  * Layout document -> boxes for the 3D viewer (HLD 5: the scene is a pure render of the layout doc). No three.js here,
@@ -69,7 +69,7 @@ function openingSpan(o: Opening, r: Room) {
 }
 
 /** Wall pieces with holes for doors and windows: full height between openings, sill and lintel parts at them. */
-function wallBoxes(floor: Floor, base: number): Box[] {
+function wallBoxes(floor: Floor, base: number, wallColor: Record<'exterior' | 'interior', string>): Box[] {
   const D = DIMENSIONS;
   const top = base + D.floorHeight - D.slab;
   const rooms = new Map(floor.rooms.map(r => [r.id, r]));
@@ -95,7 +95,7 @@ function wallBoxes(floor: Floor, base: number): Box[] {
       cursor = Math.max(cursor, h.to);
     }
     if (to > cursor + EPS) pieces.push([cursor, to, base, top]);
-    const color = WALL[w.kind];
+    const color = wallColor[w.kind];
     pieces.forEach(([a, b, y0, y1], i) => {
       const id = `${floor.level}:${w.id}:${i}`;
       // Thickness straddles the wall line; length runs along it.
@@ -145,20 +145,24 @@ export function buildModel(layout: Layout, opts: { roof?: boolean } = {}): Model
   const roof = opts.roof ?? true;
   const floors = [...layout.floors].sort((a, b) => a.level - b.level);
   const boxes: Box[] = [];
+  // Chosen finishes (FR-EDT-34) replace the neutral defaults.
+  const finish = layout.finishes ?? {};
+  const wallColor = { exterior: material(finish.exteriorWall)?.color ?? WALL.exterior, interior: material(finish.interiorWall)?.color ?? WALL.interior };
+  const roofColor = material(finish.roof)?.color ?? ROOF;
   for (const f of floors) {
     const base = f.level * D.floorHeight;
     for (const r of f.rooms) {
-      boxes.push(box(`${f.level}:${r.id}:floor`, 'floor', f.level, r.x, r.y, r.w, r.d, base - D.slab, base, FLOOR_COLOR[r.type] ?? '#e6e6e6', r.id));
+      boxes.push(box(`${f.level}:${r.id}:floor`, 'floor', f.level, r.x, r.y, r.w, r.d, base - D.slab, base, material(r.floorFinish)?.color ?? FLOOR_COLOR[r.type] ?? '#e6e6e6', r.id));
       // Steps only where a stair continues upwards; the top floor's stair is a landing.
       if (r.type === 'stair' && floors.some(g => g.level === f.level + 1)) boxes.push(...stairSteps(r, f.level, base));
     }
-    boxes.push(...wallBoxes(f, base));
+    boxes.push(...wallBoxes(f, base, wallColor));
     if (roof) {
       const above = floors.find(g => g.level === f.level + 1)?.rooms ?? [];
       const top = base + D.floorHeight;
       for (const r of f.rooms) {
         uncovered(r, above).forEach((p, i) => {
-          boxes.push(box(`${f.level}:${r.id}:roof${i}`, 'roof', f.level, p.x, p.y, p.w, p.d, top - D.slab, top, ROOF));
+          boxes.push(box(`${f.level}:${r.id}:roof${i}`, 'roof', f.level, p.x, p.y, p.w, p.d, top - D.slab, top, roofColor));
         });
       }
     }

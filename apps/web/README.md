@@ -1,5 +1,5 @@
 # web
-The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query for server state, Zustand for client state, and Feature-Sliced Design (HLD 5). Decisions: ADR-016 (shell), ADR-017 (3D viewer).
+The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query for server state, Zustand for client state, and Feature-Sliced Design (HLD 5). Decisions: ADR-016 (shell), ADR-017 (3D viewer), ADR-021 (plan editor).
 
 | Area | Routes | Requirements |
 |---|---|---|
@@ -8,13 +8,15 @@ The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query fo
 | Requirements and site | `/projects/:id` (Requirements tab) | FR-REQ-01..20, 28; FR-SITE-01, 02 |
 | Options gallery | `/projects/:id?tab=designs` (generate, progress, cancel, compare, select) | FR-GEN-01..05, 20..29, 33, 34 |
 | Design | `/designs/:id`: plan per floor, scores, the engine's checks | FR-GEN-24, 26 |
+| Plan editor | `/designs/:id`, **Edit design**: move and resize rooms, slide doors and windows, snapping, dimensions, layers, undo and redo, materials, live checks, save a version | FR-EDT-09..19, 21..24, 27, 29, 30, 34, 38..43, 46 (parts of these) |
 | 3D viewer | `/designs/:id`, 3D tab: orbit, six view presets, plan and vertical sections, floors and roof on or off, room list; 2D fallback without WebGL 2 | FR-EDT-01..04, 08 (axis cuts); NFR-COMP-02 |
 
 Layers in `src/`:
 - `app`: providers, routes, guards, styles.
 - `pages`: one per route.
-- `widgets`: header, requirement and site forms, options gallery, `Viewer3D` (lazy-loaded).
+- `widgets`: header, requirement and site forms, options gallery, `PlanEditor` with `PlanProperties`, `Viewer3D` (lazy-loaded).
 - `features/auth`: sign-in and account flows.
+- `features/edit-design`: the editing session (apply, queue, save, undo), gestures to commands (snapping, shared walls), role rights, plain-language checks. No React in here.
 - `entities`: user, project, requirement (form model), design (API hooks, `FloorPlan`, `model3d`: layout to 3D boxes).
 - `shared`: API client, session, UI primitives, formatting.
 
@@ -32,6 +34,11 @@ Rules worth knowing:
   - progress announced in a live region;
   - floor plans with a text label for every room, not colour alone;
   - the 3D view has keyboard buttons for every camera move and a room list as its text alternative.
+- **Editing (ADR-021):**
+  - Every change is an engine command, applied at once in the browser and saved in the background, at most one request every 750 ms.
+  - The browser evaluates with the same engine and the `context` the service sends. The service's answer replaces it.
+  - A refusal or a conflict goes back to the server's layout and says so. A network failure keeps the edits and retries.
+  - Keyboard: Tab to a room, door or window, Enter to select, arrows to move by one grid step, Delete, Escape, Ctrl+Z, Ctrl+Y.
 - **CSP** in `nginx.conf` allows `'self'` only, with no inline script or style.
 
 Not yet:
@@ -39,11 +46,11 @@ Not yet:
 - requirement draft autosave (FR-REQ-27);
 - minimum room sizes, floor placements and setback override in the form (they are kept when present);
 - members and invitations;
-- editing designs (Increment 2).
+- in the editor: version history and restore, measuring, annotations, furniture, electrical and plumbing, several people at once (see the roadmap).
 
 ```
 npm run dev -w @housevision/web        # http://localhost:5173, API proxied to GATEWAY_URL
-npm test -w @housevision/web           # jsdom: session/client, form model, 3D model, pages against a fake gateway
+npm test -w @housevision/web           # jsdom: session/client, form model, 3D model, editor, pages against a fake gateway
 npm run build -w @housevision/web      # type-check + production bundle
 docker compose -f infra/docker-compose.yml --profile services up --build   # everything, web on http://localhost:8080
 ```

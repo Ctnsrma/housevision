@@ -10,3 +10,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+// jsdom may lack PointerEvent; without it Testing Library drops the button and coordinates of pointer events.
+globalThis.PointerEvent ??= class extends MouseEvent {} as unknown as typeof PointerEvent;

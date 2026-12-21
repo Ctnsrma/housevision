@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Layout } from '@housevision/design-engine';
+import type { Command, EvaluationContext, Layout, ValidationResult } from '@housevision/design-engine';
 import { api } from '../../shared/api';
 import type { Page } from '../project';
 
-export { FloorPlan } from './FloorPlan';
+export { FILL, FloorPlan, itemNames, labelSize, openingLine, roomLabel } from './FloorPlan';
 
 export interface Scores { budget: number; space: number; light: number; vastu?: number; composite: number }
 export interface DesignSummary {
@@ -14,6 +14,8 @@ export interface DesignSummary {
 export interface Violation { code: string; severity: 'hard' | 'soft'; message: string; refs: string[] }
 export interface Design extends DesignSummary {
   head: { revision: number; layout: Layout; validation: { valid: boolean; violations: Violation[] }; updatedAt: string };
+  /** What the design is judged by; the editor evaluates with the same engine and inputs. */
+  context: EvaluationContext;
   metrics: { totalArea: number; daylight: { summer: number; winter: number }; circulation: { score: number }; compactness: { score: number } };
 }
 export interface Explanation { message: string; reasons: { code: string; count: number; explanation: string }[] }
@@ -45,9 +47,18 @@ export function useProjectDesigns(projectId: string) {
   });
 }
 
+export const getDesign = (designId: string) => api<Design>(`/v1/designs/${designId}`);
 export function useDesign(designId: string) {
-  return useQuery({ queryKey: ['design', designId], queryFn: () => api<Design>(`/v1/designs/${designId}`) });
+  return useQuery({ queryKey: ['design', designId], queryFn: () => getDesign(designId) });
 }
+
+/** The one edit path (ADR-012): a command against the revision it was made on. */
+export const sendCommand = (designId: string, baseRevision: number, command: Command) =>
+  api<{ revision: number; inverse: Command; validation: ValidationResult; scores: Scores; totalArea: number }>(
+    `/v1/designs/${designId}/commands`, { method: 'POST', body: { baseRevision, command } });
+
+export const saveVersion = (designId: string, label: string, key: string) =>
+  api<{ id: string; number: number; label: string | null }>(`/v1/designs/${designId}/versions`, { method: 'POST', body: label ? { label } : {}, idempotencyKey: key });
 
 export function useGenerate(projectId: string) {
   const qc = useQueryClient();

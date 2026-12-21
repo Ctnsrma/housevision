@@ -8,3 +8,5 @@ export * from './requirements';
 export * from './nsga2';
 export * from './vastu';
 export * from './generator';
+export * from './materials';
+export * from './evaluate';

@@ -23,7 +23,8 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 - [x] Capstone-I demo script + test report (`docs/reports/`)
 
 ## Increment 2 — Editor and estimation
-- [ ] web editor: select/move/resize, snapping, dimensions, layers, undo/redo, material customization (FR-EDT)
+- [x] web editor: select/move/resize, snapping, dimensions, layers, undo/redo, material customization (FR-EDT; ADR-021)
+- [ ] web editor, second part: version history with restore and compare, measure tool, annotations, typed command line, furniture and component library, electrical and plumbing layers, box select, ortho mode; in 3D: walk-through, orthographic view, section along any line (FR-EDT)
 - [ ] estimation-svc: quantities, price catalog admin, cost range, material suggestions (FR-EST)
 - [ ] admin-bff + admin console: rules, prices, users
 
