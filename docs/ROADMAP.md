@@ -19,7 +19,7 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 - [x] generation-worker: consume jobs, run engine, publish results
 - [x] web: app shell, auth pages, project list, requirement form, options gallery
 - [x] web: 3D viewer (R3F) rendering a layout doc; orbit, sections
-- [ ] Integration test: register → project → requirements → generate → view
+- [x] Integration test: register → project → requirements → generate → view
 - [ ] Capstone-I demo script + test report
 
 ## Increment 2 — Editor and estimation
