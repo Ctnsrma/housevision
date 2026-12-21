@@ -18,12 +18,14 @@ export const DEFAULT_SITE = { northDeg: 0, roadSides: ['front' as const] };
 
 export type GenerationInput = Omit<GenerationRequest, 'seed'>;
 type Status = 'queued' | 'completed' | 'failed' | 'cancelled';
+export interface Progress { generation: number; generations: number; feasible: number; at: string }
 interface Explanation { message: string; reasons: { code: string; count: number; explanation: string }[] }
 
 interface RequestRow {
   id: string; project_id: string; req_version_id: string; rule_set_version: string; seed: string; status: Status;
   input: GenerationInput; assumptions: string[]; generator_version: string | null; settings: unknown; weights: unknown;
   explanation: Explanation | null; failure_reason: string | null; created_by: string; created_at: Date; finished_at: Date | null;
+  progress: Progress | null;
 }
 
 const view = (r: RequestRow, designs: DesignSummary[]) => ({
@@ -31,6 +33,7 @@ const view = (r: RequestRow, designs: DesignSummary[]) => ({
   seed: Number(r.seed), status: r.status, assumptions: r.assumptions,
   generatorVersion: r.generator_version, settings: r.settings ?? null, weights: r.weights ?? null,
   explanation: r.explanation, failureReason: r.failure_reason, createdBy: r.created_by,
+  progress: r.progress ? { ...r.progress, percent: Math.round((100 * r.progress.generation) / r.progress.generations) } : null,
   createdAt: r.created_at.toISOString(), finishedAt: r.finished_at?.toISOString() ?? null, designs,
 });
 export type RequestView = ReturnType<typeof view>;
@@ -134,11 +137,16 @@ export class GenerationService {
   async cancel(user: AuthUser, token: string, id: string): Promise<RequestView> {
     const r = await this.row(id);
     authorize(await this.d.membership.get(r.project_id, token), { roles: CAN_GENERATE });
-    const { rows } = await this.d.pool.query<RequestRow>(
-      `UPDATE design_requests SET status = 'cancelled', finished_at = now() WHERE id = $1 AND status = 'queued' RETURNING *`, [id]);
-    if (!rows[0]) throw conflict(`the generation already ${r.status === 'cancelled' ? 'was cancelled' : 'finished'}`);
+    const row = await inTransaction(this.d.pool, async tx => {
+      const { rows } = await tx.query<RequestRow>(
+        `UPDATE design_requests SET status = 'cancelled', finished_at = now() WHERE id = $1 AND status = 'queued' RETURNING *`, [id]);
+      if (!rows[0]) throw conflict(`the generation already ${r.status === 'cancelled' ? 'was cancelled' : 'finished'}`);
+      // Every worker instance hears this and stops or skips the job (ADR-015).
+      await emit(tx, 'generation.cancelled', { designRequestId: id, projectId: r.project_id }, user.userId);
+      return rows[0];
+    });
     this.d.logger.info({ designRequestId: id, userId: user.userId }, 'generation cancelled');
-    return view(rows[0], []);
+    return view(row, []);
   }
 
   // ------------------------------------------------------------ events in (idempotent; run inside the dedupe transaction)
@@ -198,6 +206,17 @@ export class GenerationService {
         data.weights ? JSON.stringify(data.weights) : null, explanation ? JSON.stringify(explanation) : null]);
     if (rejected) this.d.logger.error({ designRequestId: r.id, rejected }, 'some generated candidates failed validation');
     await emit(tx, 'design.options_ready', { projectId: r.project_id, designRequestId: r.id, designIds: kept.map(k => k.designId) });
+  }
+
+  /**
+   * generation.progress (FR-GEN-03): ephemeral and frequent, so it skips the dedupe table; only forward progress on a
+   * queued run is kept, which makes duplicates and reordering harmless.
+   */
+  async onProgress(data: { designRequestId: string; generation: number; generations: number; feasible: number }): Promise<void> {
+    const progress: Progress = { generation: data.generation, generations: data.generations, feasible: data.feasible, at: new Date().toISOString() };
+    await this.d.pool.query(
+      `UPDATE design_requests SET progress = $2 WHERE id = $1 AND status = 'queued'
+       AND coalesce((progress->>'generation')::int, -1) < $3`, [data.designRequestId, JSON.stringify(progress), data.generation]);
   }
 
   /** generation.failed: the user sees the reason (FR-GEN-33); running again is safe. */

@@ -16,7 +16,7 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 - [x] design-engine: command model (add/move/resize room, walls, openings), undo/redo, metrics (daylight, circulation, adjacency, compactness)
 - [x] design-engine: seeded NSGA-II generator + diversity filter + tests for determinism and 100% validity
 - [x] design-svc: store layout (Mongo) + index (PG), versions, generate endpoint, job publish/consume
-- [ ] generation-worker: consume jobs, run engine, publish results
+- [x] generation-worker: consume jobs, run engine, publish results
 - [ ] web: app shell, auth pages, project list, requirement form, options gallery
 - [ ] web: 3D viewer (R3F) rendering a layout doc; orbit, sections
 - [ ] Integration test: register → project → requirements → generate → view

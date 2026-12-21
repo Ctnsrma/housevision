@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/generation.progress.v1.json",
+  "title": "generation.progress v1 data",
+  "description": "Ephemeral: at most one per job per second (NFR-PERF-07); consumers keep only the furthest progress",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "designRequestId",
+    "generation",
+    "generations",
+    "feasible"
+  ],
+  "properties": {
+    "designRequestId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "generations": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "feasible": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "feasible designs in the current population"
+    }
+  }
+}

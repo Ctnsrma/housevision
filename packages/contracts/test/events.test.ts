@@ -6,7 +6,7 @@ import { validateEvent, createEvent, EVENT_TYPES } from '../src';
 const HLD4 = [
   'user.registered', 'user.updated', 'user.deletion.requested', 'project.created',
   'member.added', 'member.removed', 'member.role_changed', 'project.archived', 'project.deleted', 'project.restored',
-  'requirement.version_saved', 'generation.requested', 'generation.completed', 'generation.failed',
+  'requirement.version_saved', 'generation.requested', 'generation.completed', 'generation.failed', 'generation.progress', 'generation.cancelled',
   'design.options_ready', 'design.version_saved', 'design.version_approved', 'review.requested',
   'comment.added', 'estimate.ready', 'subscription.changed', 'payment.failed',
   'export.requested', 'export.ready', 'share_link.revoked',

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { createEvent } from '@housevision/contracts';
 import {
   enqueueEvent, getCorrelationId, badRequest, type Queryable, type TxPool, type Logger, type MembershipClient,
@@ -26,17 +26,7 @@ export async function emit(tx: Queryable, type: string, data: Record<string, unk
 /** Serialise writers per project (queue checks, selection). */
 export const lockProject = (tx: Queryable, projectId: string) => tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [projectId]);
 
-/**
- * A stable UUID (v5 layout, SHA-1) from its parts. Ids of stored candidates derive from the run and candidate,
- * so a redelivered result writes the same MongoDB documents instead of orphans.
- */
-export function stableUuid(...parts: string[]): string {
-  const h = createHash('sha1').update(parts.join('\u0000')).digest();
-  h[6] = (h[6] & 0x0f) | 0x50;
-  h[8] = (h[8] & 0x3f) | 0x80;
-  const x = h.subarray(0, 16).toString('hex');
-  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
-}
+export { stableUuid } from '@housevision/shared';
 
 /** Keyset cursor over (created_at, id), newest first. */
 export const encodeCursor = (at: Date, id: string) => Buffer.from(`${at.toISOString()}|${id}`).toString('base64url');

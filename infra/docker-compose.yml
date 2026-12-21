@@ -69,6 +69,13 @@ services:
       SITE_URL: http://site-svc:4003
     ports: ["4004:4004"]
     depends_on: [postgres, mongo, rabbitmq, identity-svc, project-svc, site-svc]
+  generation-worker:
+    build: { context: .., dockerfile: services/generation-worker/Dockerfile }
+    profiles: [services]
+    environment:
+      NODE_ENV: development
+      AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
+    depends_on: [rabbitmq]
   api-gateway:
     build: { context: .., dockerfile: services/api-gateway/Dockerfile }
     profiles: [services]
