@@ -1,5 +1,6 @@
 import type { Floor, Layout, Opening, Room, Side } from './types';
 import { SIDES } from './geometry';
+import { material, type Surface } from './materials';
 
 /**
  * The one edit path (CLAUDE.md, FR-EDT-18). Every change, from the mouse, the command line, the AI assistant or a
@@ -21,6 +22,9 @@ export type Command =
   | { type: 'addFloor'; level: number }
   | { type: 'removeFloor'; level: number }
   | { type: 'setEntrance'; roomId: string }
+  /** null clears the choice. */
+  | { type: 'setFinish'; surface: 'floor'; roomId: string; material: string | null }
+  | { type: 'setFinish'; surface: Exclude<Surface, 'floor'>; material: string | null }
   | { type: 'batch'; commands: Command[]; label?: string };
 
 export type CommandType = Command['type'];
@@ -188,6 +192,24 @@ export function apply(layout: Layout, cmd: Command): Applied {
       const { room } = findRoom(layout, cmd.roomId);
       return { layout: { ...layout, entranceRoomId: room.id }, inverse: { type: 'setEntrance', roomId: layout.entranceRoomId } };
     }
+    case 'setFinish': {
+      const id = cmd.material;
+      if (id !== null && !material(id)?.surfaces.includes(cmd.surface)) fail('INVALID', `${id} is not a ${cmd.surface} material`);
+      if (cmd.surface === 'floor') {
+        const { fi, room } = findRoom(layout, cmd.roomId);
+        const next: Room = { ...room };
+        if (id === null) delete next.floorFinish; else next.floorFinish = id;
+        return {
+          layout: withFloor(layout, fi, f => ({ ...f, rooms: f.rooms.map(r => (r.id === room.id ? next : r)) })),
+          inverse: { type: 'setFinish', surface: 'floor', roomId: room.id, material: room.floorFinish ?? null },
+        };
+      }
+      const finishes = { ...layout.finishes };
+      if (id === null) delete finishes[cmd.surface]; else finishes[cmd.surface] = id;
+      const next: Layout = { ...layout, finishes };
+      if (!Object.keys(finishes).length) delete next.finishes; // no choices left: same document as before the first one
+      return { layout: next, inverse: { type: 'setFinish', surface: cmd.surface, material: layout.finishes?.[cmd.surface] ?? null } };
+    }
     case 'batch': {
       if (!Array.isArray(cmd.commands) || cmd.commands.length === 0) fail('INVALID', 'batch needs at least one command');
       if (cmd.commands.length > 500) fail('INVALID', 'batch is limited to 500 commands');
@@ -216,6 +238,7 @@ export function describeCommand(cmd: Command): string {
     case 'addFloor': return `Add floor ${cmd.level}`;
     case 'removeFloor': return `Remove floor ${cmd.level}`;
     case 'setEntrance': return `Set entrance to ${cmd.roomId}`;
+    case 'setFinish': return `Change ${cmd.surface === 'floor' ? `floor of ${cmd.roomId}` : cmd.surface === 'roof' ? 'roof' : cmd.surface === 'exteriorWall' ? 'outside walls' : 'inside walls'}`;
     case 'batch': return cmd.label ?? `${cmd.commands.length} changes`;
   }
 }

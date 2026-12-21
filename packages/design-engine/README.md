@@ -13,6 +13,8 @@ The one definition of "valid" (ADR-002). It is used by the browser editor, desig
 | `nsga2.ts` | Seeded NSGA-II: constraint-domination, crowding distance, SBX, polynomial mutation, mulberry32 PRNG | FR-GEN-31 |
 | `vastu.ts` | Vastu zone checks, each with a reason and suggestion (placeholder rules) | FR-GEN-18 |
 | `generator.ts` | `generate(request)` returns 3–5 valid, diverse, labelled candidates with score breakdowns, or an explanation. `designChecks(request)` gives the rules and options a design from that request is checked with | FR-GEN-03, 04, 07..24, 31..34 |
+| `evaluate.ts` | `evaluate(layout, context)`: checks, scores and metrics after an edit. The editor and design-svc run the same call (ADR-021) | FR-EDT-38, 41 |
+| `materials.ts` | Finish catalog: names and colours only, a placeholder until estimation-svc owns prices. Ids are stored in layouts, so keep them stable | FR-EDT-34 |
 
 ```ts
 import { apply, validate, metrics, History, generate } from '@housevision/design-engine';

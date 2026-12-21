@@ -6,17 +6,19 @@ export const CAN_GENERATE = ['owner', 'architect'] as const satisfies readonly R
 export const CAN_SELECT = ['owner'] as const satisfies readonly Role[];
 export const CAN_SAVE_VERSION = ['owner', 'architect', 'designer', 'technician'] as const satisfies readonly Role[];
 
-/** ROLES.md Matrix 2: who edits which layer (FR-COL-13). Materials, furniture and services join with the editor. */
-export type Layer = 'structure' | 'openings';
+/** ROLES.md Matrix 2: who edits which layer (FR-COL-13). Furniture and services join with their elements. */
+export type Layer = 'structure' | 'openings' | 'materials';
 export const LAYER_ROLES: Record<Layer, readonly Role[]> = {
   structure: ['owner', 'architect'], // walls, rooms, stairs, slabs
   openings: ['owner', 'architect'],  // doors and windows
+  materials: ['owner', 'architect', 'designer'],
 };
 
 export function layersOf(cmd: Command, out = new Set<Layer>()): Set<Layer> {
   switch (cmd.type) {
     case 'batch': for (const c of cmd.commands) layersOf(c, out); break;
     case 'addOpening': case 'updateOpening': case 'removeOpening': case 'setEntrance': out.add('openings'); break;
+    case 'setFinish': out.add('materials'); break;
     default: out.add('structure');
   }
   return out;

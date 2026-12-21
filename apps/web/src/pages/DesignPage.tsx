@@ -1,29 +1,86 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { FOCUS_LABEL, FloorPlan, useDesign } from '../entities/design';
-import { describeError } from '../shared/api';
-import { Alert, Card, Meter, Spinner } from '../shared/ui';
+import { useQueryClient } from '@tanstack/react-query';
+import { FOCUS_LABEL, FloorPlan, getDesign, itemNames, saveVersion, sendCommand, useDesign, type Design } from '../entities/design';
+import { useProject } from '../entities/project';
+import { explain } from '../features/edit-design/explain';
+import { editRights, type EditRights } from '../features/edit-design/permissions';
+import { EditSession } from '../features/edit-design/session';
+import { describeError, newIdempotencyKey } from '../shared/api';
+import { Alert, Button, Card, Meter, Spinner, TextField } from '../shared/ui';
 import { sqft } from '../shared/lib/format';
+import { PlanEditor } from '../widgets/PlanEditor';
 
 // three.js is large: load the viewer only when the 3D tab opens.
 const Viewer3D = lazy(() => import('../widgets/Viewer3D'));
 
-/** One design: plan per floor, scores and the engine's checks in 2D and 3D (FR-GEN-24, 26). */
+/** One design: plan, 3D, scores and the engine's checks (FR-GEN-24, 26), editable by role (FR-EDT-46). */
 export function DesignPage() {
   const { designId = '' } = useParams();
   const design = useDesign(designId);
+  const project = useProject(design.data?.projectId ?? '');
+  if (design.isPending) return <main id="main" className="page"><Spinner label="Loading design" /></main>;
+  // A failed background refresh must not take the editor and its unsaved work off the screen.
+  if (!design.data) return <main id="main" className="page"><Alert>{describeError(design.error)}</Alert></main>;
+  return <Workspace key={designId} design={design.data} rights={editRights(project.data)} />;
+}
+
+/** The session holds the layout on screen, so the plan, the 3D view and the checks always show the same edit (FR-EDT-09). */
+function useEditSession(design: Design) {
+  const qc = useQueryClient();
+  const [session] = useState(() => {
+    const key = ['design', design.id];
+    return new EditSession(design.head, design.context, {
+      send: (base, command) => sendCommand(design.id, base, command),
+      reload: async () => (await qc.fetchQuery({ queryKey: key, queryFn: () => getDesign(design.id), staleTime: 0 })).head,
+      onSaved: (head, { validation, scores, metrics }) => {
+        qc.setQueryData<Design>(key, d => d && { ...d, scores, metrics, valid: validation.valid, totalArea: metrics.totalArea, head: { ...d.head, ...head, validation } });
+        void qc.invalidateQueries({ queryKey: ['designs', design.projectId] });
+        void qc.invalidateQueries({ queryKey: ['runs', design.projectId] });
+      },
+    });
+  });
+  useEffect(() => { session.adopt(design.head); }, [session, design.head]);
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (session.pending) { session.flush(); e.preventDefault(); } };
+    window.addEventListener('beforeunload', warn);
+    // Leaving the page inside the app does not lose work: the session finishes saving on its own.
+    return () => { window.removeEventListener('beforeunload', warn); session.flush(); };
+  }, [session]);
+  return { session, state: useSyncExternalStore(session.subscribe, session.getState) };
+}
+
+function Workspace({ design: d, rights }: { design: Design; rights: EditRights }) {
+  const { session, state } = useEditSession(d);
+  const { layout, evaluation: { validation, scores, metrics } } = state;
   const [level, setLevel] = useState(0);
   const [view, setView] = useState<'plan' | '3d'>('plan');
-  if (design.isPending) return <main id="main" className="page"><Spinner label="Loading design" /></main>;
-  if (design.isError) return <main id="main" className="page"><Alert>{describeError(design.error)}</Alert></main>;
-  const d = design.data;
-  const layout = d.head.layout;
-  const issues = d.head.validation.violations;
+  const [editing, setEditing] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const names = useMemo(() => itemNames(layout), [layout]);
+  const active = editing && rights.any;
+  const mustFix = validation.violations.filter(v => v.severity === 'hard').length;
+
+  /** Open the floor of a room or opening and select it. */
+  const show = (id: string) => {
+    const f = layout.floors.find(x => x.rooms.some(r => r.id === id) || x.openings.some(o => o.id === id));
+    if (f) { setLevel(f.level); setSelected(id); }
+  };
+
   return (
-    <main id="main" className="page">
+    <main id="main" className={`page${active ? ' page-wide' : ''}`}>
       <p><Link to={`/projects/${d.projectId}?tab=designs`}>← Back to options</Link></p>
-      <h1>{(d.focus && FOCUS_LABEL[d.focus]) ?? 'Design'}</h1>
-      <p className="hint">{sqft(d.totalArea)} · revision {d.head.revision}</p>
+      <div className="page-head">
+        <div>
+          <h1>{(d.focus && FOCUS_LABEL[d.focus]) ?? 'Design'}</h1>
+          <p className="hint">{sqft(Math.round(metrics.totalArea))} · {mustFix ? `${mustFix} ${mustFix === 1 ? 'problem' : 'problems'} to fix` : 'passes every hard rule'}</p>
+        </div>
+        {rights.any && (
+          <Button variant={active ? 'secondary' : 'primary'} onClick={() => { setEditing(!active); setSelected(null); setView('plan'); }}>
+            {active ? 'Finish editing' : 'Edit design'}
+          </Button>
+        )}
+      </div>
       <div role="tablist" aria-label="View" className="tabs">
         <button role="tab" aria-selected={view === 'plan'} className={view === 'plan' ? 'active' : ''} onClick={() => setView('plan')}>Plan</button>
         <button role="tab" aria-selected={view === '3d'} className={view === '3d' ? 'active' : ''} onClick={() => setView('3d')}>3D</button>
@@ -35,38 +92,83 @@ export function DesignPage() {
           </Suspense>
         </Card>
       )}
-      <div className="two-col" hidden={view !== 'plan'}>
-        <Card>
-          {layout.floors.length > 1 && (
-            <div role="tablist" aria-label="Floors" className="tabs">
-              {layout.floors.map(f => (
-                <button key={f.level} role="tab" aria-selected={level === f.level} className={level === f.level ? 'active' : ''} onClick={() => setLevel(f.level)}>
-                  {f.level === 0 ? 'Ground' : `Floor ${f.level}`}
-                </button>
-              ))}
-            </div>
-          )}
-          <FloorPlan layout={layout} level={level} />
-        </Card>
-        <div>
-          {d.scores && (
+      <div hidden={view !== 'plan'}>
+        {layout.floors.length > 1 && (
+          <div role="tablist" aria-label="Floors" className="tabs">
+            {layout.floors.map(f => (
+              <button key={f.level} role="tab" aria-selected={level === f.level} className={level === f.level ? 'active' : ''} onClick={() => { setLevel(f.level); setSelected(null); }}>
+                {f.level === 0 ? 'Ground' : `Floor ${f.level}`}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className={active ? 'editor-layout' : 'two-col'}>
+          {active
+            ? <PlanEditor session={session} state={state} context={d.context} rights={rights} level={level} selected={selected} onSelect={setSelected} />
+            : <Card><FloorPlan layout={layout} level={level} names={names} /></Card>}
+          <div>
+            <Card>
+              <h2>Checks</h2>
+              {!mustFix && <p>Passes every hard rule.</p>}
+              {validation.violations.length > 0 && (
+                <ul className="issues">
+                  {validation.violations.map((v, i) => {
+                    const text = explain(v, layout, names), ref = v.refs.find(r => names.has(r));
+                    return (
+                      <li key={i} className={v.severity}>
+                        {v.severity === 'hard' ? 'Must fix: ' : 'Note: '}{text}
+                        {active && ref && <> <Button variant="link" aria-label={`Show on plan: ${text}`} onClick={() => show(ref)}>Show</Button></>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <p className="hint">Daylight: summer {Math.round(metrics.daylight.summer * 100)}, winter {Math.round(metrics.daylight.winter * 100)} (indicative).</p>
+            </Card>
             <Card>
               <h2>Scores</h2>
-              <Meter label="Overall" value={d.scores.composite} />
-              <Meter label="Budget" value={d.scores.budget} />
-              <Meter label="Space" value={d.scores.space} />
-              <Meter label="Light" value={d.scores.light} />
-              {d.scores.vastu !== undefined && <Meter label="Vastu" value={d.scores.vastu} />}
+              <Meter label="Overall" value={scores.composite} />
+              <Meter label="Budget" value={scores.budget} />
+              <Meter label="Space" value={scores.space} />
+              <Meter label="Light" value={scores.light} />
+              {scores.vastu !== undefined && <Meter label="Vastu" value={scores.vastu} />}
             </Card>
-          )}
-          <Card>
-            <h2>Checks</h2>
-            {d.head.validation.valid ? <p>Passes every hard rule.</p> : <Alert>Breaks at least one hard rule.</Alert>}
-            {issues.length > 0 && <ul>{issues.map((v, i) => <li key={i}>{v.severity === 'hard' ? 'Must fix: ' : 'Note: '}{v.message}</li>)}</ul>}
-            <p className="hint">Daylight: summer {Math.round(d.metrics.daylight.summer * 100)}, winter {Math.round(d.metrics.daylight.winter * 100)} (indicative).</p>
-          </Card>
+            {active && rights.saveVersion && <SaveVersion designId={d.id} session={session} />}
+          </div>
         </div>
       </div>
     </main>
+  );
+}
+
+/** FR-EDT-43. Edits save themselves; a version is a copy that never changes. Drafts with problems may be saved (FR-EDT-40). */
+function SaveVersion({ designId, session }: { designId: string; session: EditSession }) {
+  const [label, setLabel] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ tone: 'success' | 'error'; text: string }>();
+  // A retry of the same save reuses its key; a different name or a newer layout is a different save.
+  const attempt = useRef({ of: '', key: '' });
+  const save = async () => {
+    setBusy(true);
+    setResult(undefined);
+    try {
+      await session.settled(); // the version must include the last edit
+      const name = label.trim(), of = `${session.getState().revision} ${name}`;
+      if (attempt.current.of !== of) attempt.current = { of, key: newIdempotencyKey() };
+      const v = await saveVersion(designId, name, attempt.current.key);
+      attempt.current = { of: '', key: '' };
+      setLabel('');
+      setResult({ tone: 'success', text: `Saved as version ${v.number}${v.label ? `, “${v.label}”` : ''}.` });
+    } catch (e) { setResult({ tone: 'error', text: describeError(e) }); }
+    setBusy(false);
+  };
+  return (
+    <Card>
+      <h2>Save a version</h2>
+      <p className="hint">Your edits are saved as you go. A version is a copy you can name and keep.</p>
+      <TextField label="Version name (optional)" value={label} maxLength={120} onChange={e => setLabel(e.target.value)} />
+      <Button variant="secondary" busy={busy} onClick={() => void save()}>Save version</Button>
+      {result && <Alert tone={result.tone}>{result.text}</Alert>}
+    </Card>
   );
 }

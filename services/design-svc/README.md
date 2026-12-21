@@ -1,5 +1,5 @@
 # design-svc
-Designs: generation runs, candidate designs, the working layout, versions and the selected design (FR-GEN, FR-EDT). Contract: `packages/contracts/openapi/design-svc.yaml`. Decisions: ADR-013 (generator), ADR-014 (this service).
+Designs: generation runs, candidate designs, the working layout, versions and the selected design (FR-GEN, FR-EDT). Contract: `packages/contracts/openapi/design-svc.yaml`. Decisions: ADR-013 (generator), ADR-014 (this service), ADR-021 (editor).
 
 | Area | Endpoints | Requirements |
 |---|---|---|
@@ -19,10 +19,11 @@ Rules worth knowing:
   - at most `GENERATION_DAILY_LIMIT` runs per project per day (a placeholder for plan quotas);
   - a run with no answer after `GENERATION_TIMEOUT_S` is marked failed.
 - **One edit path:**
-  - A command is checked against `command.v1.json`, then against the caller's layers (ROLES.md Matrix 2: rooms, stairs and openings belong to the Owner and Architect).
+  - A command is checked against `command.v1.json`, then against the caller's layers (ROLES.md Matrix 2: rooms, stairs and openings belong to the Owner and Architect; materials also to the Designer).
   - It is then applied and validated by the engine, and written with a compare-and-set on the revision (409 when someone else edited first).
-  - The answer carries the exact inverse; the client undoes by sending it.
-  - Drafts may be invalid, and the validation result comes with every change.
+  - The answer carries the exact inverse, the validation result and the new scores.
+  - `GET /v1/designs/{id}` returns `context`, the inputs the design is judged by, so the editor can run the same checks before saving.
+  - Drafts may be invalid.
 - **Versions are immutable snapshots.** A version's `valid` flag is what approval checks.
 - **Storage (ADR-004):**
   - MongoDB holds layout documents: `design_heads` (the working layout, its revision and the last 200 commands) and `layout_versions`.
@@ -37,7 +38,7 @@ Events:
 Not yet:
 - Restoring an earlier version.
 - Locking rooms and regenerating (FR-GEN-30).
-- Layers for materials, furniture and services.
+- Layers for furniture and services.
 - A `design.selected` event for the project status.
 - Purging on `project.deleted`.
 - The orphan-snapshot cleanup job.

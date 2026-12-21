@@ -47,6 +47,7 @@ describe('3D viewer', () => {
       [`GET /v1/designs/${D}`]: () => ({ body: {
         id: D, projectId: 'p', designRequestId: 'r', reqVersionId: 'v', rank: 1, focus: 'best-match', bestMatch: true, scores: null,
         totalArea: 224, valid: true, outdated: false, selected: false, createdAt: '',
+        context: { rules: { setbacks: { front: 5, rear: 3, left: 3, right: 3 }, maxFar: 1.75, minRoomArea: {} }, options: {}, weights: { space: 1 }, parkingArea: 0 }, 
         head: { revision: 0, layout, validation: { valid: true, violations: [] }, updatedAt: '' }, metrics: { daylight: { summer: 0.5, winter: 0.5 } },
       } }),
     });

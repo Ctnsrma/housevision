@@ -93,7 +93,8 @@ paths:
     post:
       summary: >
         Apply one command to the working layout (the one edit path; FR-EDT-13..18). The command must match
-        command.v1.json and the caller's layers (ROLES.md Matrix 2: rooms, stairs and openings are Owner and Architect).
+        command.v1.json and the caller's layers (ROLES.md Matrix 2: rooms, stairs and openings are Owner and Architect;
+        finishes are Owner, Architect and Designer).
         baseRevision must be the current revision, else 409 with the current one. A command the engine refuses is 422.
         The answer carries the exact inverse, which the client sends back as a command to undo (FR-EDT-19).
         Drafts may be invalid; the validation result is returned with every change.
@@ -115,11 +116,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [revision, inverse, validation]
+                required: [revision, inverse, validation, scores, totalArea]
                 properties:
                   revision: { type: integer }
                   inverse: { $ref: '../schemas/command.v1.json' }
                   validation: { $ref: '#/components/schemas/Validation' }
+                  scores: { $ref: '#/components/schemas/Scores' }
+                  totalArea: { type: number, description: sq ft }
         '409': { $ref: 'common.yaml#/components/responses/Problem' }
         '422': { $ref: 'common.yaml#/components/responses/Problem' }
         default: { $ref: 'common.yaml#/components/responses/Problem' }
@@ -191,7 +194,7 @@ components:
         rank: { type: [integer, 'null'] }
         focus: { type: [string, 'null'], description: 'best-match, <priority>-focused or alternative (FR-GEN-22)' }
         bestMatch: { type: boolean }
-        scores: { oneOf: [{ $ref: '#/components/schemas/Scores' }, { type: 'null' }] }
+        scores: { description: 'Of the working layout; updated with every edit (FR-EDT-41)', oneOf: [{ $ref: '#/components/schemas/Scores' }, { type: 'null' }] }
         totalArea: { type: number, description: sq ft }
         valid: { type: boolean, description: The working layout passes every hard check }
         outdated: { type: boolean, description: Made from a superseded requirement version (FR-REQ-29) }
@@ -201,7 +204,7 @@ components:
       allOf:
         - { $ref: '#/components/schemas/DesignSummary' }
         - type: object
-          required: [head, metrics]
+          required: [head, metrics, context]
           properties:
             head:
               type: object
@@ -212,6 +215,13 @@ components:
                 validation: { $ref: '#/components/schemas/Validation' }
                 updatedAt: { type: string, format: date-time }
             metrics: { type: object, description: Indicative compactness, circulation, adjacency and daylight }
+            context:
+              type: object
+              description: >
+                What the design is judged by (rule set, options, priority weights), fixed by its generation run. The
+                editor runs the same engine with it for instant feedback; the service's answer is the one that counts.
+              required: [rules, options, weights, parkingArea]
+              properties: { rules: { type: object }, options: { type: object }, weights: { type: object }, parkingArea: { type: number } }
     DesignRequest:
       type: object
       required: [id, projectId, reqVersionId, ruleSetVersion, seed, status, createdBy, createdAt, designs]

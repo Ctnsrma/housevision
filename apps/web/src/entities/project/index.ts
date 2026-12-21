@@ -31,7 +31,7 @@ export function useProjects(q: string) {
 }
 
 export function useProject(id: string) {
-  return useQuery({ queryKey: ['project', id], queryFn: () => api<Project>(`/v1/projects/${id}`) });
+  return useQuery({ queryKey: ['project', id], queryFn: () => api<Project>(`/v1/projects/${id}`), enabled: id !== '' });
 }
 
 export function useCreateProject() {

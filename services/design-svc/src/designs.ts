@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { validateCommand } from '@housevision/contracts';
 import {
-  apply, area, designChecks, metrics, validate, CommandError, type Command, type Layout,
+  apply, area, designChecks, evaluate, metrics, priorityWeights, CommandError, type Command, type EvaluationContext, type Layout, type Priority,
 } from '@housevision/design-engine';
 import {
   inTransaction, authorize, notFound, validationFailed, ProblemError, type AuthUser, type Queryable,
@@ -57,11 +57,15 @@ export class DesignService {
     return s;
   }
 
-  /** The rules and options this design is checked with: those of the run that produced it (ADR-013). */
-  private async checks(s: DesignSummary) {
+  /** What this design is judged by: the rules, options and weights of the run that produced it (ADR-013, ADR-021). */
+  private async context(s: DesignSummary): Promise<EvaluationContext> {
     if (!s.designRequestId) throw new ProblemError(500, 'internal', 'Internal error', 'design has no generation context');
-    const { rows } = await this.d.pool.query<{ input: GenerationInput }>('SELECT input FROM design_requests WHERE id = $1', [s.designRequestId]);
-    return designChecks(rows[0].input);
+    const { rows } = await this.d.pool.query<{ input: GenerationInput; weights: Partial<Record<Priority, number>> | null }>('SELECT input, weights FROM design_requests WHERE id = $1', [s.designRequestId]);
+    const { input, weights } = rows[0];
+    return {
+      ...designChecks(input), parkingArea: input.requirement.rooms.parkingSlots * input.rules.parkingSlotArea,
+      weights: weights ?? priorityWeights(input.preferences.priorities, input.preferences.vastu),
+    };
   }
 
   private async head(designId: string) {
@@ -84,6 +88,7 @@ export class DesignService {
       ...s,
       head: { revision: h.revision, layout: h.layout, validation: h.validation, updatedAt: h.updatedAt.toISOString() },
       metrics: metrics(h.layout), // indicative
+      context: await this.context(s), // the editor evaluates with the same engine and inputs
     };
   }
 
@@ -108,19 +113,18 @@ export class DesignService {
       if (e instanceof CommandError) throw new ProblemError(422, 'command-rejected', 'Command rejected', e.message, [{ path: '/command', message: `${e.code}: ${e.message}` }]);
       throw e;
     }
-    const { rules, options } = await this.checks(s);
-    const validation = validate(next.layout, rules, options);
+    const { validation, scores } = evaluate(next.layout, await this.context(s));
     const ok = await this.d.store.updateHead(designId, baseRevision, next.layout, validation, { command: cmd, inverse: next.inverse, actorId: user.userId });
     if (!ok) {
       const now = await this.head(designId);
       throw new ProblemError(409, 'conflict', 'Conflict', `the layout changed; current revision is ${now.revision}`);
     }
-    const revision = baseRevision + 1;
+    const revision = baseRevision + 1, total = totalArea(next.layout);
     // Index only; a late writer never overwrites a newer revision's flag.
     await this.d.pool.query(
-      'UPDATE designs SET valid = $2, total_area = $3, head_revision = $4 WHERE id = $1 AND head_revision < $4',
-      [designId, validation.valid, totalArea(next.layout), revision]);
-    return { revision, inverse: next.inverse, validation };
+      'UPDATE designs SET valid = $2, total_area = $3, head_revision = $4, scores = $5 WHERE id = $1 AND head_revision < $4',
+      [designId, validation.valid, total, revision, JSON.stringify(scores)]);
+    return { revision, inverse: next.inverse, validation, scores, totalArea: total };
   }
 
   /** Snapshot the working layout as an immutable version: MongoDB first, then the PG row and event (ADR-004). */
