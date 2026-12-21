@@ -4,52 +4,182 @@
   "title": "Layout document v1 (packages/design-engine/src/types.ts). Units: feet. Validity is decided by the design-engine, not this schema.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "plot", "floors", "entranceRoomId"],
+  "required": [
+    "schemaVersion",
+    "plot",
+    "floors",
+    "entranceRoomId"
+  ],
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": {
+      "const": 1
+    },
     "plot": {
-      "type": "object", "additionalProperties": false, "required": ["width", "depth", "northDeg"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "depth",
+        "northDeg"
+      ],
       "properties": {
-        "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 },
-        "depth": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 },
-        "northDeg": { "type": "number", "minimum": 0, "exclusiveMaximum": 360 }
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10000
+        },
+        "depth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10000
+        },
+        "northDeg": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 360
+        }
       }
     },
-    "floors": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/floor" } },
-    "entranceRoomId": { "$ref": "#/$defs/id" }
+    "floors": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "$ref": "#/$defs/floor"
+      }
+    },
+    "entranceRoomId": {
+      "$ref": "#/$defs/id"
+    }
   },
   "$defs": {
-    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
-    "coord": { "type": "number", "minimum": -10000, "maximum": 10000 },
-    "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 },
-    "side": { "enum": ["front", "rear", "left", "right"] },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "coord": {
+      "type": "number",
+      "minimum": -10000,
+      "maximum": 10000
+    },
+    "size": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 10000
+    },
+    "side": {
+      "enum": [
+        "front",
+        "rear",
+        "left",
+        "right"
+      ]
+    },
     "room": {
-      "type": "object", "additionalProperties": false, "required": ["id", "type", "x", "y", "w", "d"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "x",
+        "y",
+        "w",
+        "d"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/id" },
-        "type": { "type": "string", "minLength": 1, "maxLength": 40 },
-        "name": { "type": "string", "maxLength": 80 },
-        "x": { "$ref": "#/$defs/coord" }, "y": { "$ref": "#/$defs/coord" },
-        "w": { "$ref": "#/$defs/size" }, "d": { "$ref": "#/$defs/size" }
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "x": {
+          "$ref": "#/$defs/coord"
+        },
+        "y": {
+          "$ref": "#/$defs/coord"
+        },
+        "w": {
+          "$ref": "#/$defs/size"
+        },
+        "d": {
+          "$ref": "#/$defs/size"
+        },
+        "attachedTo": {
+          "$ref": "#/$defs/id"
+        }
       }
     },
     "opening": {
-      "type": "object", "additionalProperties": false, "required": ["id", "kind", "room", "side", "offset", "width"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "room",
+        "side",
+        "offset",
+        "width"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/id" },
-        "kind": { "enum": ["door", "window"] },
-        "room": { "$ref": "#/$defs/id" },
-        "side": { "$ref": "#/$defs/side" },
-        "offset": { "type": "number", "minimum": 0, "maximum": 10000 },
-        "width": { "$ref": "#/$defs/size" }
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "door",
+            "window"
+          ]
+        },
+        "room": {
+          "$ref": "#/$defs/id"
+        },
+        "side": {
+          "$ref": "#/$defs/side"
+        },
+        "offset": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "width": {
+          "$ref": "#/$defs/size"
+        }
       }
     },
     "floor": {
-      "type": "object", "additionalProperties": false, "required": ["level", "rooms", "openings"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "level",
+        "rooms",
+        "openings"
+      ],
       "properties": {
-        "level": { "type": "integer", "minimum": 0, "maximum": 3 },
-        "rooms": { "type": "array", "maxItems": 80, "items": { "$ref": "#/$defs/room" } },
-        "openings": { "type": "array", "maxItems": 400, "items": { "$ref": "#/$defs/opening" } }
+        "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "rooms": {
+          "type": "array",
+          "maxItems": 80,
+          "items": {
+            "$ref": "#/$defs/room"
+          }
+        },
+        "openings": {
+          "type": "array",
+          "maxItems": 400,
+          "items": {
+            "$ref": "#/$defs/opening"
+          }
+        }
       }
     }
   }

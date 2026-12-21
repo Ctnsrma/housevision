@@ -8,7 +8,11 @@ export interface Setbacks { front: number; rear: number; left: number; right: nu
 export interface RuleSet { setbacks: Setbacks; maxFar: number; minRoomArea: Record<string, number> }
 
 /** A room is an axis-aligned rectangle: x..x+w along the plot width, y..y+d along its depth. */
-export interface Room { id: string; type: string; name?: string; x: number; y: number; w: number; d: number }
+export interface Room {
+  id: string; type: string; name?: string; x: number; y: number; w: number; d: number;
+  /** For an attached bathroom: the bedroom it belongs to (FR-REQ-10, FR-GEN-15). */
+  attachedTo?: string;
+}
 
 /** Room walls, named like the plot edges: front = y, rear = y+d, left = x, right = x+w. */
 export type Side = 'front' | 'rear' | 'left' | 'right';

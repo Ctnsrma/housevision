@@ -76,6 +76,7 @@ function checkRoom(r: Room): Room {
   checkId(r.id, 'room id');
   if (typeof r.type !== 'string' || !r.type) fail('INVALID', 'room type is required');
   finite(r.x, 'x'); finite(r.y, 'y'); positive(r.w, 'width'); positive(r.d, 'depth');
+  if (r.attachedTo !== undefined) checkId(r.attachedTo, 'attachedTo');
   return { ...r };
 }
 function checkOpening(o: Opening): Opening {
