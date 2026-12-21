@@ -1,0 +1,126 @@
+import { describe, it, expect, beforeAll, afterAll, onTestFailed } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import type { Layout } from '@housevision/design-engine';
+import { buildModel } from '../../../apps/web/src/entities/design/model3d.ts';
+import { Stack, stackEnv } from '../src/stack.ts';
+
+/**
+ * Increment 1 end to end (ROADMAP): register -> project -> requirements -> generate -> view, against the real
+ * services started from their own entry points. Everything goes through the gateway, as the web app does.
+ */
+const env = stackEnv();
+
+describe.skipIf(!env)('Increment 1 flow across the services', () => {
+  const stack = new Stack(env!);
+  beforeAll(() => stack.start());
+  afterAll(() => stack.stop());
+
+  type Res = { status: number; body: any; headers: Headers };
+  const call = async (method: string, path: string, o: { token?: string; body?: unknown; key?: string } = {}): Promise<Res> => {
+    const headers: Record<string, string> = {};
+    if (o.body !== undefined) headers['content-type'] = 'application/json';
+    if (o.token) headers.authorization = `Bearer ${o.token}`;
+    if (o.key) headers['idempotency-key'] = o.key;
+    const res = await fetch(`${stack.gatewayUrl}${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null, headers: res.headers };
+  };
+  const ok = (r: Res, status = 200) => {
+    if (r.status !== status) throw new Error(`expected ${status}, got ${r.status}: ${JSON.stringify(r.body)}`);
+    return r.body;
+  };
+
+  it('takes a new user from sign-up to viewing generated designs', async () => {
+    onTestFailed(() => { console.error(stack.logs()); });
+    const email = `it-${randomUUID().slice(0, 8)}@example.test`;
+    const password = 'brick-and-mortar-2026';
+
+    // 1. Register; the account is confirmed through the link in the email (FR-IDN-01, 02).
+    ok(await call('POST', '/v1/auth/register', { body: { name: 'Integration Tester', email, password, accountType: 'homeowner', acceptTerms: true } }), 202);
+    const mail = await stack.smtp.waitFor(email, /verify-email\?token=/);
+    const token = /verify-email\?token=([\w-]+)/.exec(mail.text)![1];
+    expect(mail.text).toContain('http://localhost:8080/verify-email?token=');
+
+    // Before verifying, the user can sign in but not create a project.
+    const early = ok(await call('POST', '/v1/auth/login', { body: { email, password } }));
+    expect((await call('POST', '/v1/projects', { token: early.accessToken, body: { name: 'Too soon', region: 'IN-PB-LDH' }, key: randomUUID() })).status).toBe(403);
+
+    ok(await call('POST', '/v1/auth/verify-email', { body: { token } }), 204);
+    const { accessToken: at } = ok(await call('POST', '/v1/auth/login', { body: { email, password } }));
+    expect(ok(await call('GET', '/v1/users/me', { token: at }))).toMatchObject({ email, emailVerified: true });
+
+    // 2. Project (FR-PRJ-01). A retry with the same key returns the same project.
+    const key = randomUUID();
+    const project = ok(await call('POST', '/v1/projects', { token: at, body: { name: 'Integration Villa', region: 'IN-PB-LDH' }, key }), 201);
+    expect(project).toMatchObject({ name: 'Integration Villa', myRole: 'owner', status: 'draft' });
+    expect(ok(await call('POST', '/v1/projects', { token: at, body: { name: 'Integration Villa', region: 'IN-PB-LDH' }, key }), 201).id).toBe(project.id);
+    const P = project.id as string;
+
+    // 3. Requirements and site (FR-REQ, FR-SITE). site-svc checks membership with project-svc on each call.
+    const document = {
+      unit: 'ft', plot: { width: 30, depth: 50 }, builtUpArea: 1600, floors: 2, budgetPaise: 50_00_000_00,
+      budgetIncludesInteriors: false, constructionType: 'rcc_frame',
+      rooms: { bedrooms: 3, bathrooms: 2, kitchens: 1, attachedBathrooms: 1, livingDining: 'combined', parkingSlots: 0, extras: [] },
+      style: 'modern', priorities: ['space', 'light', 'budget', 'vastu'], vastu: true,
+    };
+    const tooBig = await call('POST', `/v1/projects/${P}/requirements`, { token: at, body: { document: { ...document, builtUpArea: 9000 }, complete: true }, key: randomUUID() });
+    expect(tooBig.status).toBe(422); // the engine's hard constraints refuse a complete version
+    const req = ok(await call('POST', `/v1/projects/${P}/requirements`, { token: at, body: { document, complete: true }, key: randomUUID() }), 201);
+    expect(req).toMatchObject({ version: 1, complete: true, check: { valid: true } });
+    ok(await call('PUT', `/v1/projects/${P}/site`, { token: at, body: { northDeg: 0, roadSides: ['front'] } }));
+
+    // 4. Generate: design-svc publishes a job, the worker runs the engine, design-svc stores the results (FR-GEN).
+    const genKey = randomUUID();
+    const run = ok(await call('POST', `/v1/projects/${P}/design-requests`, { token: at, body: { seed: 42 }, key: genKey }), 202);
+    expect(run).toMatchObject({ status: 'queued', reqVersionId: req.id, seed: 42 });
+    expect(ok(await call('POST', `/v1/projects/${P}/design-requests`, { token: at, body: { seed: 42 }, key: genKey }), 202).id).toBe(run.id);
+    expect((await call('POST', `/v1/projects/${P}/design-requests`, { token: at, body: {}, key: randomUUID() })).status).toBe(409); // one run at a time
+
+    let done = run;
+    let sawProgress = false;
+    const end = Date.now() + 180_000;
+    while (done.status === 'queued' && Date.now() < end) {
+      await new Promise(r => setTimeout(r, 500));
+      done = ok(await call('GET', `/v1/design-requests/${run.id}`, { token: at }));
+      if (done.progress) sawProgress = true;
+    }
+    expect(done.status, `run ended as ${done.status}: ${done.failureReason}`).toBe('completed');
+    expect(sawProgress || done.progress !== null).toBe(true);
+    expect(done.designs.length).toBeGreaterThanOrEqual(1);
+
+    // 5. View: the options list, then one design with its layout; every option passes the engine's checks.
+    const list = ok(await call('GET', `/v1/projects/${P}/designs`, { token: at }));
+    expect(list.items.length).toBe(done.designs.length);
+    expect(list.items.every((d: { valid: boolean }) => d.valid)).toBe(true);
+    expect(list.items.filter((d: { bestMatch: boolean }) => d.bestMatch)).toHaveLength(1);
+
+    const best = list.items.find((d: { bestMatch: boolean }) => d.bestMatch);
+    const design = ok(await call('GET', `/v1/designs/${best.id}`, { token: at }));
+    expect(design.head.validation).toMatchObject({ valid: true, violations: [] });
+    const layout = design.head.layout as Layout;
+    expect(layout.plot).toMatchObject({ width: 30, depth: 50 });
+    expect(layout.floors.map(f => f.level)).toEqual([0, 1]);
+    const bedrooms = layout.floors.flatMap(f => f.rooms).filter(r => r.type === 'bedroom');
+    expect(bedrooms.length).toBe(3);
+
+    // The web app's 3D model builds from the stored layout: every room has a floor tile and is listed for screen readers.
+    const model = buildModel(layout);
+    const rooms = layout.floors.flatMap(f => f.rooms);
+    expect(model.boxes.filter(b => b.kind === 'floor')).toHaveLength(rooms.length);
+    expect(model.boxes.some(b => b.kind === 'wall')).toBe(true);
+    expect(model.summary.flatMap(f => f.rooms).map(r => r.id).sort()).toEqual(rooms.map(r => r.id).sort());
+
+    // The owner selects the option they like (FR-GEN-27).
+    ok(await call('PUT', `/v1/projects/${P}/selected-design`, { token: at, body: { designId: best.id } }));
+    expect(ok(await call('GET', `/v1/projects/${P}/designs`, { token: at })).selectedDesignId).toBe(best.id);
+
+    // Another user sees none of it (FR-PRJ: membership checked by each service).
+    const stranger = `it-${randomUUID().slice(0, 8)}@example.test`;
+    ok(await call('POST', '/v1/auth/register', { body: { name: 'Stranger', email: stranger, password, accountType: 'homeowner', acceptTerms: true } }), 202);
+    const { accessToken: st } = ok(await call('POST', '/v1/auth/login', { body: { email: stranger, password } }));
+    for (const path of [`/v1/projects/${P}`, `/v1/projects/${P}/requirements/latest`, `/v1/projects/${P}/designs`, `/v1/designs/${best.id}`]) {
+      expect([403, 404], path).toContain((await call('GET', path, { token: st })).status);
+    }
+    expect((await call('GET', `/v1/designs/${best.id}`)).status).toBe(401);
+  });
+});

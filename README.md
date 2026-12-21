@@ -2,7 +2,8 @@
 AI-based parametric house design and interactive 3D visualization. Start with `CLAUDE.md`, then `docs/ROADMAP.md`.
 
     npm install
-    npm test            # all workspaces + tooling tests (set TEST_DATABASE_URL to include PostgreSQL tests)
+    npm test            # all workspaces + tooling tests; set TEST_DATABASE_URL, TEST_AMQP_URL, TEST_MONGO_URL
+                        # (and TEST_REDIS_URL) to include the database, broker and end-to-end tests
     npm run infra:up    # PG, Mongo, Redis, RabbitMQ, MinIO (dev passwords only)
 
 ## Layout
@@ -10,6 +11,7 @@ AI-based parametric house design and interactive 3D visualization. Start with `C
 - `packages/shared` — logger, config, errors, HTTP app, outbox, idempotent consumer
 - `packages/design-engine` — deterministic constraint engine
 - `services/*` — one folder per service; `apps/web` — frontend
+- `tests/integration` — the end-to-end flow across the real services (ADR-018)
 - `templates/service` + `tools/create-service.mjs` — new service scaffold
 
 ## New service
