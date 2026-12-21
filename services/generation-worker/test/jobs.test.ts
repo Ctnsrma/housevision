@@ -67,7 +67,7 @@ describe('job handler', () => {
     expect(early.pool.calls).toHaveLength(0);
     expect(early.publisher.events).toHaveLength(0);
 
-    let cancel!: () => void;
+    let cancel: () => void = () => {};
     const running = setup(fakePool(async (_req, opts) => {
       cancel();
       expect(opts.signal?.aborted).toBe(true);

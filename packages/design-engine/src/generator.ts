@@ -147,7 +147,7 @@ const SIDE_MAP: Record<Side, Record<LocalSide, Side>> = {
 };
 
 interface Band { v: number; depth: number; outer: LocalSide; inner: LocalSide }
-interface Placed { slot: Slot; u: number; len: number; band: number; pinnedFirst: boolean }
+
 
 const snapDown = (x: number, g: number) => Math.floor(x / g + 1e-9) * g;
 const round2 = (x: number) => Math.round(x * 100) / 100;

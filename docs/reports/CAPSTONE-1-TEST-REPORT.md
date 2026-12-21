@@ -62,7 +62,7 @@ Seven typical requirements were run with 30 seeds each at the production setting
 | Launch load (NFR-SCAL-01) | 1,000 active users | Not tested | Open |
 | No WebGL 2 (NFR-COMP-02) | Show the plan and say why | Automated test | Met |
 | Rate limits (NFR-SEC-09) | 5 sign-ins a minute per account | Automated test | Met |
-| Lint and dependency scan in CI (NFR-MAINT-03, NFR-SEC-12) | Automatic | Not set up | **Not met** |
+| Lint and dependency scan in CI (NFR-MAINT-03, NFR-SEC-12) | Automatic | Not set up when tested; added afterwards (ADR-020) | Met after this report |
 
 "Light load" means four users working at the same time, with the browser, services and databases on one laptop: Intel i7-12650H, 16 GB memory, Windows 11, Docker 29.7.
 

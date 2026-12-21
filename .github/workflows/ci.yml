@@ -1,5 +1,10 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '30 2 * * 1' # Mondays: new advisories appear without any change here
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -31,6 +36,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - run: npm run lint
       - run: npm run build
       - run: npm test
 
@@ -47,3 +53,12 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/v1/projects)" = 401
       - if: failure()
         run: $STACK ps -a; $STACK logs --tail 50
+
+  # Its own job, so a new advisory is visible without hiding the test result (NFR-SEC-12).
+  dependency-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm audit --audit-level=high

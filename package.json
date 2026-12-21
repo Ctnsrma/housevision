@@ -11,9 +11,18 @@
   "scripts": {
     "test": "npm test --workspaces --if-present && node --test tools/test/create-service.test.mjs",
     "build": "npm run build --workspaces --if-present",
-    "lint": "echo \"add eslint in Increment 0\"",
+    "lint": "eslint . --max-warnings 0",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
-    "create-service": "node tools/create-service.mjs"
+    "create-service": "node tools/create-service.mjs",
+    "audit": "npm audit --audit-level=high"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "@eslint/js": "^10.0.0",
+    "typescript-eslint": "^8.76.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.0.0",
+    "vitest": "^5.1.2"
   }
 }

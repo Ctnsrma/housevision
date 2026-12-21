@@ -1,5 +1,4 @@
-/// <reference types="vitest" />
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 // The SPA calls the API on its own origin: Vite proxies /v1 to the gateway in development, nginx does in the image.

@@ -8,7 +8,7 @@ const docs = Object.fromEntries(readdirSync(OPENAPI_DIR).filter(f => f.endsWith(
 
 function refs(node: unknown, out: string[] = []): string[] {
   if (Array.isArray(node)) node.forEach(n => refs(n, out));
-  else if (node && typeof node === 'object') for (const [k, v] of Object.entries(node)) k === '$ref' ? out.push(v as string) : refs(v, out);
+  else if (node && typeof node === 'object') for (const [k, v] of Object.entries(node)) { if (k === '$ref') out.push(v as string); else refs(v, out); }
   return out;
 }
 const resolve = (doc: any, pointer: string) => pointer.split('/').slice(1).reduce((n, p) => n?.[p], doc);

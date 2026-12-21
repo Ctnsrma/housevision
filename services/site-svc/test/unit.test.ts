@@ -6,6 +6,7 @@ import { createHttpMembershipClient, authorize, type Membership } from '../src/m
 import type { RuleSet } from '../src/rules.js';
 import { buildApp } from '../src/app.js';
 import { readConfig } from '../src/config.js';
+import { requirementDocument } from '../src/requirements.js';
 
 const rules = {
   version: 'IN@1', region: 'IN', placeholder: true, source: 'test', seismicZone: 'III',
@@ -130,5 +131,18 @@ describe('http app without a database', () => {
     const r = await app.inject({ method: 'GET', url: `/v1/projects/${crypto.randomUUID()}/requirements` });
     expect(r.statusCode).toBe(401);
     expect(r.headers['content-type']).toContain('application/problem+json');
+  });
+});
+
+describe('requirement document schema', () => {
+  const doc = (minSizes: unknown) => ({
+    unit: 'ft', plot: { width: 30, depth: 50 }, builtUpArea: 1600, floors: 2, budgetPaise: 1, budgetIncludesInteriors: false, constructionType: 'rcc_frame',
+    rooms: { bedrooms: 3, bathrooms: 2, kitchens: 1, attachedBathrooms: 1, livingDining: 'combined', parkingSlots: 0, minSizes },
+    style: 'modern', priorities: ['space', 'light', 'budget', 'vastu'], vastu: false,
+  });
+  it('takes minimum sizes for some room types, and refuses unknown types', () => {
+    expect(requirementDocument.parse(doc({ bedroom: 120 })).rooms.minSizes).toEqual({ bedroom: 120 });
+    expect(requirementDocument.parse(doc(undefined)).rooms.minSizes).toEqual({});
+    expect(requirementDocument.safeParse(doc({ dungeon: 120 })).success).toBe(false);
   });
 });

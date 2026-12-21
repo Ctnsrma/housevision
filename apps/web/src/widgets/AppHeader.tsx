@@ -17,7 +17,7 @@ export function AppHeader() {
       </nav>
       <div className="header-user">
         {me.data && <span>{me.data.name}</span>}
-        <Button variant="secondary" onClick={async () => { await logout(); qc.clear(); navigate('/login'); }}>Sign out</Button>
+        <Button variant="secondary" onClick={async () => { await logout(); qc.clear(); void navigate('/login'); }}>Sign out</Button>
       </div>
     </header>
   );

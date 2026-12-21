@@ -1,5 +1,6 @@
 /** Minimal SQL surface; pg Pool, PoolClient and Client satisfy it. */
 export interface Queryable {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches pg, whose untyped rows are any
   query<R = any>(sql: string, params?: unknown[]): Promise<{ rows: R[]; rowCount: number | null }>;
 }
 /** A pool that can hand out a dedicated client for a transaction (pg.Pool). */
