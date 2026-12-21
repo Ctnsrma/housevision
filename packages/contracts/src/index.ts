@@ -18,6 +18,7 @@ export interface EventEnvelope<T = Record<string, unknown>> {
 
 export const EVENTS_DIR = fileURLToPath(new URL('../events/', import.meta.url));
 export const OPENAPI_DIR = fileURLToPath(new URL('../openapi/', import.meta.url));
+export const SCHEMAS_DIR = fileURLToPath(new URL('../schemas/', import.meta.url));
 
 const addFormats = (addFormatsImport as unknown as { default?: typeof addFormatsImport }).default ?? addFormatsImport;
 const ajv = new Ajv2020({ allErrors: true, strict: true });
@@ -62,4 +63,20 @@ export function createEvent<T extends Record<string, unknown>>(
   const r = validateEvent(evt);
   if (!r.ok) throw new Error(`invalid event ${input.type}: ${r.errors.join('; ')}`);
   return evt;
+}
+
+// Document schemas (not events): the layout document and its edit commands (design-engine, design-svc, web).
+const loadSchema = (file: string) => JSON.parse(readFileSync(SCHEMAS_DIR + file, 'utf8'));
+ajv.addSchema(loadSchema('layout.v1.json'));
+ajv.addSchema(loadSchema('command.v1.json'));
+const layoutValidator = ajv.getSchema('https://housevision.dev/contracts/schemas/layout.v1.json')!;
+const commandValidator = ajv.getSchema('https://housevision.dev/contracts/schemas/command.v1.json')!;
+
+/** Shape check for a layout document. Design validity is the design-engine's job (validate()). */
+export function validateLayoutDocument(doc: unknown): ValidationResult {
+  return layoutValidator(doc) ? { ok: true } : { ok: false, errors: fmt('layout', layoutValidator.errors) };
+}
+/** Shape check for an edit command before it reaches the engine. */
+export function validateCommand(cmd: unknown): ValidationResult {
+  return commandValidator(cmd) ? { ok: true } : { ok: false, errors: fmt('command', commandValidator.errors) };
 }
