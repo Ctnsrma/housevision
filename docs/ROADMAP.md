@@ -18,7 +18,7 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 - [x] design-svc: store layout (Mongo) + index (PG), versions, generate endpoint, job publish/consume
 - [x] generation-worker: consume jobs, run engine, publish results
 - [x] web: app shell, auth pages, project list, requirement form, options gallery
-- [ ] web: 3D viewer (R3F) rendering a layout doc; orbit, sections
+- [x] web: 3D viewer (R3F) rendering a layout doc; orbit, sections
 - [ ] Integration test: register → project → requirements → generate → view
 - [ ] Capstone-I demo script + test report
 

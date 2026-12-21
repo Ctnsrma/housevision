@@ -100,3 +100,14 @@ legend { font-weight: 700; padding: 0 .4rem; }
 .floor-plan .door { stroke: #fff; stroke-width: .5; }
 .floor-plan .window { stroke: #2f8fd8; stroke-width: .55; }
 .floor-plan .road-label { fill: var(--muted); }
+
+/* 3D viewer */
+.viewer { display: grid; grid-template-columns: minmax(0, 3fr) minmax(240px, 1fr); gap: var(--gap); }
+@media (max-width: 900px) { .viewer { grid-template-columns: 1fr; } }
+.viewer-canvas { height: min(70vh, 620px); border-radius: 8px; overflow: hidden; background: #eef3f7; touch-action: none; }
+.button-row { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .75rem; }
+.button-row .btn { padding: .35rem .7rem; }
+.section-controls input[type='range'] { width: 100%; }
+.section-controls label[for] { display: block; font-weight: 600; margin-top: .5rem; }
+.viewer details { margin-top: .75rem; }
+.viewer details ul { margin: .25rem 0 .5rem; padding-left: 1.1rem; }
