@@ -1,2 +1,47 @@
 # web
-React + Vite + TS + Three.js/R3F. See docs/hld/05-containers-and-frontend.md. Not started (Increment 1).
+The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query for server state, Zustand for client state, and Feature-Sliced Design (HLD 5). Decisions: ADR-016.
+
+| Area | Routes | Requirements |
+|---|---|---|
+| Auth | `/login`, `/register`, `/verify-email?token=`, `/forgot-password`, `/reset-password?token=` | FR-IDN-01..19 |
+| Projects | `/projects` (list, search, new project) | FR-PRJ-01..10 |
+| Requirements and site | `/projects/:id` (Requirements tab) | FR-REQ-01..20, 28; FR-SITE-01, 02 |
+| Options gallery | `/projects/:id?tab=designs` (generate, progress, cancel, compare, select) | FR-GEN-01..05, 20..29, 33, 34 |
+| Design | `/designs/:id`: plan per floor, scores, the engine's checks | FR-GEN-24, 26 (2D) |
+
+Layers in `src/`:
+- `app`: providers, routes, guards, styles.
+- `pages`: one per route.
+- `widgets`: header, requirement and site forms, options gallery.
+- `features/auth`: sign-in and account flows.
+- `entities`: user, project, requirement (form model), design (API hooks, `FloorPlan`).
+- `shared`: API client, session, UI primitives, formatting.
+
+Rules worth knowing:
+- **Same-origin API.** The app calls `/v1/...` on its own origin. Vite proxies that path to the gateway in development (`GATEWAY_URL`, default http://localhost:4000), and nginx does so in the image. No CORS is involved.
+- **Session (ADR-016):**
+  - The access token is kept in memory only. The refresh token is kept in `localStorage`, so a reload stays signed in.
+  - Refresh tokens are single-use, so a refresh happens once at a time within a tab (single-flight) and across tabs (Web Locks).
+  - A 401 is refreshed once and the request retried once. Signing out in one tab signs out the others.
+- **The services decide.** The UI hides controls by role (ROLES.md), but every check is enforced server-side, and the engine decides whether requirements and designs are valid. Money is entered in rupees and sent as integer paise.
+- **Idempotency.** Every create sends an `Idempotency-Key`. A retry after a network or server error keeps the key, and a definite refusal (4xx) frees it.
+- **Accessibility (WCAG 2.1 AA):**
+  - labelled fields with linked hints and errors, a skip link and visible focus;
+  - tabs with ARIA roles, keyboard ranking of priorities;
+  - progress announced in a live region;
+  - floor plans with a text label for every room, not colour alone.
+- **CSP** in `nginx.conf` allows `'self'` only, with no inline script or style.
+
+Not yet:
+- the 3D viewer (next roadmap item);
+- requirement draft autosave (FR-REQ-27);
+- minimum room sizes, floor placements and setback override in the form (they are kept when present);
+- members and invitations;
+- editing designs (Increment 2).
+
+```
+npm run dev -w @housevision/web        # http://localhost:5173, API proxied to GATEWAY_URL
+npm test -w @housevision/web           # jsdom: session/client, form model, pages against a fake gateway
+npm run build -w @housevision/web      # type-check + production bundle
+docker compose -f infra/docker-compose.yml --profile services up --build   # everything, web on http://localhost:8080
+```

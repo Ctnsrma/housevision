@@ -1,0 +1,24 @@
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { useMe } from '../entities/user';
+import { logout } from '../features/auth/api';
+import { Button } from '../shared/ui';
+
+export function AppHeader() {
+  const me = useMe();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  return (
+    <header className="app-header">
+      <a href="#main" className="skip-link">Skip to content</a>
+      <Link to="/projects" className="brand">HouseVision</Link>
+      <nav aria-label="Main">
+        <NavLink to="/projects">Projects</NavLink>
+      </nav>
+      <div className="header-user">
+        {me.data && <span>{me.data.name}</span>}
+        <Button variant="secondary" onClick={async () => { await logout(); qc.clear(); navigate('/login'); }}>Sign out</Button>
+      </div>
+    </header>
+  );
+}
