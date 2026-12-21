@@ -56,4 +56,19 @@ describe.skipIf(!url)('rabbitmq consumer', () => {
     await ch.deleteQueue(queue); await ch.deleteQueue(`${queue}.dead`);
     await conn.close();
   }, 15_000);
+
+  it('broadcast queues give every instance every message and vanish with the connection', async () => {
+    const prefix = `test-bc.${crypto.randomUUID()}`;
+    const got: string[][] = [[], []];
+    const target = evt();
+    const consumers = await Promise.all([0, 1].map(i => startAmqpConsumer({
+      url: url!, queue: prefix, bindings: ['project.archived'], broadcast: true,
+      handle: async (m: any) => { if (m.id === target.id) got[i].push(m.id); },
+    })));
+    const pub = await createAmqpPublisher(url!);
+    await pub.publish(target);
+    await until(() => got[0].length === 1 && got[1].length === 1);
+    await Promise.all(consumers.map(c => c.close()));
+    await pub.close();
+  });
 });

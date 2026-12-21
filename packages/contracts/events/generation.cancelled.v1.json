@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/generation.cancelled.v1.json",
+  "title": "generation.cancelled v1 data",
+  "description": "The user cancelled a queued run (FR-GEN-04); every worker instance hears it and stops or skips the job",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "designRequestId"
+  ],
+  "properties": {
+    "designRequestId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}

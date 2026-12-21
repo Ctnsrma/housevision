@@ -1,12 +1,13 @@
-import { idempotentHandler, type TxPool } from '@housevision/shared';
+import { validateEvent, type EventEnvelope } from '@housevision/contracts';
+import { idempotentHandler, NonRetryableError, type TxPool } from '@housevision/shared';
 import type { GenerationService, CompletedData, FailedData, RequirementSavedData } from './requests.js';
 
 export const CONSUMER = 'design-svc';
-export const BINDINGS = ['generation.completed', 'generation.failed', 'requirement.version_saved'];
+export const BINDINGS = ['generation.completed', 'generation.failed', 'generation.progress', 'requirement.version_saved'];
 
 /** One idempotent handler for the service queue, dispatching by event type (outbox + idempotent consumers, ADR-001). */
 export function eventHandler(pool: TxPool, generation: GenerationService) {
-  return idempotentHandler({
+  const once = idempotentHandler({
     pool, consumer: CONSUMER,
     handle: async (evt, tx) => {
       switch (evt.type) {
@@ -17,5 +18,14 @@ export function eventHandler(pool: TxPool, generation: GenerationService) {
       }
     },
   });
+  return async (message: unknown): Promise<'processed' | 'duplicate'> => {
+    if ((message as { type?: unknown } | null)?.type === 'generation.progress') {
+      const v = validateEvent(message);
+      if (!v.ok) throw new NonRetryableError(`invalid event: ${v.errors.join('; ')}`);
+      await generation.onProgress((message as EventEnvelope<Parameters<GenerationService['onProgress']>[0]>).data);
+      return 'processed';
+    }
+    return once(message);
+  };
 }
 export type { CompletedData, FailedData, RequirementSavedData };

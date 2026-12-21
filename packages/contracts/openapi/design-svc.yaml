@@ -54,7 +54,7 @@ paths:
   /v1/design-requests/{designRequestId}/cancel:
     parameters: [{ name: designRequestId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
     post:
-      summary: Cancel a queued run (Owner, Architect; FR-GEN-04). Results that arrive later are discarded. 409 when it already finished.
+      summary: Cancel a queued run (Owner, Architect; FR-GEN-04). Publishes generation.cancelled so the worker stops; results that arrive later are discarded. 409 when it already finished.
       responses:
         '200': { description: Cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/DesignRequest' } } } }
         default: { $ref: 'common.yaml#/components/responses/Problem' }
@@ -228,6 +228,13 @@ components:
         weights: { type: [object, 'null'] }
         explanation: { oneOf: [{ $ref: '#/components/schemas/Explanation' }, { type: 'null' }] }
         failureReason: { type: [string, 'null'] }
+        progress:
+          description: The furthest progress heard from the worker while queued (FR-GEN-03); kept after it finishes
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              required: [generation, generations, feasible, percent, at]
+              properties: { generation: { type: integer }, generations: { type: integer }, feasible: { type: integer }, percent: { type: integer, minimum: 0, maximum: 100 }, at: { type: string, format: date-time } }
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         finishedAt: { type: [string, 'null'], format: date-time }

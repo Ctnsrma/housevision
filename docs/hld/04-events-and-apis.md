@@ -15,6 +15,8 @@ Envelope (all events): `{ id (uuid), type, version, occurredAt (UTC ISO), produc
 | generation.requested (JOB) | design | generation-worker | designRequestId, reqVersionId, ruleSetVersion, priceSnapshotId, seed |
 | generation.completed | generation-worker | design | designRequestId, candidates[] |
 | generation.failed | generation-worker | design, notification | designRequestId, reason |
+| generation.progress | generation-worker | design | designRequestId, generation, generations, feasible (ephemeral, ≤ 1/s per job) |
+| generation.cancelled | design | generation-worker (every instance) | designRequestId |
 | design.options_ready | design | notification | projectId, designIds |
 | design.version_saved | design | estimation, collab, ai, export | designId, versionId |
 | design.version_approved | collab | design, notification, export | versionId, reviewerId |

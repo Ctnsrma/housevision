@@ -257,6 +257,9 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     const r = await start(projectId, owner);
     const id = r.json().id;
     expect((await call('POST', `/v1/design-requests/${id}/cancel`, owner)).json().status).toBe('cancelled');
+    const [cancelEvt] = await outbox('generation.cancelled');
+    expect(validateEvent(cancelEvt)).toEqual({ ok: true });
+    expect(cancelEvt.data).toEqual({ designRequestId: id, projectId });
     expect((await call('POST', `/v1/design-requests/${id}/cancel`, owner)).statusCode).toBe(409);
     const [job] = await outbox('generation.requested');
     await work(job);
@@ -274,6 +277,23 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     const list = (await call('GET', `/v1/projects/${projectId}/design-requests?limit=1`, owner)).json();
     expect(list.items).toHaveLength(1);
     expect((await call('GET', `/v1/projects/${projectId}/design-requests?cursor=${list.nextCursor}`, owner)).json().items).toHaveLength(1);
+  });
+
+  it('shows the furthest progress of a running generation (FR-GEN-03)', async () => {
+    const owner = await user();
+    const projectId = project([[owner, 'owner']]);
+    requirement(projectId);
+    const id = (await start(projectId, owner)).json().id;
+    const progress = (generation: number) => createEvent({ type: 'generation.progress', producer: 'generation-worker', correlationId: 'c',
+      data: { designRequestId: id, generation, generations: 60, feasible: 3 } });
+    expect(await handle(progress(30))).toBe('processed');
+    await handle(progress(12)); // late, older update
+    expect((await call('GET', `/v1/design-requests/${id}`, owner)).json().progress).toMatchObject({ generation: 30, generations: 60, percent: 50, feasible: 3 });
+    await expect(handle({ ...progress(40), data: { designRequestId: id } })).rejects.toThrow(/invalid event/);
+    const [job] = await outbox('generation.requested');
+    await work(job);
+    await handle(progress(59)); // after completion: ignored
+    expect((await call('GET', `/v1/design-requests/${id}`, owner)).json()).toMatchObject({ status: 'completed', progress: { generation: 30 } });
   });
 
   // ---------- editing

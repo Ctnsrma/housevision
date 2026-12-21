@@ -16,14 +16,16 @@ describe.skipIf(!url)('rabbitmq publisher', () => {
     const evt = createEvent({ type: 'user.registered', producer: 'test', correlationId: 'c-9', data: { userId: crypto.randomUUID(), email: 'a@b.co' } });
     await pub.publish(evt);
     await pub.publish(createEvent({ type: 'project.archived', producer: 'test', correlationId: 'c', data: { projectId: crypto.randomUUID() } }));
-    const msg = await new Promise<amqp.ConsumeMessage>(res => ch.consume(queue, m => m && res(m), { noAck: true }));
+    // Other test files publish to the same exchange in parallel: look only at this test's messages.
+    const received: amqp.ConsumeMessage[] = [];
+    const msg = await new Promise<amqp.ConsumeMessage>(res => ch.consume(queue, m => { if (!m) return; received.push(m); if (m.properties.messageId === evt.id) res(m); }, { noAck: true }));
     expect(msg.fields.routingKey).toBe('user.registered');
     expect(msg.properties.messageId).toBe(evt.id);
     expect(msg.properties.deliveryMode).toBe(2);
     expect(msg.properties.headers?.['x-correlation-id']).toBe('c-9');
     expect(JSON.parse(msg.content.toString())).toEqual(evt);
     await new Promise(r => setTimeout(r, 200));
-    expect((await ch.checkQueue(queue)).messageCount).toBe(0); // project.archived not routed here
+    expect(received.some(m => m.fields.routingKey === 'project.archived')).toBe(false); // not routed here
     await pub.close(); await conn.close();
   });
 });

@@ -13,3 +13,4 @@ export * from './mail.js';
 export * from './amqp-consumer.js';
 export * from './tokens.js';
 export * from './membership.js';
+export * from './ids.js';

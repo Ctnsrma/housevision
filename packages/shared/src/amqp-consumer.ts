@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import amqp from 'amqplib';
 import { EVENTS_EXCHANGE } from './amqp.js';
 import { NonRetryableError } from './consumer.js';
@@ -20,6 +21,11 @@ export interface AmqpConsumerOptions {
   maxAttempts?: number;
   /** Base retry delay; doubles per attempt. */
   retryDelayMs?: number;
+  /**
+   * Every instance gets every message (e.g. cancellations): a private, exclusive queue named `<queue>.<random>`
+   * that disappears with the connection. No dead-lettering; a message that keeps failing is dropped.
+   */
+  broadcast?: boolean;
 }
 
 export interface AmqpConsumer { close(): Promise<void> }
@@ -33,17 +39,22 @@ export async function startAmqpConsumer(o: AmqpConsumerOptions): Promise<AmqpCon
   const conn = await amqp.connect(o.url);
   const ch = await conn.createChannel();
   await ch.assertExchange(EVENTS_EXCHANGE, 'topic', { durable: true });
-  await ch.assertExchange(DEAD_LETTER_EXCHANGE, 'direct', { durable: true });
-  await ch.assertQueue(`${o.queue}.dead`, { durable: true });
-  await ch.bindQueue(`${o.queue}.dead`, DEAD_LETTER_EXCHANGE, o.queue);
-  await ch.assertQueue(o.queue, { durable: true, deadLetterExchange: DEAD_LETTER_EXCHANGE, deadLetterRoutingKey: o.queue });
-  for (const b of o.bindings) await ch.bindQueue(o.queue, EVENTS_EXCHANGE, b);
+  const queue = o.broadcast ? `${o.queue}.${randomUUID()}` : o.queue;
+  if (o.broadcast) {
+    await ch.assertQueue(queue, { exclusive: true, autoDelete: true, durable: false });
+  } else {
+    await ch.assertExchange(DEAD_LETTER_EXCHANGE, 'direct', { durable: true });
+    await ch.assertQueue(`${queue}.dead`, { durable: true });
+    await ch.bindQueue(`${queue}.dead`, DEAD_LETTER_EXCHANGE, queue);
+    await ch.assertQueue(queue, { durable: true, deadLetterExchange: DEAD_LETTER_EXCHANGE, deadLetterRoutingKey: queue });
+  }
+  for (const b of o.bindings) await ch.bindQueue(queue, EVENTS_EXCHANGE, b);
   await ch.prefetch(o.prefetch ?? 10);
 
   const timers = new Set<NodeJS.Timeout>();
   let closing = false;
 
-  await ch.consume(o.queue, msg => {
+  await ch.consume(queue, msg => {
     if (!msg) return;
     void (async () => {
       const attempts = Number(msg.properties.headers?.['x-attempts'] ?? 0) + 1;
@@ -54,12 +65,12 @@ export async function startAmqpConsumer(o: AmqpConsumerOptions): Promise<AmqpCon
         ch.ack(msg);
       } catch (err) {
         const poison = body === undefined || err instanceof NonRetryableError || attempts >= maxAttempts;
-        logger?.warn({ err, queue: o.queue, messageId: msg.properties.messageId, attempts, deadLettered: poison }, 'event handling failed');
+        logger?.warn({ err, queue, messageId: msg.properties.messageId, attempts, deadLettered: poison }, 'event handling failed');
         if (poison || closing) { ch.nack(msg, false, !poison && closing); return; }
         const t = setTimeout(() => {
           timers.delete(t);
           try {
-            ch.sendToQueue(o.queue, msg.content, { ...msg.properties, headers: { ...msg.properties.headers, 'x-attempts': attempts } });
+            ch.sendToQueue(queue, msg.content, { ...msg.properties, headers: { ...msg.properties.headers, 'x-attempts': attempts } });
             ch.ack(msg);
           } catch { /* channel closed: unacked message is redelivered */ }
         }, retryDelayMs * 2 ** (attempts - 1));
