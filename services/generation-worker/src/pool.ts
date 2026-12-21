@@ -31,8 +31,8 @@ export class ThreadPool {
   }
 
   private spawn() {
-    // tsx in each thread: the engine is TypeScript source with extensionless imports.
-    return new Worker(new URL('./runner.ts', import.meta.url), { execArgv: ['--import', 'tsx'] });
+    // The engine is TypeScript source with extensionless imports; the .mjs entry registers tsx in the thread.
+    return new Worker(new URL('./runner-entry.mjs', import.meta.url), { execArgv: [] });
   }
 
   get alive() { return !this.closed && this.slots.length === this.size; }
