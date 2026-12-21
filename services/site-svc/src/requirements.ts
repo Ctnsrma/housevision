@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { checkRequirement, FT_PER_M, type RequirementInput, type RequirementCheck } from '@housevision/design-engine';
+import { checkRequirement, toFeet, type RequirementInput, type RequirementCheck } from '@housevision/design-engine';
 import {
   inTransaction, notFound, forbidden, validationFailed, badRequest, z, type AuthUser, type Queryable,
 } from '@housevision/shared';
@@ -52,21 +52,8 @@ export const draftDocument = z.record(z.unknown()).refine(d => JSON.stringify(d)
 
 const zodErrors = (e: z.ZodError) => e.issues.map(i => ({ path: '/' + i.path.join('/'), message: i.message }));
 
-/** Convert to the engine's feet. */
-export function toEngineInput(d: RequirementDocument): RequirementInput {
-  const l = d.unit === 'm' ? FT_PER_M : 1, a = l * l;
-  const o = d.setbackOverride;
-  return {
-    plot: { width: d.plot.width * l, depth: d.plot.depth * l },
-    builtUpArea: d.builtUpArea * a, floors: d.floors, budgetPaise: d.budgetPaise,
-    budgetIncludesInteriors: d.budgetIncludesInteriors, constructionType: d.constructionType,
-    rooms: {
-      ...d.rooms,
-      minSizes: Object.fromEntries(Object.entries(d.rooms.minSizes).map(([k, v]) => [k, v * a])),
-    },
-    ...(o ? { setbackOverride: { front: o.front * l, rear: o.rear * l, left: o.left * l, right: o.right * l } } : {}),
-  };
-}
+/** Convert to the engine's feet (shared with design-svc). */
+export const toEngineInput = (d: RequirementDocument): RequirementInput => toFeet(d);
 
 export type Check = RequirementCheck & { ruleSetVersion: string; rulesArePlaceholder: boolean };
 export const runCheck = (d: RequirementDocument, rules: RuleSet): Check => ({

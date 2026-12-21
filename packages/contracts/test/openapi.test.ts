@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { parse } from 'yaml';
-import { OPENAPI_DIR } from '../src';
+import { OPENAPI_DIR, SCHEMAS_DIR } from '../src';
 
 const docs = Object.fromEntries(readdirSync(OPENAPI_DIR).filter(f => f.endsWith('.yaml'))
   .map(f => [f, parse(readFileSync(OPENAPI_DIR + f, 'utf8'))]));
@@ -27,6 +27,7 @@ describe('openapi stubs', () => {
   it.each(Object.keys(docs))('%s: every $ref resolves', f => {
     for (const ref of refs(docs[f])) {
       const [file, pointer] = ref.split('#');
+      if (file.startsWith('../schemas/')) { expect(existsSync(SCHEMAS_DIR + file.slice('../schemas/'.length)), ref).toBe(true); continue; }
       expect(resolve(file ? docs[file] : docs[f], pointer), ref).toBeDefined();
     }
   });

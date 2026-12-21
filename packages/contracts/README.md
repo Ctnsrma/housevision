@@ -5,6 +5,7 @@ Contracts first: every event and service API is defined here before it is implem
 - `envelope.json` — HLD 4 envelope: `id` (uuid, dedupe key), `type` (routing key), `version`, `occurredAt` (UTC, ends in `Z`), `producer`, `correlationId`, `actor?`, `data`.
 - `<type>.v<N>.json` — JSON Schema (2020-12) for `data` of each event in HLD 4. Payloads are closed (`additionalProperties: false`).
 - Changing a payload: additive optional fields may stay in the same version; anything else adds a new `vN+1` file.
+- The generation job carries its whole engine input (`generation.requested.input`), and the results carry scores, labels, provenance and an explanation (`generation.completed`, `generation.failed`). See ADR-014.
 
 ```ts
 import { createEvent, validateEvent } from '@housevision/contracts';

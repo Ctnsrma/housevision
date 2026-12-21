@@ -8,7 +8,7 @@ export const ROUTES: { pattern: RegExp; upstream: Upstream }[] = [
   { pattern: /^\/v1\/(auth|users|admin\/users)(\/|$)/, upstream: 'identity' },
   { pattern: /^\/v1\/projects\/[^/]+\/(requirements|site)(\/|$)/, upstream: 'site' },
   { pattern: /^\/v1\/rule-sets(\/|$)/, upstream: 'site' },
-  { pattern: /^\/v1\/projects\/[^/]+\/design-requests(\/|$)/, upstream: 'design' },
+  { pattern: /^\/v1\/projects\/[^/]+\/(design-requests|designs|selected-design)(\/|$)/, upstream: 'design' },
   { pattern: /^\/v1\/(design-requests|designs)(\/|$)/, upstream: 'design' },
   { pattern: /^\/v1\/(projects|invitations|share-links|shared)(\/|$)/, upstream: 'project' },
 ];

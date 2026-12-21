@@ -122,6 +122,18 @@ export function generationRules(req: RequirementInput, rules: RequirementRules) 
   return { ...rules, setbacks: req.setbackOverride ?? rules.setbacks, minRoomArea };
 }
 
+/**
+ * The rules and options a design for this request is checked with: what the generator used, and what an edited
+ * version of the design must still pass (design-svc re-checks with this, ADR-013).
+ */
+export function designChecks(req: Pick<GenerationRequest, 'requirement' | 'rules' | 'site'>): { rules: ReturnType<typeof generationRules>; options: ValidateOptions } {
+  const R = req.requirement;
+  return {
+    rules: generationRules(R, req.rules),
+    options: { roadSides: req.site.roadSides, loadBearing: R.constructionType === 'load_bearing', floorPlacements: R.rooms.floorPlacements },
+  };
+}
+
 // ---------------------------------------------------------------- decoder
 
 const GLOBAL_GENES = 6;
@@ -449,8 +461,7 @@ export function generate(req: GenerationRequest, hooks: GenerationHooks = {}): G
       explanation: { message: 'The requirements cannot be met, so no design was generated.', reasons: hard.map(i => ({ code: i.code, count: 1, explanation: `${i.message}. ${i.suggestions[0] ?? ''}`.trim() })) } };
   }
 
-  const rules = generationRules(R, req.rules);
-  const vopts: ValidateOptions = { roadSides: req.site.roadSides, loadBearing: R.constructionType === 'load_bearing', floorPlacements: R.rooms.floorPlacements };
+  const { rules, options: vopts } = designChecks(req);
   const failures = new Map<string, number>();
   // Every feasible genome seen, with its scores: NSGA-II converges, so diverse picks come from the whole run.
   const archive = new Map<string, { genes: number[]; scores: Scores }>();
