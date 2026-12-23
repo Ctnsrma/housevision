@@ -12,6 +12,18 @@
     "priceDate"
   ],
   "properties": {
+    "estimateId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "designId": {
+      "type": "string",
+      "format": "uuid"
+    },
     "versionId": {
       "type": "string",
       "format": "uuid"
@@ -34,6 +46,9 @@
     "priceDate": {
       "type": "string",
       "format": "date"
+    },
+    "catalogVersion": {
+      "type": "string"
     }
   }
 }

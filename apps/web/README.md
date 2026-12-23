@@ -1,5 +1,5 @@
 # web
-The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query for server state, Zustand for client state, and Feature-Sliced Design (HLD 5). Decisions: ADR-016 (shell), ADR-017 (3D viewer), ADR-021 (plan editor).
+The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query for server state, Zustand for client state, and Feature-Sliced Design (HLD 5). Decisions: ADR-016 (shell), ADR-017 (3D viewer), ADR-021 (plan editor), ADR-022 (cost).
 
 | Area | Routes | Requirements |
 |---|---|---|
@@ -9,15 +9,16 @@ The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query fo
 | Options gallery | `/projects/:id?tab=designs` (generate, progress, cancel, compare, select) | FR-GEN-01..05, 20..29, 33, 34 |
 | Design | `/designs/:id`: plan per floor, scores, the engine's checks | FR-GEN-24, 26 |
 | Plan editor | `/designs/:id`, **Edit design**: move and resize rooms, slide doors and windows, snapping, dimensions, layers, undo and redo, materials, live checks, save a version | FR-EDT-09..19, 21..24, 27, 29, 30, 34, 38..43, 46 (parts of these) |
+| Cost | `/designs/:id`: live cost of the plan on screen, budget check, cost by stage, save an estimate; `/estimates/:id`: every line with its arithmetic, own prices, estimate again; suggested materials while editing | FR-EST-05, 09, 10, 12..19, 21..25, 27 |
 | 3D viewer | `/designs/:id`, 3D tab: orbit, six view presets, plan and vertical sections, floors and roof on or off, room list; 2D fallback without WebGL 2 | FR-EDT-01..04, 08 (axis cuts); NFR-COMP-02 |
 
 Layers in `src/`:
 - `app`: providers, routes, guards, styles.
 - `pages`: one per route.
-- `widgets`: header, requirement and site forms, options gallery, `PlanEditor` with `PlanProperties`, `Viewer3D` (lazy-loaded).
+- `widgets`: header, requirement and site forms, options gallery, `PlanEditor` with `PlanProperties`, `CostPanel`, `MaterialSuggestions`, `Viewer3D` (lazy-loaded).
 - `features/auth`: sign-in and account flows.
 - `features/edit-design`: the editing session (apply, queue, save, undo), gestures to commands (snapping, shared walls), role rights, plain-language checks. No React in here.
-- `entities`: user, project, requirement (form model), design (API hooks, `FloorPlan`, `model3d`: layout to 3D boxes).
+- `entities`: user, project, requirement (form model), design (API hooks, `FloorPlan`, `model3d`: layout to 3D boxes), estimate (API hooks).
 - `shared`: API client, session, UI primitives, formatting.
 
 Rules worth knowing:

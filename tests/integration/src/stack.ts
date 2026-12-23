@@ -15,7 +15,7 @@ export function stackEnv(env = process.env): StackEnv | undefined {
 }
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-const DATABASES = { identity: 'hv_it_identity', project: 'hv_it_project', site: 'hv_it_site', design: 'hv_it_design' } as const;
+const DATABASES = { identity: 'hv_it_identity', project: 'hv_it_project', site: 'hv_it_site', design: 'hv_it_design', estimation: 'hv_it_estimation' } as const;
 const MONGO_DB = 'hv_it_design';
 /** Durable queues the services declare on the shared broker; emptied before and removed after a run. */
 const QUEUES = ['generation-worker.jobs', 'design-svc.events', 'project-svc.user-directory'];
@@ -23,7 +23,7 @@ const QUEUES = ['generation-worker.jobs', 'design-svc.events', 'project-svc.user
 interface Proc { name: string; child: ChildProcess; log: string[]; exited?: number | null }
 
 /**
- * Starts the Increment 1 services as separate processes from their own `src/main.ts`, as in deployment
+ * Starts the services as separate processes from their own `src/main.ts`, as in deployment
  * (database per service, events over RabbitMQ, mail over SMTP), and the gateway in front of them.
  */
 export class Stack {
@@ -35,7 +35,7 @@ export class Stack {
 
   async start(): Promise<void> {
     await Promise.all([this.freshDatabases(), this.freshMongo(), this.resetQueues(), this.smtp.start()]);
-    const [identity, project, site, design, worker, gateway] = await Promise.all(Array.from({ length: 6 }, freePort));
+    const [identity, project, site, design, worker, estimation, gateway] = await Promise.all(Array.from({ length: 7 }, freePort));
     const url = (p: number) => `http://127.0.0.1:${p}`;
     const jwks = `${url(identity)}/.well-known/jwks.json`;
     const common = { NODE_ENV: 'test', LOG_LEVEL: 'warn', AMQP_URL: this.env.amqpUrl };
@@ -52,15 +52,18 @@ export class Stack {
       ...common, DATABASE_URL: this.db('design'), MONGO_URL: this.env.mongoUrl, MONGO_DB, JWKS_URL: jwks,
       PROJECT_URL: url(project), SITE_URL: url(site),
     });
+    this.spawn('estimation-svc', estimation, {
+      ...common, DATABASE_URL: this.db('estimation'), JWKS_URL: jwks, PROJECT_URL: url(project), SITE_URL: url(site), DESIGN_URL: url(design),
+    });
     this.spawn('generation-worker', worker, { ...common, CONCURRENCY: '2', PROGRESS_INTERVAL_MS: '500' });
     this.spawn('api-gateway', gateway, {
       NODE_ENV: 'test', LOG_LEVEL: 'warn', IDENTITY_URL: url(identity), PROJECT_URL: url(project), SITE_URL: url(site),
-      DESIGN_URL: url(design), ...(this.env.redisUrl ? { REDIS_URL: this.env.redisUrl } : {}),
+      DESIGN_URL: url(design), ESTIMATION_URL: url(estimation), ...(this.env.redisUrl ? { REDIS_URL: this.env.redisUrl } : {}),
     });
 
     await Promise.all([
       ['identity-svc', identity], ['project-svc', project], ['site-svc', site],
-      ['design-svc', design], ['generation-worker', worker], ['api-gateway', gateway],
+      ['design-svc', design], ['estimation-svc', estimation], ['generation-worker', worker], ['api-gateway', gateway],
     ].map(([name, port]) => this.healthy(name as string, port as number)));
     this.gatewayUrl = url(gateway);
   }

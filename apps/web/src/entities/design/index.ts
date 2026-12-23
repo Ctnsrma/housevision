@@ -57,6 +57,10 @@ export const sendCommand = (designId: string, baseRevision: number, command: Com
   api<{ revision: number; inverse: Command; validation: ValidationResult; scores: Scores; totalArea: number }>(
     `/v1/designs/${designId}/commands`, { method: 'POST', body: { baseRevision, command } });
 
+/** The newest saved version, or undefined; `revision` is the working-layout revision it was taken at. */
+export const latestVersion = async (designId: string) =>
+  (await api<Page<{ id: string; number: number; revision?: number }>>(`/v1/designs/${designId}/versions?limit=1`)).items[0];
+
 export const saveVersion = (designId: string, label: string, key: string) =>
   api<{ id: string; number: number; label: string | null }>(`/v1/designs/${designId}/versions`, { method: 'POST', body: label ? { label } : {}, idempotencyKey: key });
 

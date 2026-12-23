@@ -8,6 +8,7 @@ import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyE
 import { ProjectsPage } from '../pages/ProjectsPage';
 import { ProjectPage } from '../pages/ProjectPage';
 import { DesignPage } from '../pages/DesignPage';
+import { EstimatePage } from '../pages/EstimatePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 
 export function createQueryClient() {
@@ -49,6 +50,7 @@ export function AppRoutes() {
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/projects/:projectId" element={<ProjectPage />} />
         <Route path="/designs/:designId" element={<DesignPage />} />
+        <Route path="/estimates/:estimateId" element={<EstimatePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

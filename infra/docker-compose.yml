@@ -5,6 +5,14 @@ services:
     environment: { POSTGRES_USER: hv, POSTGRES_PASSWORD: hv_dev_only, POSTGRES_DB: housevision }
     ports: ["${HV_PG_PORT:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data, ./postgres-init:/docker-entrypoint-initdb.d:ro]
+  # Creates databases added since the volume was first initialised (the init script runs only on an empty volume).
+  postgres-databases:
+    image: postgres:16
+    environment: { PGHOST: postgres, PGUSER: hv, PGPASSWORD: hv_dev_only, PGDATABASE: housevision }
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-q", "-f", "/init/01-databases.sql"]
+    volumes: [./postgres-init:/init:ro]
+    depends_on:
+      postgres: { condition: service_healthy }
   mongo:
     healthcheck: { test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"], interval: 3s, timeout: 10s, retries: 30 }
     image: mongo:7
@@ -93,6 +101,25 @@ services:
       identity-svc: { condition: service_started }
       project-svc: { condition: service_started }
       site-svc: { condition: service_started }
+  estimation-svc:
+    build: { context: .., dockerfile: services/estimation-svc/Dockerfile }
+    profiles: [services]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://hv:hv_dev_only@postgres:5432/housevision_estimation
+      AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
+      JWKS_URL: http://identity-svc:4001/.well-known/jwks.json
+      PROJECT_URL: http://project-svc:4002
+      SITE_URL: http://site-svc:4003
+      DESIGN_URL: http://design-svc:4004
+    ports: ["${HV_ESTIMATION_PORT:-4006}:4006"]
+    depends_on:
+      postgres-databases: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      identity-svc: { condition: service_started }
+      project-svc: { condition: service_started }
+      site-svc: { condition: service_started }
+      design-svc: { condition: service_started }
   generation-worker:
     build: { context: .., dockerfile: services/generation-worker/Dockerfile }
     profiles: [services]
@@ -109,6 +136,7 @@ services:
       PROJECT_URL: http://project-svc:4002
       SITE_URL: http://site-svc:4003
       DESIGN_URL: http://design-svc:4004
+      ESTIMATION_URL: http://estimation-svc:4006
       REDIS_URL: redis://redis:6379
       CORS_ORIGINS: http://localhost:5173
     ports: ["${HV_GATEWAY_PORT:-4000}:4000"]
@@ -117,6 +145,7 @@ services:
       project-svc: { condition: service_started }
       site-svc: { condition: service_started }
       design-svc: { condition: service_started }
+      estimation-svc: { condition: service_started }
       redis: { condition: service_healthy }
   web:
     build: { context: .., dockerfile: apps/web/Dockerfile }

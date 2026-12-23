@@ -1,0 +1,265 @@
+openapi: 3.1.0
+info:
+  title: estimation-svc
+  version: 0.1.0
+  description: >
+    Cost estimates and price catalogs (FR-EST). Quantities and prices are computed by the pure @housevision/estimation
+    package, which the web app also runs for the live cost in the editor. An estimate is an immutable snapshot bound to
+    one design version and one catalog version. Money is integer paise and every estimate is a low/likely/high range
+    with a price date. Structural and foundation quantities are advisory. Permissions follow
+    docs/requirements/ROLES.md (Matrix 1c; admin matrix for catalogs) and are checked against project-svc's /membership
+    on every call; a project the caller cannot see is 404. Decision: ADR-022.
+servers: [{ url: / }]
+security: [{ bearer: [] }]
+paths:
+  /healthz:
+    get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
+
+  /v1/price-catalogs:
+    get:
+      summary: Published catalog revisions, newest first (any signed-in user)
+      parameters: [{ name: region, in: query, schema: { $ref: '#/components/schemas/Region' } }]
+      responses: { '200': { description: Catalogs, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/CatalogSummary' } } } } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+    post:
+      summary: >
+        Publish a new catalog revision for a region (content_admin, super_admin). Revisions are immutable; the new one
+        applies to estimates made from now on. 422 lists what makes the catalog unusable.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CatalogInput' } } } }
+      responses: { '201': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/PriceCatalog' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/price-catalogs/current:
+    get:
+      summary: Latest revision for the most specific region that has one (IN-PB-LDH, then IN-PB, then IN)
+      parameters: [{ name: region, in: query, required: true, schema: { $ref: '#/components/schemas/Region' } }]
+      responses: { '200': { description: Catalog, content: { application/json: { schema: { $ref: '#/components/schemas/PriceCatalog' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/price-catalogs/{catalogVersion}:
+    parameters: [{ name: catalogVersion, in: path, required: true, schema: { type: string, pattern: '^[A-Z]{2}(-[A-Z0-9]+)*@[0-9]+$' } }]
+    get:
+      summary: One revision; immutable, so cacheable
+      responses: { '200': { description: Catalog, content: { application/json: { schema: { $ref: '#/components/schemas/PriceCatalog' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+
+  /v1/projects/{projectId}/estimates/context:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: >
+        Everything needed to estimate a layout of this design except the layout itself: catalog, the project's own
+        prices, construction and site inputs, budget, and material suggestions (all members). The editor uses it for
+        the live cost (FR-EST-27); saving an estimate builds the same context on the server.
+      parameters: [{ name: designId, in: query, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Context, content: { application/json: { schema: { $ref: '#/components/schemas/EstimateContext' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/projects/{projectId}/estimates:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: Saved estimates, newest first (all members)
+      parameters:
+        - { name: designId, in: query, schema: { type: string, format: uuid } }
+        - { $ref: 'common.yaml#/components/parameters/Cursor' }
+        - { $ref: 'common.yaml#/components/parameters/Limit' }
+      responses: { '200': { description: Page, content: { application/json: { schema: { allOf: [{ $ref: 'common.yaml#/components/schemas/PageInfo' }, { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/EstimateSummary' } } } }] } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+    post:
+      summary: >
+        Estimate one design version with current prices and save it as a snapshot (FR-EST-24, 25; Owner, Architect,
+        Designer, Technician). Emits estimate.ready.
+      parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [designId, versionId]
+              properties:
+                designId: { type: string, format: uuid }
+                versionId: { type: string, format: uuid }
+                contingencyPct: { type: number, minimum: 0, maximum: 30, default: 10 }
+      responses: { '201': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/Estimate' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/estimates/{estimateId}:
+    parameters: [{ name: estimateId, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: One saved estimate with every line and how it was calculated (all members of its project)
+      responses: { '200': { description: Estimate, content: { application/json: { schema: { $ref: '#/components/schemas/Estimate' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+
+  /v1/projects/{projectId}/prices:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: The project's own prices (all members)
+      responses: { '200': { description: Prices, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/UserPrice' } } } } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/projects/{projectId}/prices/{itemId}:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+      - { name: itemId, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9-]{1,64}$' } }
+    put:
+      summary: Use your own price for a catalog item, marked as user-entered (FR-EST-10; Owner, Technician)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pricePaise]
+              properties:
+                pricePaise: { type: integer, minimum: 1, maximum: 100000000000 }
+                note: { type: [string, 'null'], maxLength: 200 }
+      responses: { '200': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/UserPrice' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+    delete:
+      summary: Go back to the catalog price (Owner, Technician)
+      responses: { '204': { description: Removed }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+
+components:
+  parameters:
+    ProjectId: { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Region: { type: string, pattern: '^[A-Za-z]{2}(-[A-Za-z0-9]+)*$' }
+    Range:
+      type: object
+      required: [low, likely, high]
+      description: Money in integer paise
+      properties: { low: { type: integer }, likely: { type: integer }, high: { type: integer } }
+    Stage: { enum: [foundation, structure, masonry, plastering, flooring, finishing, doors_windows, electrical_plumbing] }
+    CatalogItem:
+      type: object
+      required: [id, name, unit, price, gstPct, wastagePct]
+      properties:
+        id: { type: string, pattern: '^[a-z0-9-]{1,64}$', description: Finish items use design-engine material ids }
+        name: { type: string, maxLength: 120 }
+        unit: { enum: [m3, kg, bag, nos, m2, sqft] }
+        price: { $ref: '#/components/schemas/Range' }
+        gstPct: { type: number, minimum: 0, maximum: 50 }
+        wastagePct: { type: number, minimum: 0, maximum: 50 }
+        tier: { enum: [economy, standard, premium] }
+        surfaces: { type: array, items: { enum: [floor, exteriorWall, interiorWall, roof] } }
+        durability: { type: integer, minimum: 1, maximum: 5 }
+        thermal: { type: integer, minimum: 1, maximum: 5 }
+        speed: { type: integer, minimum: 1, maximum: 5 }
+        note: { type: string, maxLength: 300 }
+    CatalogInput:
+      type: object
+      required: [region, priceDate, source, items, labour, labourGstPct, factors]
+      properties:
+        region: { $ref: '#/components/schemas/Region' }
+        priceDate: { type: string, format: date }
+        placeholder: { type: boolean, default: false }
+        source: { type: string, minLength: 3, maxLength: 300 }
+        items: { type: array, minItems: 1, maxItems: 500, items: { $ref: '#/components/schemas/CatalogItem' } }
+        labour:
+          type: object
+          required: [rcc_frame, load_bearing, steel_frame, prefab]
+          additionalProperties: { $ref: '#/components/schemas/Range' }
+        labourGstPct: { type: number, minimum: 0, maximum: 50 }
+        factors: { type: object, description: 'Takeoff factors (packages/estimation/src/types.ts Factors)' }
+    PriceCatalog:
+      allOf:
+        - { $ref: '#/components/schemas/CatalogInput' }
+        - type: object
+          required: [version, placeholder]
+          properties: { version: { type: string }, placeholder: { type: boolean } }
+    CatalogSummary:
+      type: object
+      required: [version, region, priceDate, placeholder, source, createdAt]
+      properties:
+        version: { type: string }
+        region: { type: string }
+        priceDate: { type: string, format: date }
+        placeholder: { type: boolean }
+        source: { type: string }
+        createdAt: { type: string, format: date-time }
+    EstimateInputs:
+      type: object
+      required: [constructionType, foundation, seismicZone, soilAssumed]
+      properties:
+        constructionType: { enum: [rcc_frame, load_bearing, steel_frame, prefab] }
+        foundation: { enum: [isolated, combined, raft, pile], description: From site analysis; advisory }
+        seismicZone: { enum: [II, III, IV, V] }
+        soilAssumed: { type: boolean }
+    Budget:
+      type: object
+      required: [budgetPaise, includesInteriors]
+      properties: { budgetPaise: { type: integer, minimum: 0 }, includesInteriors: { type: boolean } }
+    EstimateContext:
+      type: object
+      required: [catalog, userPrices, inputs, budget, reqVersionId, suggestions, asOf]
+      properties:
+        catalog: { $ref: '#/components/schemas/PriceCatalog' }
+        userPrices: { type: object, additionalProperties: { type: integer }, description: Paise per unit by item id }
+        inputs: { $ref: '#/components/schemas/EstimateInputs' }
+        budget: { oneOf: [{ $ref: '#/components/schemas/Budget' }, { type: 'null' }] }
+        reqVersionId: { type: string, format: uuid }
+        suggestions: { type: object, description: 'Material suggestions in three tiers with reasons, and site advice (FR-EST-19..22)' }
+        asOf: { type: string, format: date, description: Today in UTC, for the staleness check }
+    PricedLine:
+      type: object
+      required: [stage, item, name, quantity, unit, basis, wastagePct, unitPrice, priceSource, amount, tax]
+      properties:
+        stage: { $ref: '#/components/schemas/Stage' }
+        item: { type: string }
+        name: { type: string }
+        quantity: { type: number }
+        unit: { type: string }
+        basis: { type: string, description: How the quantity was calculated (FR-EST-05) }
+        wastagePct: { type: number }
+        unitPrice: { $ref: '#/components/schemas/Range' }
+        priceSource: { enum: [catalog, user] }
+        amount: { $ref: '#/components/schemas/Range' }
+        tax: { $ref: '#/components/schemas/Range' }
+    EstimateResult:
+      type: object
+      required: [catalogVersion, priceDate, stale, placeholderPrices, builtUpAreaSqft, lines, byStage, byItem, subtotal, tax, contingencyPct, contingency, total, perSqft, userPricedItems, budget, notes, disclaimer]
+      properties:
+        catalogVersion: { type: string }
+        priceDate: { type: string, format: date }
+        stale: { type: boolean, description: Prices older than 90 days (FR-EST-09) }
+        placeholderPrices: { type: boolean }
+        builtUpAreaSqft: { type: integer }
+        lines: { type: array, items: { $ref: '#/components/schemas/PricedLine' } }
+        byStage: { type: array, items: { type: object, required: [stage, amount], properties: { stage: { $ref: '#/components/schemas/Stage' }, amount: { $ref: '#/components/schemas/Range' } } } }
+        byItem: { type: array, items: { type: object, required: [item, name, amount], properties: { item: { type: string }, name: { type: string }, amount: { $ref: '#/components/schemas/Range' } } } }
+        subtotal: { $ref: '#/components/schemas/Range' }
+        tax: { $ref: '#/components/schemas/Range' }
+        contingencyPct: { type: number }
+        contingency: { $ref: '#/components/schemas/Range' }
+        total: { $ref: '#/components/schemas/Range' }
+        perSqft: { $ref: '#/components/schemas/Range' }
+        userPricedItems: { type: array, items: { type: string } }
+        budget:
+          oneOf:
+            - type: 'null'
+            - allOf:
+                - { $ref: '#/components/schemas/Budget' }
+                - type: object
+                  required: [comparablePaise, status, message]
+                  properties: { comparablePaise: { type: integer }, status: { enum: [within, tight, over] }, message: { type: string } }
+        notes: { type: array, items: { type: string } }
+        disclaimer: { type: string }
+    EstimateSummary:
+      type: object
+      required: [id, projectId, designId, versionId, catalogVersion, priceDate, total, contingencyPct, stale, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        designId: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        catalogVersion: { type: string }
+        priceDate: { type: string, format: date }
+        total: { $ref: '#/components/schemas/Range' }
+        contingencyPct: { type: number }
+        stale: { type: boolean, description: Computed when read }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+    Estimate:
+      allOf:
+        - { $ref: '#/components/schemas/EstimateSummary' }
+        - type: object
+          required: [inputs, result]
+          properties:
+            inputs: { $ref: '#/components/schemas/EstimateInputs' }
+            result: { $ref: '#/components/schemas/EstimateResult' }
+    UserPrice:
+      type: object
+      required: [itemId, pricePaise, setBy, setAt]
+      properties:
+        itemId: { type: string }
+        pricePaise: { type: integer }
+        note: { type: [string, 'null'] }
+        setBy: { type: string, format: uuid }
+        setAt: { type: string, format: date-time }

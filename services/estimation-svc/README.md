@@ -1,2 +1,39 @@
 # estimation-svc
-See docs/hld/02-services.md. Not started; see docs/ROADMAP.md for its increment.
+Cost estimates and price catalogs (FR-EST). Contract: `packages/contracts/openapi/estimation-svc.yaml`. Decision: ADR-022. Port 4006.
+
+| Area | Endpoints | Requirements |
+|---|---|---|
+| Price catalogs | `GET/POST /v1/price-catalogs`, `GET /v1/price-catalogs/current?region=`, `GET /v1/price-catalogs/{version}` | FR-EST-06..08, 11; admin matrix |
+| Estimates | `GET /v1/projects/{id}/estimates/context?designId=`, `GET/POST /v1/projects/{id}/estimates`, `GET /v1/estimates/{id}` | FR-EST-01..05, 12..25, 27 |
+| Own prices | `GET /v1/projects/{id}/prices`, `PUT/DELETE /v1/projects/{id}/prices/{itemId}` | FR-EST-10 |
+
+Rules worth knowing:
+- **The arithmetic lives in `@housevision/estimation`**, a pure package. The web app runs the same code on the plan on screen, using `/estimates/context`, so the live cost and a saved estimate agree to the paisa for the same layout.
+- **An estimate is a snapshot:** one design version, one catalog revision, the inputs, the contingency and every priced line. It is never changed. Estimating again creates a new one (FR-EST-24, 25). `stale` (prices older than 90 days) is worked out when it is read.
+- **Inputs come from their owners,** fetched with the caller's token (ADR-003: no service credentials):
+  - the version's layout from design-svc;
+  - construction type and budget from the requirement version the design was generated from (site-svc);
+  - the foundation type, seismic zone and soil from site-svc's advisory foundation suggestion.
+  - A project without requirements gets 409.
+- **Catalogs** are rows keyed `<region>@<revision>` and are immutable.
+  - Lookup goes from the most specific region to the broadest (`IN-PB-LDH`, then `IN-PB`, then `IN`).
+  - A Content Admin or Super Admin publishes a new revision. It is refused (422, with each problem listed) if it lacks an item the takeoff needs, a price for any finish a layout can choose, ordered prices, or labour shares that add up to 1.
+  - The seeded `IN@1` is a **placeholder** (`placeholder: true`), and every estimate made with it says so.
+- **Roles (ROLES.md Matrix 1c):**
+  - every member can view costs;
+  - Owner, Architect, Designer and Technician can save an estimate, also on an approved project, since pricing changes nothing in the design;
+  - Owner and Technician can enter their own prices.
+  - Archived and trashed projects are read-only.
+- **Membership** is checked with project-svc on every call (fail closed, 503). A project the caller cannot see is 404, and so are its estimates.
+
+Events: out (outbox) `estimate.ready` with the range and price date. No consumers yet.
+
+Not yet:
+- a fast approximate cost for generation scoring (FR-EST-28);
+- comparing two estimates (FR-EST-26);
+- the admin console screens for catalogs (next roadmap item; the API is here).
+
+```
+npm test -w @housevision/estimation-svc      # needs TEST_DATABASE_URL (see tools/test-all.sh)
+docker compose -f infra/docker-compose.yml --profile services up --build estimation-svc
+```

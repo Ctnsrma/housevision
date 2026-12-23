@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, onTestFailed } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import type { Layout } from '@housevision/design-engine';
+import { estimate } from '@housevision/estimation';
 import { buildModel } from '../../../apps/web/src/entities/design/model3d.ts';
 import { Stack, stackEnv } from '../src/stack.ts';
 
@@ -125,11 +126,25 @@ describe.skipIf(!env)('Increment 1 flow across the services', () => {
     const edited = ok(await call('GET', `/v1/designs/${best.id}`, { token: at }));
     expect(edited.head.layout).toEqual({ ...layout, finishes: { roof: 'clay-roof-tile' } });
 
+    // Price a saved version (FR-EST): estimation-svc reads the version from design-svc and the inputs from site-svc.
+    const version = ok(await call('POST', `/v1/designs/${best.id}/versions`, { token: at, body: { label: 'Priced' }, key: randomUUID() }), 201);
+    const ctx = ok(await call('GET', `/v1/projects/${P}/estimates/context?designId=${best.id}`, { token: at }));
+    expect(ctx.inputs).toMatchObject({ constructionType: 'rcc_frame', soilAssumed: true });
+    expect(ctx.budget).toEqual({ budgetPaise: document.budgetPaise, includesInteriors: false });
+    const priced = ok(await call('POST', `/v1/projects/${P}/estimates`, { token: at, body: { designId: best.id, versionId: version.id }, key: randomUUID() }), 201);
+    expect(priced.result.total.low).toBeLessThan(priced.result.total.likely);
+    expect(priced.result.total.likely).toBeLessThan(priced.result.total.high);
+    expect(priced.result.builtUpAreaSqft).toBeGreaterThan(1000);
+    expect(priced.result.disclaimer).toMatch(/not a professional quotation/);
+    // The browser computes the same figure from the context and the same layout (FR-EST-27).
+    const live = estimate(edited.head.layout, ctx.inputs, ctx.catalog, { userPrices: ctx.userPrices, budget: ctx.budget, asOf: ctx.asOf, contingencyPct: 10 });
+    expect(live.total).toEqual(priced.result.total);
+
     // Another user sees none of it (FR-PRJ: membership checked by each service).
     const stranger = `it-${randomUUID().slice(0, 8)}@example.test`;
     ok(await call('POST', '/v1/auth/register', { body: { name: 'Stranger', email: stranger, password, accountType: 'homeowner', acceptTerms: true } }), 202);
     const { accessToken: st } = ok(await call('POST', '/v1/auth/login', { body: { email: stranger, password } }));
-    for (const path of [`/v1/projects/${P}`, `/v1/projects/${P}/requirements/latest`, `/v1/projects/${P}/designs`, `/v1/designs/${best.id}`]) {
+    for (const path of [`/v1/projects/${P}`, `/v1/projects/${P}/requirements/latest`, `/v1/projects/${P}/designs`, `/v1/designs/${best.id}`, `/v1/estimates/${priced.id}`]) {
       expect([403, 404], path).toContain((await call('GET', path, { token: st })).status);
     }
     expect((await call('GET', `/v1/designs/${best.id}`)).status).toBe(401);
