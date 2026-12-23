@@ -1,4 +1,4 @@
-export type Upstream = 'identity' | 'project' | 'site' | 'design' | 'estimation';
+export type Upstream = 'identity' | 'project' | 'site' | 'design' | 'estimation' | 'admin';
 
 /**
  * Path -> owning service (HLD 2). Ordered: the first match wins, so nested project resources
@@ -6,6 +6,7 @@ export type Upstream = 'identity' | 'project' | 'site' | 'design' | 'estimation'
  */
 export const ROUTES: { pattern: RegExp; upstream: Upstream }[] = [
   { pattern: /^\/v1\/(auth|users|admin\/users)(\/|$)/, upstream: 'identity' },
+  { pattern: /^\/v1\/admin\/(audit|overview)(\/|$)/, upstream: 'admin' },
   { pattern: /^\/v1\/projects\/[^/]+\/(requirements|site)(\/|$)/, upstream: 'site' },
   { pattern: /^\/v1\/rule-sets(\/|$)/, upstream: 'site' },
   { pattern: /^\/v1\/projects\/[^/]+\/(design-requests|designs|selected-design)(\/|$)/, upstream: 'design' },

@@ -141,6 +141,7 @@ components:
         priceDate: { type: string, format: date }
         placeholder: { type: boolean, default: false }
         source: { type: string, minLength: 3, maxLength: 300 }
+        reason: { type: string, maxLength: 500, description: Why it changed; audit log only (FR-ADM-03) }
         items: { type: array, minItems: 1, maxItems: 500, items: { $ref: '#/components/schemas/CatalogItem' } }
         labour:
           type: object
@@ -164,6 +165,7 @@ components:
         placeholder: { type: boolean }
         source: { type: string }
         createdAt: { type: string, format: date-time }
+        createdBy: { type: [string, 'null'], format: uuid, description: null for the seeded catalog }
     EstimateInputs:
       type: object
       required: [constructionType, foundation, seismicZone, soilAssumed]

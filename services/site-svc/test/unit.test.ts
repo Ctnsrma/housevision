@@ -97,7 +97,7 @@ describe('membership client', () => {
     const id = (req.params as { id: string }).id;
     if (id === 'missing') return reply.status(404).send({});
     if (id === 'broken') return reply.status(500).send({});
-    if (id === 'slow') await new Promise(r => setTimeout(r, 500));
+    if (id === 'slow') await new Promise(r => setTimeout(r, 3000));
     return { projectId: id, userId: 'u', role: 'owner', state: 'active', status: 'draft', region: 'IN-PB' };
   });
   afterAll(() => upstream.close());
@@ -105,7 +105,8 @@ describe('membership client', () => {
 
   it('forwards the token and correlation id and maps answers to problems', async () => {
     const base = await upstream.listen({ port: 0, host: '127.0.0.1' });
-    const client = createHttpMembershipClient(base, 200);
+    // 1 s: generous for a local answer on a busy machine, still well under the 3 s 'slow' answer.
+    const client = createHttpMembershipClient(base, 1000);
     const m = await withCorrelation('corr-1', () => client.get('p1', 'tok'));
     expect(m.region).toBe('IN-PB');
     expect(seen[0]).toMatchObject({ authorization: 'Bearer tok', 'x-correlation-id': 'corr-1' });

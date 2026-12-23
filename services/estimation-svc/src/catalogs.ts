@@ -1,7 +1,7 @@
 import {
   catalogProblems, CONSTRUCTION_TYPES, FOUNDATIONS, PLACEHOLDER_CATALOG, STAGES, TIERS, type PriceCatalog,
 } from '@housevision/estimation';
-import { inTransaction, notFound, ProblemError, z, type AuthUser, type Queryable, type TxPool } from '@housevision/shared';
+import { inTransaction, notFound, ProblemError, enqueueAdminAction, z, type AuthUser, type Queryable, type TxPool } from '@housevision/shared';
 
 // Mirrors CatalogInput in packages/contracts/openapi/estimation-svc.yaml and Factors in packages/estimation (NFR-SEC-06).
 const paise = z.number().int().min(0).max(1e11);
@@ -37,6 +37,8 @@ export const catalogInput = z.object({
   priceDate: z.iso.date(),
   placeholder: z.boolean().default(false),
   source: z.string().min(3).max(300),
+  /** Why it changed; goes to the audit log only (FR-ADM-03). */
+  reason: z.string().trim().max(500).optional(),
   items: z.array(z.object({
     id: z.string().regex(/^[a-z0-9-]{1,64}$/), name: z.string().min(1).max(120),
     unit: z.enum(['m3', 'kg', 'bag', 'nos', 'm2', 'sqft']), price: range, gstPct: pct, wastagePct: pct,
@@ -47,10 +49,10 @@ export const catalogInput = z.object({
 }).strict();
 export type CatalogInput = z.infer<typeof catalogInput>;
 
-interface Row { version: string; region: string; price_date: string | Date; placeholder: boolean; source: string; data: Omit<PriceCatalog, 'version' | 'region' | 'priceDate' | 'placeholder' | 'source'>; created_at: Date }
+interface Row { created_by?: string | null; version: string; region: string; price_date: string | Date; placeholder: boolean; source: string; data: Omit<PriceCatalog, 'version' | 'region' | 'priceDate' | 'placeholder' | 'source'>; created_at: Date }
 const day = (d: string | Date) => (typeof d === 'string' ? d.slice(0, 10) : d.toISOString().slice(0, 10));
 const toCatalog = (r: Row): PriceCatalog => ({ ...r.data, version: r.version, region: r.region, priceDate: day(r.price_date), placeholder: r.placeholder, source: r.source });
-const COLUMNS = 'version, region, price_date::text AS price_date, placeholder, source, data, created_at';
+const COLUMNS = 'version, region, price_date::text AS price_date, placeholder, source, data, created_at, created_by';
 
 /** Catalog revisions are immutable, so they are cached by version for the life of the process. */
 export class Catalogs {
@@ -88,23 +90,33 @@ export class Catalogs {
   async list(region?: string) {
     const { rows } = await this.db.query<Row>(
       `SELECT ${COLUMNS} FROM price_catalogs ${region ? 'WHERE region = $1' : ''} ORDER BY region, revision DESC LIMIT 200`, region ? [region.toUpperCase()] : []);
-    return { items: rows.map(r => ({ version: r.version, region: r.region, priceDate: day(r.price_date), placeholder: r.placeholder, source: r.source, createdAt: r.created_at.toISOString() })) };
+    return { items: rows.map(r => ({ version: r.version, region: r.region, priceDate: day(r.price_date), placeholder: r.placeholder, source: r.source, createdAt: r.created_at.toISOString(), createdBy: r.created_by ?? null })) };
   }
 
   /** Admin: publish the next revision for a region, refused while anything would make estimates fail. */
   async publish(user: AuthUser, input: CatalogInput): Promise<PriceCatalog> {
-    const { region, priceDate, placeholder, source, ...data } = input;
+    const { region, priceDate, placeholder, source, reason, ...data } = input;
     const problems = catalogProblems({ ...input, version: `${region}@0` } as PriceCatalog);
     if (problems.length)
       throw new ProblemError(422, 'validation', 'Validation failed', 'the catalog cannot be used for estimates', problems.map(message => ({ path: '', message })));
     return inTransaction(this.db, async tx => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`catalog:${region}`]);
-      const { rows: [{ next }] } = await tx.query<{ next: number }>('SELECT coalesce(max(revision), 0) + 1 AS next FROM price_catalogs WHERE region = $1', [region]);
+      const { rows: prev } = await tx.query<Row & { revision: number }>(
+        `SELECT ${COLUMNS}, revision FROM price_catalogs WHERE region = $1 ORDER BY revision DESC LIMIT 1`, [region]);
+      const next = (prev[0]?.revision ?? 0) + 1;
       const version = `${region}@${next}`;
       const { rows } = await tx.query<Row>(
         `INSERT INTO price_catalogs (version, region, revision, price_date, placeholder, source, data, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING ${COLUMNS}`, [version, region, next, priceDate, placeholder, source, JSON.stringify(data), user.userId]);
-      return toCatalog(rows[0]);
+      const after = toCatalog(rows[0]);
+      // FR-ADM-03: the log entry commits with the revision.
+      await enqueueAdminAction(tx, {
+        producer: 'estimation-svc', actorId: user.userId, action: 'price_catalog.published',
+        target: { type: 'price_catalog', id: version, label: region },
+        summary: prev[0] ? `Published prices ${version} (prices of ${priceDate}), replacing ${prev[0].version}` : `Published the first prices for ${region} (${version})`,
+        reason, before: prev[0] ? { ...toCatalog(prev[0]) } : null, after: { ...after },
+      });
+      return after;
     });
   }
 }

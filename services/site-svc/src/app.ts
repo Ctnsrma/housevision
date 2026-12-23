@@ -1,9 +1,10 @@
 import type { FastifyRequest } from 'fastify';
-import { createHttpApp, requireAuth, badRequest, z, type AuthUser, type Logger } from '@housevision/shared';
+import { createHttpApp, requireAuth, requireRole, badRequest, z, type AuthUser, type Logger } from '@housevision/shared';
 import type { Config } from './config.js';
 import { requirementDocument, type RequirementsService } from './requirements.js';
 import { siteInput, foundationQuery, type SiteService } from './site.js';
 import type { RuleSets } from './rules.js';
+import { ruleSetInput } from './rule-input.js';
 
 export interface Deps {
   config: Config;
@@ -21,6 +22,7 @@ const S = {
   version: z.object({ projectId: z.string().uuid(), versionId: z.string().uuid() }),
   ruleSet: z.object({ ruleSetVersion: z.string().regex(/^[A-Z]{2}(-[A-Z0-9]+)*@[0-9]+$/, 'not a rule-set version') }),
   page: z.object({ cursor: z.string().max(500).optional(), limit: z.coerce.number().int().min(1).max(100).default(20) }),
+  region: z.object({ region: z.string().regex(/^[A-Za-z]{2}(-[A-Za-z0-9]+)*$/).optional() }),
   latest: z.object({ complete: z.enum(['true', 'false']).optional() }),
   save: z.object({ document: requirementDocument, complete: z.boolean().default(false) }).strict(),
   draft: z.object({ document: z.unknown() }).strict(),
@@ -64,7 +66,10 @@ export function buildApp({ config, logger, verify, requirements, site, rules, he
       site.foundation(S.projectId.parse(req.params).projectId, bearer(req), foundationQuery.parse(req.query)));
     v1.get('/projects/:projectId/site/rules', auth, async req => requirements.rulesFor(S.projectId.parse(req.params).projectId, bearer(req)));
 
-    // ---- rule sets (any signed-in caller; immutable per version)
+    // ---- rule sets (any signed-in caller reads; immutable per version). Content Admin publishes (ROLES Matrix 4).
+    v1.get('/rule-sets', auth, async req => ({ items: await rules.list(S.region.parse(req.query).region) }));
+    v1.post('/rule-sets', { preHandler: [requireAuth(verify), requireRole('content_admin', 'super_admin')] }, async (req, reply) =>
+      reply.status(201).send(await rules.publish(req.user!, ruleSetInput.parse(req.body))));
     v1.get('/rule-sets/:ruleSetVersion', auth, async (req, reply) => {
       reply.header('cache-control', 'private, max-age=86400, immutable');
       return rules.get(S.ruleSet.parse(req.params).ruleSetVersion);

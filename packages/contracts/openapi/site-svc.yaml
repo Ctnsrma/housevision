@@ -77,6 +77,23 @@ paths:
     get:
       summary: The regional rule set applied to this project (FR-REQ-26; all members)
       responses: { '200': { description: Rule set, content: { application/json: { schema: { $ref: '#/components/schemas/RuleSet' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/rule-sets:
+    get:
+      summary: Every revision, grouped by region, newest first (FR-ADM-10; any signed-in caller)
+      parameters: [{ name: region, in: query, schema: { type: string, pattern: '^[A-Za-z]{2}(-[A-Za-z0-9]+)*$' } }]
+      responses:
+        '200': { description: Revisions, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/RuleSetSummary' } } } } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+    post:
+      summary: >
+        Publish the next revision for a region (FR-ADM-04, 09, 12; Content Admin, Super Admin). Every room type and
+        construction type must have a value; impossible values are refused with each problem listed (422). Existing
+        requirement versions keep their revision. Restoring an earlier revision is publishing its values again
+        (FR-ADM-10). Emits admin.action with the previous revision as before.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RuleSetInput' } } } }
+      responses:
+        '201': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/RuleSet' } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
   /v1/rule-sets/{ruleSetVersion}:
     parameters: [{ name: ruleSetVersion, in: path, required: true, schema: { type: string, pattern: '^[A-Z]{2}(-[A-Z0-9]+)*@[0-9]+$' }, example: 'IN@1' }]
     get:
@@ -223,6 +240,42 @@ components:
         assumedValues: { type: array, items: { type: string } }
         inputs: { type: object }
         ruleSetVersion: { type: string }
+    RuleSetSummary:
+      type: object
+      required: [version, region, revision, placeholder, source, createdAt, createdBy]
+      properties:
+        version: { type: string }
+        region: { type: string }
+        revision: { type: integer, minimum: 1 }
+        placeholder: { type: boolean }
+        source: { type: string }
+        createdAt: { type: string, format: date-time }
+        createdBy: { oneOf: [{ $ref: 'common.yaml#/components/schemas/Uuid' }, { type: 'null' }], description: null for seeded revisions }
+    RuleSetInput:
+      type: object
+      additionalProperties: false
+      required: [region, source, placeholder, setbacks, maxFar, minRoomArea, circulationFactor, parkingSlotArea, minCostPerSqftPaise, interiorsFactor, seismicZone, soilDefaults]
+      properties:
+        region: { type: string, pattern: '^[A-Za-z]{2}(-[A-Za-z0-9]{1,10}){0,3}$', description: Upper-cased on save }
+        source: { type: string, minLength: 1, maxLength: 300, description: The bye-law or document the values come from }
+        placeholder: { type: boolean }
+        reason: { type: string, maxLength: 500, description: Why it changed; audit log only }
+        setbacks: { $ref: '#/components/schemas/Setbacks' }
+        maxFar: { type: number, exclusiveMinimum: 0, maximum: 10 }
+        minRoomArea: { type: object, description: 'sq ft, > 0, exactly these keys: bedroom bathroom kitchen living dining living_dining stair puja study store balcony utility guest', additionalProperties: { type: number, exclusiveMinimum: 0 } }
+        circulationFactor: { type: number, minimum: 1, maximum: 2 }
+        parkingSlotArea: { type: number, minimum: 50, maximum: 500 }
+        minCostPerSqftPaise: { type: object, description: 'exactly rcc_frame load_bearing steel_frame prefab', additionalProperties: { type: integer, exclusiveMinimum: 0 } }
+        interiorsFactor: { type: number, minimum: 1, maximum: 3 }
+        seismicZone: { type: string, enum: [II, III, IV, V] }
+        soilDefaults:
+          type: object
+          additionalProperties: false
+          required: [soilType, sbcKnPerM2ByType, groundwaterDepthM]
+          properties:
+            soilType: { type: string, enum: [sandy, clayey, silty, gravelly, rocky, expansive, unknown] }
+            sbcKnPerM2ByType: { type: object, description: every soil type, kN/m2 > 0, additionalProperties: { type: number, exclusiveMinimum: 0 } }
+            groundwaterDepthM: { type: number, minimum: 0, maximum: 200 }
     RuleSet:
       type: object
       required: [version, region, placeholder, setbacks, maxFar, minRoomArea, seismicZone]

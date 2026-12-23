@@ -10,5 +10,6 @@ export default defineConfig({
   },
   // three.js lives only in the lazy Viewer3D chunk (~260 kB gzipped), loaded when the 3D tab opens (ADR-017).
   build: { sourcemap: true, target: 'es2022', chunkSizeWarningLimit: 1100 },
-  test: { environment: 'jsdom', setupFiles: ['test/setup.ts'], css: false },
+  // Interaction tests type and click through jsdom; under a loaded machine (tools/test-all.sh runs everything at once) 5 s is too tight.
+  test: { environment: 'jsdom', setupFiles: ['test/setup.ts'], css: false, testTimeout: 20_000 },
 });

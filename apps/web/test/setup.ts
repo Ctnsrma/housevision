@@ -1,7 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, vi } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { useSession } from '../src/shared/api';
+
+// findBy/waitFor give up after 1 s by default; a busy machine (tools/test-all.sh runs everything at once) can need more.
+configure({ asyncUtilTimeout: 5000 });
 
 afterEach(() => {
   cleanup();

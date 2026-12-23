@@ -66,9 +66,9 @@ describe.skipIf(!url)('site-svc (PostgreSQL)', () => {
   });
 
   // ---------- helpers
-  async function user(): Promise<TestUser> {
+  async function user(roles: string[] = ['user']): Promise<TestUser> {
     const id = crypto.randomUUID();
-    const token = await new SignJWT({ sid: crypto.randomUUID(), roles: ['user'], acct: 'homeowner', ev: true })
+    const token = await new SignJWT({ sid: crypto.randomUUID(), roles, acct: 'homeowner', ev: true })
       .setProtectedHeader({ alg: 'EdDSA' }).setSubject(id).setIssuer(TOKEN_ISSUER).setAudience(TOKEN_AUDIENCE)
       .setIssuedAt().setExpirationTime('5m').sign(privateKey);
     membership.tokens.set(token, id);
@@ -287,6 +287,55 @@ describe.skipIf(!url)('site-svc (PostgreSQL)', () => {
       expect((await call('GET', `/projects/${p}/site/rules`, owner)).json()).toMatchObject({ version: 'IN-PB@1', region: 'IN-PB' });
       const other = project([[owner, 'owner']], { region: 'IN-KA-BLR' });
       expect((await call('GET', `/projects/${other}/site/rules`, owner)).json().version).toBe('IN@1');
+    });
+  });
+
+  describe('rule-set administration (FR-ADM-04, 09, 10, 12)', () => {
+    // A region no other test uses, so new revisions do not change what the other tests see.
+    const base = async (u: TestUser) => {
+      const { version: _v, region: _r, ...rest } = (await call('GET', '/rule-sets/IN@1', u)).json();
+      return { ...rest, region: 'xt-aa', source: 'Test bye-law 2026', placeholder: false };
+    };
+
+    it('lets only a Content Admin or Super Admin publish', async () => {
+      const plain = await user(); const support = await user(['user', 'support']);
+      expect((await call('POST', '/rule-sets', plain, await base(plain))).statusCode).toBe(403);
+      expect((await call('POST', '/rule-sets', support, await base(plain))).statusCode).toBe(403);
+      expect((await call('POST', '/rule-sets', undefined, await base(plain))).statusCode).toBe(401);
+    });
+
+    it('publishes numbered revisions, uses the newest for new work, keeps the old ones, and logs each with before and after', async () => {
+      const admin = await user(['user', 'content_admin']);
+      const b = await base(admin);
+      const r1 = await call('POST', '/rule-sets', admin, b);
+      expect(r1.statusCode).toBe(201);
+      expect(r1.json()).toMatchObject({ version: 'XT-AA@1', region: 'XT-AA', placeholder: false, setbacks: { front: 5 } });
+      const r2 = await call('POST', '/rule-sets', admin, { ...b, setbacks: { ...b.setbacks, front: 10 }, reason: 'Amended front setback' });
+      expect(r2.json().version).toBe('XT-AA@2');
+      const p = project([[admin, 'owner']], { region: 'XT-AA-ZZ' });
+      expect((await call('GET', `/projects/${p}/site/rules`, admin)).json()).toMatchObject({ version: 'XT-AA@2', setbacks: { front: 10 } });
+      expect((await call('GET', '/rule-sets/XT-AA@1', admin)).json().setbacks.front).toBe(5);
+
+      const list = (await call('GET', '/rule-sets?region=xt-aa', admin)).json().items;
+      expect(list.map((x: { version: string }) => x.version)).toEqual(['XT-AA@2', 'XT-AA@1']);
+      expect(list[0]).toMatchObject({ revision: 2, createdBy: admin.id, source: 'Test bye-law 2026' });
+      expect((await call('GET', '/rule-sets', admin)).json().items.map((x: { version: string }) => x.version)).toEqual(expect.arrayContaining(['IN@1', 'IN-PB@1']));
+
+      const audit = (await outbox()).filter(e => e.type === 'admin.action');
+      expect(audit).toHaveLength(2);
+      expect(audit[0]).toMatchObject({ actor: { userId: admin.id }, data: { action: 'rule_set.published', target: { type: 'rule_set', id: 'XT-AA@1' }, before: null } });
+      expect(audit[1].data).toMatchObject({ reason: 'Amended front setback', before: { version: 'XT-AA@1', setbacks: { front: 5 } }, after: { version: 'XT-AA@2', setbacks: { front: 10 } } });
+    });
+
+    it('rejects impossible or incomplete rules with every problem listed', async () => {
+      const admin = await user(['user', 'super_admin']);
+      const b = await base(admin);
+      const { kitchen: _k, ...rooms } = b.minRoomArea;
+      const r = await call('POST', '/rule-sets', admin, { ...b, setbacks: { ...b.setbacks, rear: -1 }, maxFar: 0, minRoomArea: { ...rooms, attic: 50 } });
+      expect(r.statusCode).toBe(422);
+      const paths = r.json().errors.map((e: { path: string }) => e.path).join(' ');
+      for (const p of ['/setbacks/rear', '/maxFar', '/minRoomArea/kitchen', '/minRoomArea']) expect(paths).toContain(p);
+      expect((await call('POST', '/rule-sets', admin, { ...b, region: 'India!' })).statusCode).toBe(422);
     });
   });
 });

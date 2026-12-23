@@ -7,10 +7,10 @@ Accounts, sessions and access tokens (FR-IDN). Contract: `packages/contracts/ope
 | Login / sessions | `POST /v1/auth/login`, `/refresh`, `/logout`, `/logout-all`; `GET/DELETE /v1/users/me/sessions` | FR-IDN-10..17, NFR-SEC-05 |
 | Passwords | `POST /v1/auth/password-reset`, `/password-reset/confirm`, `/v1/users/me/password` | FR-IDN-17..20 |
 | Profile / audit | `GET/PATCH /v1/users/me`, `GET /v1/users/me/security-events` | FR-IDN-22, 30 |
-| Admin | `POST /v1/admin/users/{id}/deactivate`, `/reactivate` (Support, Super Admin) | FR-IDN-29 |
+| Admin | `GET /v1/admin/users?q=` and `POST /v1/admin/users/{id}/deactivate`, `/reactivate` (Support, Super Admin; an admin account needs a Super Admin; not yourself); `PUT /v1/admin/users/{id}/roles` (Super Admin; you keep your own Super Admin; removing a role ends sessions) | FR-IDN-29, FR-ADM-19, 20; ADR-023 |
 | Keys | `GET /.well-known/jwks.json` — other services verify access tokens with it | — |
 
-Events (outbox → RabbitMQ): `user.registered`, `user.updated`.
+Events (outbox → RabbitMQ): `user.registered`, `user.updated`, `admin.action` (every admin change, with the value before and after; kept by admin-bff).
 
 Not yet: Google login (FR-IDN-11), 2FA (21), email change (23), professional profile (24-25), account deletion (26-28; needs project-svc).
 

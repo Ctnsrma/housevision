@@ -243,5 +243,70 @@ describe.skipIf(!url)('identity-svc (PostgreSQL)', () => {
       expect((await login()).statusCode).toBe(200);
       expect((await post(`/admin/users/${crypto.randomUUID()}/deactivate`, undefined, support.accessToken)).statusCode).toBe(404);
     });
+
+    const put = (path: string, payload: object, token: string) =>
+      app.inject({ method: 'PUT', url: `/v1${path}`, payload, headers: { authorization: `Bearer ${token}` } });
+    /** Register, give roles in the database, and log in. */
+    const account = async (email: string, roles: string[] = ['user']) => {
+      await reg(email);
+      await pool.query('UPDATE users SET roles = $2 WHERE email = $1', [email, roles]);
+      const t = (await login(email)).json();
+      return { ...t, id: decodeJwt(t.accessToken).sub! };
+    };
+    const audit = async () => (await pool.query(`SELECT envelope FROM outbox WHERE type = 'admin.action' ORDER BY seq`)).rows.map(r => r.envelope);
+
+    it('finds users by name or email for Support, showing account facts only (FR-ADM-19)', async () => {
+      const support = await account('ops@example.com', ['user', 'support']);
+      const plain = await account('bina@example.com');
+      await account('chirag_x@example.com');
+      expect((await get('/admin/users?q=example', plain.accessToken)).statusCode).toBe(403);
+      const r = (await get('/admin/users?q=BINA', support.accessToken)).json();
+      expect(r.items).toHaveLength(1);
+      expect(r.items[0]).toMatchObject({ email: 'bina@example.com', status: 'active', roles: ['user'], accountType: 'homeowner' });
+      expect(r.items[0].lastActiveAt).toEqual(expect.any(String));
+      expect(Object.keys(r.items[0])).not.toContain('phone');
+      // % and _ are matched literally.
+      expect((await get('/admin/users?q=o_x', support.accessToken)).json().items).toHaveLength(0);
+      expect((await get('/admin/users?q=o%25', support.accessToken)).json().items).toHaveLength(0);
+      expect((await get('/admin/users?q=x', support.accessToken)).statusCode).toBe(422);
+    });
+
+    it('logs deactivation with before and after; Support cannot switch off an admin or themselves (FR-ADM-03, 20)', async () => {
+      const support = await account('ops@example.com', ['user', 'support']);
+      const editor = await account('content@example.com', ['user', 'content_admin']);
+      const victim = await account('bina@example.com');
+      expect((await post(`/admin/users/${victim.id}/deactivate`, { reason: 'Spam reports' }, support.accessToken)).statusCode).toBe(204);
+      expect((await post(`/admin/users/${editor.id}/deactivate`, undefined, support.accessToken)).statusCode).toBe(403);
+      expect((await post(`/admin/users/${support.id}/deactivate`, undefined, support.accessToken)).statusCode).toBe(409);
+      expect((await get('/admin/users?q=bina', support.accessToken)).json().items[0].status).toBe('deactivated');
+      const [e] = await audit();
+      expect(e).toMatchObject({
+        producer: 'identity-svc', actor: { userId: support.id },
+        data: { action: 'user.deactivated', target: { type: 'user', id: victim.id, label: 'bina@example.com' }, reason: 'Spam reports', before: { active: true }, after: { active: false } },
+      });
+      expect(await audit()).toHaveLength(1);
+    });
+
+    it('lets only a Super Admin change roles; taking one away ends sessions; nobody removes their own Super Admin', async () => {
+      const root = await account('root@example.com', ['user', 'super_admin']);
+      const support = await account('ops@example.com', ['user', 'support']);
+      const bina = await account('bina@example.com');
+      expect((await put(`/admin/users/${bina.id}/roles`, { roles: ['content_admin'] }, support.accessToken)).statusCode).toBe(403);
+      const r = await put(`/admin/users/${bina.id}/roles`, { roles: ['content_admin'], reason: 'Joins the content team' }, root.accessToken);
+      expect(r.statusCode).toBe(200);
+      expect(r.json().roles).toEqual(['content_admin', 'user']);
+      expect((await post('/auth/refresh', { refreshToken: bina.refreshToken })).statusCode).toBe(200); // gaining a role keeps sessions
+      const again = (await login('bina@example.com')).json();
+      expect(decodeJwt(again.accessToken).roles).toEqual(['content_admin', 'user']);
+      expect((await put(`/admin/users/${bina.id}/roles`, { roles: [] }, root.accessToken)).json().roles).toEqual(['user']);
+      expect((await post('/auth/refresh', { refreshToken: again.refreshToken })).statusCode).toBe(401);
+      expect((await put(`/admin/users/${root.id}/roles`, { roles: ['support'] }, root.accessToken)).statusCode).toBe(409);
+      expect((await put(`/admin/users/${bina.id}/roles`, { roles: ['owner'] }, root.accessToken)).statusCode).toBe(422);
+      // Root can manage an admin account that Support cannot.
+      expect((await post(`/admin/users/${support.id}/deactivate`, undefined, root.accessToken)).statusCode).toBe(204);
+      const log = await audit();
+      expect(log.map(e => e.data.action)).toEqual(['user.roles_changed', 'user.roles_changed', 'user.deactivated']);
+      expect(log[0].data).toMatchObject({ reason: 'Joins the content team', before: { roles: ['user'] }, after: { roles: ['content_admin', 'user'] } });
+    });
   });
 });

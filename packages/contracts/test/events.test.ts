@@ -9,7 +9,7 @@ const HLD4 = [
   'requirement.version_saved', 'generation.requested', 'generation.completed', 'generation.failed', 'generation.progress', 'generation.cancelled',
   'design.options_ready', 'design.version_saved', 'design.version_approved', 'review.requested',
   'comment.added', 'estimate.ready', 'subscription.changed', 'payment.failed',
-  'export.requested', 'export.ready', 'share_link.revoked',
+  'export.requested', 'export.ready', 'share_link.revoked', 'admin.action',
 ];
 const u = () => randomUUID();
 const env = (type: string, data: unknown, extra: object = {}) => ({
@@ -70,5 +70,16 @@ describe('createEvent', () => {
   });
   it('throws on an invalid payload', () => {
     expect(() => createEvent({ type: 'user.registered', producer: 'x', correlationId: 'c', data: { userId: u(), email: 'bad' } })).toThrow(/invalid event/);
+  });
+});
+
+describe('admin.action', () => {
+  const data = { action: 'user.deactivated', target: { type: 'user', id: u(), label: 'a@example.test' }, summary: 'Deactivated a@example.test', before: { active: true }, after: { active: false } };
+  it('records who did what, with the value before and after (FR-ADM-03)', () => {
+    expect(validateEvent(env('admin.action', data, { actor: { userId: u() } }))).toEqual({ ok: true });
+    expect(validateEvent(env('admin.action', { ...data, before: null }))).toEqual({ ok: true });
+  });
+  it('refuses an action that is not in the list', () => {
+    expect(validateEvent(env('admin.action', { ...data, action: 'project.browsed' })).ok).toBe(false);
   });
 });

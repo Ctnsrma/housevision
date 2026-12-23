@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, onTestFailed } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import pg from 'pg';
 import type { Layout } from '@housevision/design-engine';
 import { estimate } from '@housevision/estimation';
 import { buildModel } from '../../../apps/web/src/entities/design/model3d.ts';
@@ -148,5 +149,60 @@ describe.skipIf(!env)('Increment 1 flow across the services', () => {
       expect([403, 404], path).toContain((await call('GET', path, { token: st })).status);
     }
     expect((await call('GET', `/v1/designs/${best.id}`)).status).toBe(401);
+  });
+
+  /** Register and verify through the email link; returns the email. */
+  const signUp = async (name: string) => {
+    const email = `it-${randomUUID().slice(0, 8)}@example.test`;
+    ok(await call('POST', '/v1/auth/register', { body: { name, email, password: 'brick-and-mortar-2026', accountType: 'homeowner', acceptTerms: true } }), 202);
+    const mail = await stack.smtp.waitFor(email, /verify-email\?token=/);
+    ok(await call('POST', '/v1/auth/verify-email', { body: { token: /verify-email\?token=([\w-]+)/.exec(mail.text)![1] } }), 204);
+    return email;
+  };
+  const signIn = async (email: string) => ok(await call('POST', '/v1/auth/login', { body: { email, password: 'brick-and-mortar-2026' } })).accessToken as string;
+
+  it('lets an admin change rules, prices and accounts, each kept in the audit log (FR-ADM-03, 04, 05, 19, 20)', async () => {
+    onTestFailed(() => { console.error(stack.logs()); });
+    const adminEmail = await signUp('Platform Admin');
+    const userEmail = await signUp('Someone Else');
+    // The first admin is made in the database, as tools/README and the grant-role CLI describe.
+    const db = new pg.Client({ connectionString: stack.db('identity') });
+    await db.connect();
+    try { await db.query(`UPDATE users SET roles = '{user,super_admin}' WHERE email = $1`, [adminEmail]); } finally { await db.end(); }
+    const at = await signIn(adminEmail);
+    const plain = await signIn(userEmail);
+    expect((await call('GET', '/v1/admin/overview', { token: plain })).status).toBe(403);
+    expect((await call('POST', '/v1/rule-sets', { token: plain, body: {} })).status).toBe(403);
+
+    // Prices: a Punjab catalog from the national one, with a reason.
+    const { version: _cv, region: _cr, ...catalog } = ok(await call('GET', '/v1/price-catalogs/IN@1', { token: at }));
+    const priced = ok(await call('POST', '/v1/price-catalogs', { token: at, body: { ...catalog, region: 'IN-PB', source: 'Integration quotes', reason: 'Regional prices' } }), 201);
+    expect(priced.version).toBe('IN-PB@1');
+
+    // Rules: a wider front setback for Punjab.
+    const { version: _rv, region: _rr, ...rules } = ok(await call('GET', '/v1/rule-sets/IN-PB@1', { token: at }));
+    const published = ok(await call('POST', '/v1/rule-sets', { token: at, body: { ...rules, region: 'IN-PB', setbacks: { ...rules.setbacks, front: 6 }, reason: 'Amendment' } }), 201);
+    expect(published).toMatchObject({ version: 'IN-PB@2', setbacks: { front: 6 } });
+
+    // Accounts: find and deactivate.
+    const found = ok(await call('GET', `/v1/admin/users?q=${encodeURIComponent(userEmail)}`, { token: at })).items;
+    expect(found).toHaveLength(1);
+    ok(await call('POST', `/v1/admin/users/${found[0].id}/deactivate`, { token: at, body: { reason: 'Asked to close' } }), 204);
+    expect((await call('POST', '/v1/auth/login', { body: { email: userEmail, password: 'brick-and-mortar-2026' } })).status).toBe(401);
+
+    // Each change reaches admin-bff's log through the outbox and the broker.
+    let log: any[] = [];
+    for (let i = 0; i < 60 && log.length < 3; i++) {
+      log = ok(await call('GET', '/v1/admin/audit', { token: at })).items;
+      if (log.length < 3) await new Promise(r => setTimeout(r, 250));
+    }
+    expect(log.map(e => e.action)).toEqual(['user.deactivated', 'rule_set.published', 'price_catalog.published']);
+    expect(log[0]).toMatchObject({ actor: { email: adminEmail, name: 'Platform Admin' }, target: { label: userEmail }, reason: 'Asked to close', before: { active: true }, after: { active: false } });
+    expect(log[1]).toMatchObject({ before: { version: 'IN-PB@1', setbacks: { front: 5 } }, after: { version: 'IN-PB@2', setbacks: { front: 6 } } });
+
+    const overview = ok(await call('GET', '/v1/admin/overview', { token: at }));
+    expect(overview.ruleSets.items.map((r: any) => r.version)).toEqual(['IN@1', 'IN-PB@2']);
+    expect(overview.catalogs.items.map((c: any) => c.version)).toEqual(['IN@1', 'IN-PB@1']);
+    expect(overview.recent.items).toHaveLength(3);
   });
 });
