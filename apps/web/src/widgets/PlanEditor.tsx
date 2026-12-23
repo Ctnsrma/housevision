@@ -79,7 +79,8 @@ export function PlanEditor({ session, state, context, rights, level, selected, o
     if (kind !== 'wall') onSelect(id);
     if (!allowed) return;
     const p = at(e);
-    svg.current?.setPointerCapture?.(e.pointerId);
+    // Capture keeps the drag when the pointer leaves the plan; a pointer that is no longer active throws, and the drag still works without it.
+    try { svg.current?.setPointerCapture?.(e.pointerId); } catch { /* not capturable */ }
     setDrag({ kind, id, side, startX: p.x, startY: p.y, command: null });
   };
   const track = (e: PointerEvent) => {
