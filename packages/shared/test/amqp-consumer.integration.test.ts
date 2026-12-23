@@ -57,6 +57,36 @@ describe.skipIf(!url)('rabbitmq consumer', () => {
     await conn.close();
   }, 15_000);
 
+  it('lets a handler already running finish and ack when closing, and stops taking new messages', async () => {
+    const queue = `test.${crypto.randomUUID()}`;
+    const mine = new Set<string>();
+    let started = 0, finished = 0;
+    const consumer = await startAmqpConsumer({
+      url: url!, queue, bindings: ['project.archived'], prefetch: 1,
+      handle: async (m: any) => {
+        if (!mine.has(m.id)) return;
+        started++;
+        await new Promise(r => setTimeout(r, 300));
+        finished++;
+      },
+    });
+    const pub = await createAmqpPublisher(url!);
+    const first = evt(), second = evt();
+    mine.add(first.id); mine.add(second.id);
+    await pub.publish(first); await pub.publish(second);
+    await until(() => started === 1);
+    await consumer.close();
+    expect([started, finished]).toEqual([1, 1]);
+
+    const conn = await amqp.connect(url!);
+    const ch = await conn.createChannel();
+    // The first was acked before the channel closed; the second was never taken and is still waiting.
+    expect((await ch.checkQueue(queue)).messageCount).toBe(1);
+    await pub.close();
+    await ch.deleteQueue(queue); await ch.deleteQueue(`${queue}.dead`);
+    await conn.close();
+  }, 15_000);
+
   it('broadcast queues give every instance every message and vanish with the connection', async () => {
     const prefix = `test-bc.${crypto.randomUUID()}`;
     const got: string[][] = [[], []];
