@@ -41,7 +41,7 @@ services:
     build: { context: .., dockerfile: services/identity-svc/Dockerfile }
     profiles: [services]   # docker compose --profile services up
     environment:
-      NODE_ENV: development   # throwaway JWT key; set JWT_PRIVATE_KEY for anything shared
+      NODE_ENV: development   # throwaway JWT and two-factor keys; set JWT_PRIVATE_KEY and TWO_FACTOR_KEY for anything shared
       DATABASE_URL: postgres://hv:hv_dev_only@postgres:5432/housevision_identity
       AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
       SMTP_URL: smtp://mailpit:1025

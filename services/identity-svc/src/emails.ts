@@ -15,6 +15,10 @@ export const templates = {
     subject: 'Reset your HouseVision password',
     text: `Use this link to choose a new password:\n${link}\n\nIt works once and expires in 30 minutes. If you did not ask for this, ignore this email; your password is unchanged.`,
   }),
+  twoFactorOff: (): Template => ({
+    subject: 'Two-factor sign-in was turned off',
+    text: 'Two-factor sign-in was just turned off for your HouseVision account. If this was not you, reset your password now and contact support.',
+  }),
   passwordChanged: (): Template => ({
     subject: 'Your HouseVision password was changed',
     text: 'Your password was just changed and your other sessions were signed out. If this was not you, reset your password immediately.',

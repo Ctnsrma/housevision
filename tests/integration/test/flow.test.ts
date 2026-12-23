@@ -4,6 +4,7 @@ import pg from 'pg';
 import type { Layout } from '@housevision/design-engine';
 import { estimate } from '@housevision/estimation';
 import { buildModel } from '../../../apps/web/src/entities/design/model3d.ts';
+import { base32Decode, totp } from '../../../services/identity-svc/src/totp.ts';
 import { Stack, stackEnv } from '../src/stack.ts';
 
 /**
@@ -169,7 +170,20 @@ describe.skipIf(!env)('Increment 1 flow across the services', () => {
     const db = new pg.Client({ connectionString: stack.db('identity') });
     await db.connect();
     try { await db.query(`UPDATE users SET roles = '{user,super_admin}' WHERE email = $1`, [adminEmail]); } finally { await db.end(); }
-    const at = await signIn(adminEmail);
+    // Admin roles stay dormant until the account has two-factor sign-in (FR-ADM-02, ADR-024).
+    const dormant = await signIn(adminEmail);
+    expect((await call('GET', '/v1/admin/overview', { token: dormant })).status).toBe(403);
+    expect(ok(await call('GET', '/v1/users/me', { token: dormant })).twoFactor).toMatchObject({ enabled: false, required: true });
+    const setup = ok(await call('POST', '/v1/users/me/two-factor/setup', { token: dormant, body: { password: 'brick-and-mortar-2026' } }));
+    const secret = base32Decode(setup.secret);
+    const enabled = ok(await call('POST', '/v1/users/me/two-factor/enable', { token: dormant, body: { code: totp(secret, Date.now()) } }));
+    expect(enabled.recoveryCodes).toHaveLength(10);
+    expect(ok(await call('GET', '/v1/admin/overview', { token: enabled.tokens.accessToken })).areas).toEqual(['content', 'users']);
+    // Signing in again takes the password, then a code; a fresh code is needed, so use a recovery code here.
+    const step1 = ok(await call('POST', '/v1/auth/login', { body: { email: adminEmail, password: 'brick-and-mortar-2026' } }));
+    expect(step1).toMatchObject({ twoFactorRequired: true });
+    expect((await call('POST', '/v1/auth/login/two-factor', { body: { challenge: step1.challenge, code: '000000' } })).status).toBe(401);
+    const at = ok(await call('POST', '/v1/auth/login/two-factor', { body: { challenge: step1.challenge, code: enabled.recoveryCodes[0] } })).accessToken as string;
     const plain = await signIn(userEmail);
     expect((await call('GET', '/v1/admin/overview', { token: plain })).status).toBe(403);
     expect((await call('POST', '/v1/rule-sets', { token: plain, body: {} })).status).toBe(403);

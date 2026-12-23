@@ -60,7 +60,7 @@ components:
         id: { $ref: 'common.yaml#/components/schemas/Uuid' }
         at: { type: string, format: date-time }
         producer: { type: string }
-        action: { type: string, enum: [rule_set.published, price_catalog.published, user.deactivated, user.reactivated, user.roles_changed] }
+        action: { type: string, enum: [rule_set.published, price_catalog.published, user.deactivated, user.reactivated, user.roles_changed, user.two_factor_reset] }
         area: { type: string, enum: [content, users] }
         actor:
           type: object

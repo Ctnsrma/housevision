@@ -22,6 +22,10 @@ const schemas = {
   }).strict(),
   token: z.object({ token: z.string().min(1).max(200) }).strict(),
   login: z.object({ email, password: z.string().min(1).max(128) }).strict(),
+  twoFactorLogin: z.object({ challenge: z.string().min(1).max(200), code: z.string().trim().min(6).max(40) }).strict(),
+  password: z.object({ password: z.string().min(1).max(128) }).strict(),
+  code: z.object({ code: z.string().trim().min(6).max(40) }).strict(),
+  disableTwoFactor: z.object({ password: z.string().min(1).max(128), code: z.string().trim().min(6).max(40) }).strict(),
   refresh: z.object({ refreshToken: z.string().min(1).max(200) }).strict(),
   resetRequest: z.object({ email }).strict(),
   resetConfirm: z.object({ token: z.string().min(1).max(200), newPassword: password }).strict(),
@@ -64,6 +68,10 @@ export function buildApp({ config, logger, identity, signer, healthChecks }: Dep
       return reply.status(202).send({ message: ACCEPTED_MESSAGE });
     });
     v1.post('/auth/login', async req => identity.login(schemas.login.parse(req.body), ctx(req)));
+    v1.post('/auth/login/two-factor', async req => {
+      const b = schemas.twoFactorLogin.parse(req.body);
+      return identity.completeTwoFactorLogin(b.challenge, b.code, ctx(req));
+    });
     v1.post('/auth/refresh', async req => identity.refresh(schemas.refresh.parse(req.body).refreshToken, ctx(req)));
     v1.post('/auth/logout', { preHandler: auth }, async (req, reply) => {
       await identity.logout(req.user!, ctx(req));
@@ -83,7 +91,17 @@ export function buildApp({ config, logger, identity, signer, healthChecks }: Dep
       return reply.status(204).send();
     });
 
-    v1.get('/users/me', { preHandler: auth }, async req => identity.me(req.user!.userId));
+    v1.get('/users/me', { preHandler: auth }, async req => identity.me(req.user!));
+    // Two-factor sign-in (FR-IDN-21, FR-ADM-02; ADR-024)
+    v1.post('/users/me/two-factor/setup', { preHandler: auth }, async req => identity.setupTwoFactor(req.user!, schemas.password.parse(req.body).password));
+    v1.post('/users/me/two-factor/enable', { preHandler: auth }, async req => identity.enableTwoFactor(req.user!, schemas.code.parse(req.body).code, ctx(req)));
+    v1.post('/users/me/two-factor/recovery-codes', { preHandler: auth }, async req =>
+      identity.regenerateRecoveryCodes(req.user!, schemas.code.parse(req.body).code, ctx(req)));
+    v1.post('/users/me/two-factor/disable', { preHandler: auth }, async (req, reply) => {
+      const b = schemas.disableTwoFactor.parse(req.body);
+      await identity.disableTwoFactor(req.user!, b.password, b.code, ctx(req));
+      return reply.status(204).send();
+    });
     v1.patch('/users/me', { preHandler: auth }, async req => identity.updateMe(req.user!, schemas.updateMe.parse(req.body)));
     v1.post('/users/me/password', { preHandler: auth }, async (req, reply) => {
       const b = schemas.changePassword.parse(req.body);
@@ -107,6 +125,10 @@ export function buildApp({ config, logger, identity, signer, healthChecks }: Dep
     });
     v1.post('/admin/users/:id/reactivate', { preHandler: admin }, async (req, reply) => {
       await identity.setActive(req.user!, schemas.id.parse(req.params).id, true, schemas.reason.parse(req.body)?.reason);
+      return reply.status(204).send();
+    });
+    v1.post('/admin/users/:id/two-factor/reset', { preHandler: superAdmin }, async (req, reply) => {
+      await identity.resetTwoFactor(req.user!, schemas.id.parse(req.params).id, schemas.reason.parse(req.body)?.reason);
       return reply.status(204).send();
     });
     v1.put('/admin/users/:id/roles', { preHandler: superAdmin }, async req => {

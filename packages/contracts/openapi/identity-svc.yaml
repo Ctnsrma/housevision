@@ -36,10 +36,26 @@ paths:
   /v1/auth/login:
     post:
       security: []
-      summary: Log in (FR-IDN-10,12,13). One 401 message for unknown email, wrong password, locked (5 failures, 15 min) or deactivated account.
+      summary: >
+        Log in (FR-IDN-10,12,13). One 401 message for unknown email, wrong password, locked (5 failures, 15 min) or
+        deactivated account. With two-factor on, the answer is a challenge instead of tokens: finish with
+        /v1/auth/login/two-factor within 5 minutes (ADR-024).
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LoginRequest' } } } }
       responses:
-        '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenPair' } } } }
+        '200': { description: Tokens, or a two-factor challenge, content: { application/json: { schema: { oneOf: [{ $ref: '#/components/schemas/TokenPair' }, { $ref: '#/components/schemas/TwoFactorChallenge' }] } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+  /v1/auth/login/two-factor:
+    post:
+      security: []
+      summary: >
+        Second sign-in step (FR-IDN-21): a 6-digit code from the authenticator app (each accepted once) or an unused
+        recovery code. One 401 message for a wrong, reused or late code. Wrong codes count towards the account lock;
+        a challenge allows 5 tries.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [challenge, code], properties: { challenge: { type: string, maxLength: 200 }, code: { type: string, minLength: 6, maxLength: 40 } } } } }
+      responses:
+        '200': { description: Tokens; the session counts as two-factor, content: { application/json: { schema: { $ref: '#/components/schemas/TokenPair' } } } }
         '401': { $ref: 'common.yaml#/components/responses/Problem' }
   /v1/auth/refresh:
     post:
@@ -67,7 +83,7 @@ paths:
       responses: { '204': { description: Password changed }, '400': { $ref: 'common.yaml#/components/responses/Problem' } }
   /v1/users/me:
     get:
-      summary: Current user (FR-IDN-22)
+      summary: Current user (FR-IDN-22), with two-factor status for this session
       responses: { '200': { description: User, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } } }
     patch:
       summary: Edit name / phone (FR-IDN-22). Emits user.updated when the name changes.
@@ -89,6 +105,42 @@ paths:
     get:
       summary: Recent security events (FR-IDN-30)
       responses: { '200': { description: Events, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/SecurityEvent' } } } } } } } }
+  /v1/users/me/two-factor/setup:
+    post:
+      summary: Start two-factor set-up (FR-IDN-21) with the password (422 when wrong). Returns a new secret for the app; nothing changes until /enable. 409 when already on.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [password], properties: { password: { type: string } } } } } }
+      responses:
+        '200': { description: Secret, content: { application/json: { schema: { type: object, required: [secret, otpauthUrl], properties: { secret: { type: string, description: base32, for typing into the app }, otpauthUrl: { type: string, description: for a QR code } } } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+  /v1/users/me/two-factor/enable:
+    post:
+      summary: >
+        Confirm with the first code (422 on /code when wrong). Returns 10 single-use recovery codes, shown only now,
+        and new tokens for this session, which now counts as two-factor; the old refresh token is replaced.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Code' } } } }
+      responses:
+        '200': { description: Enabled, content: { application/json: { schema: { type: object, required: [recoveryCodes, tokens], properties: { recoveryCodes: { type: array, items: { type: string } }, tokens: { $ref: '#/components/schemas/TokenPair' } } } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+  /v1/users/me/two-factor/recovery-codes:
+    post:
+      summary: Replace all recovery codes; needs a current app code (not a recovery code).
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Code' } } } }
+      responses:
+        '200': { description: New codes, content: { application/json: { schema: { type: object, required: [recoveryCodes], properties: { recoveryCodes: { type: array, items: { type: string } } } } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+  /v1/users/me/two-factor/disable:
+    post:
+      summary: Turn two-factor off with the password and a code or recovery code. Every session loses its two-factor standing (admin roles go dormant). Emails the user.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [password, code], properties: { password: { type: string }, code: { type: string } } } } } }
+      responses: { '204': { description: Turned off }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/admin/users/{userId}/two-factor/reset:
+    parameters: [{ name: userId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
+    post:
+      summary: >
+        Turn two-factor off for someone who lost their phone (Super Admin; not yourself, 409). Ends their sessions,
+        emails them, emits admin.action (user.two_factor_reset).
+      requestBody: { required: false, content: { application/json: { schema: { $ref: '#/components/schemas/Reason' } } } }
+      responses: { '204': { description: Reset }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
   /v1/admin/users:
     get:
       summary: Find users by name or email (FR-ADM-19; Support, Super Admin). Account facts only, never project data.
@@ -170,15 +222,36 @@ components:
         emailVerified: { type: boolean }
         phone: { type: [string, 'null'] }
         accountType: { $ref: '#/components/schemas/AccountType' }
-        roles: { type: array, items: { type: string, enum: [user, support, content_admin, finance, super_admin] } }
+        roles: { type: array, items: { type: string, enum: [user, support, content_admin, finance, super_admin] }, description: Roles held. Access tokens carry admin roles only in a session that passed two-factor (FR-ADM-02). }
         createdAt: { type: string, format: date-time }
+        twoFactor:
+          type: object
+          description: In GET /v1/users/me
+          required: [enabled, required, sessionVerified, recoveryCodesLeft]
+          properties:
+            enabled: { type: boolean }
+            required: { type: boolean, description: The account holds an admin role, which works only with two-factor }
+            sessionVerified: { type: boolean, description: This session passed two-factor }
+            recoveryCodesLeft: { type: integer, minimum: 0 }
+    TwoFactorChallenge:
+      type: object
+      required: [twoFactorRequired, challenge, expiresIn]
+      properties:
+        twoFactorRequired: { const: true }
+        challenge: { type: string, description: Single use; send back with the code }
+        expiresIn: { type: integer, description: seconds }
+    Code:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties: { code: { type: string, minLength: 6, maxLength: 40 } }
     Reason:
       type: object
       additionalProperties: false
       properties: { reason: { type: string, maxLength: 500, description: Kept in the audit log (FR-ADM-03) } }
     AdminUser:
       type: object
-      required: [id, name, email, accountType, roles, emailVerified, status, createdAt, lastActiveAt]
+      required: [id, name, email, accountType, roles, emailVerified, status, twoFactor, createdAt, lastActiveAt]
       properties:
         id: { $ref: 'common.yaml#/components/schemas/Uuid' }
         name: { type: string }
@@ -187,6 +260,7 @@ components:
         roles: { type: array, items: { type: string, enum: [user, support, content_admin, finance, super_admin] } }
         emailVerified: { type: boolean }
         status: { type: string, enum: [active, deactivated, locked] }
+        twoFactor: { type: boolean }
         createdAt: { type: string, format: date-time }
         lastActiveAt: { type: [string, 'null'], format: date-time }
     UpdateMe:

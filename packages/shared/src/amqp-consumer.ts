@@ -28,7 +28,7 @@ export interface AmqpConsumerOptions {
   broadcast?: boolean;
 }
 
-export interface AmqpConsumer { close(): Promise<void> }
+export interface AmqpConsumer { close(graceMs?: number): Promise<void> }
 
 /**
  * At-least-once consumer (ADR-001): ack after the handler commits; transient failures are retried with
@@ -54,9 +54,10 @@ export async function startAmqpConsumer(o: AmqpConsumerOptions): Promise<AmqpCon
   const timers = new Set<NodeJS.Timeout>();
   let closing = false;
 
-  await ch.consume(queue, msg => {
+  const inflight = new Set<Promise<void>>();
+  const { consumerTag } = await ch.consume(queue, msg => {
     if (!msg) return;
-    void (async () => {
+    const run = (async () => {
       const attempts = Number(msg.properties.headers?.['x-attempts'] ?? 0) + 1;
       let body: unknown;
       try {
@@ -66,7 +67,10 @@ export async function startAmqpConsumer(o: AmqpConsumerOptions): Promise<AmqpCon
       } catch (err) {
         const poison = body === undefined || err instanceof NonRetryableError || attempts >= maxAttempts;
         logger?.warn({ err, queue, messageId: msg.properties.messageId, attempts, deadLettered: poison }, 'event handling failed');
-        if (poison || closing) { ch.nack(msg, false, !poison && closing); return; }
+        if (poison || closing) {
+          try { ch.nack(msg, false, !poison && closing); } catch { /* channel closed: unacked message is redelivered */ }
+          return;
+        }
         const t = setTimeout(() => {
           timers.delete(t);
           try {
@@ -77,12 +81,23 @@ export async function startAmqpConsumer(o: AmqpConsumerOptions): Promise<AmqpCon
         timers.add(t);
       }
     })();
+    inflight.add(run);
+    void run.finally(() => inflight.delete(run));
   });
 
   return {
-    close: async () => {
+    // Stop taking messages, give handlers already running a moment to finish and ack, then close.
+    // A handler still running after that keeps its message unacked, and the broker redelivers it.
+    close: async (graceMs = 2000) => {
       closing = true;
       for (const t of timers) clearTimeout(t);
+      await ch.cancel(consumerTag).catch(() => undefined);
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([
+        Promise.allSettled([...inflight]),
+        new Promise(r => { timer = setTimeout(r, graceMs); }),
+      ]);
+      clearTimeout(timer);
       await ch.close().catch(() => undefined);
       await conn.close().catch(() => undefined);
     },

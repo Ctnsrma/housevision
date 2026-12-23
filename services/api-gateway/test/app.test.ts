@@ -54,6 +54,12 @@ describe('api-gateway', () => {
     expect(r.headers['x-upstream']).toBe('yes');
   });
 
+  it('lets the second sign-in step through without an access token (ADR-024)', async () => {
+    const r = await gateway().inject({ method: 'POST', url: '/v1/auth/login/two-factor', payload: { challenge: 'c', code: '123456' } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ url: '/v1/auth/login/two-factor' });
+  });
+
   it('rejects protected routes without a valid token before reaching the service', async () => {
     const before = hits;
     const g = gateway();

@@ -1,16 +1,17 @@
 # web
-The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query for server state, Zustand for client state, and Feature-Sliced Design (HLD 5). Decisions: ADR-016 (shell), ADR-017 (3D viewer), ADR-021 (plan editor), ADR-022 (cost), ADR-023 (admin console).
+The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query for server state, Zustand for client state, and Feature-Sliced Design (HLD 5). Decisions: ADR-016 (shell), ADR-017 (3D viewer), ADR-021 (plan editor), ADR-022 (cost), ADR-023 (admin console), ADR-024 (two-factor).
 
 | Area | Routes | Requirements |
 |---|---|---|
-| Auth | `/login`, `/register`, `/verify-email?token=`, `/forgot-password`, `/reset-password?token=` | FR-IDN-01..19 |
+| Auth | `/login` (asks for an app or recovery code after the password when two-factor is on), `/register`, `/verify-email?token=`, `/forgot-password`, `/reset-password?token=` | FR-IDN-01..19, 21 |
+| Account | `/account` (the header's name links here): turn two-factor on with a QR code drawn in the browser, new recovery codes, turn off | FR-IDN-21, FR-ADM-02 |
 | Projects | `/projects` (list, search, new project) | FR-PRJ-01..10 |
 | Requirements and site | `/projects/:id` (Requirements tab) | FR-REQ-01..20, 28; FR-SITE-01, 02 |
 | Options gallery | `/projects/:id?tab=designs` (generate, progress, cancel, compare, select) | FR-GEN-01..05, 20..29, 33, 34 |
 | Design | `/designs/:id`: plan per floor, scores, the engine's checks | FR-GEN-24, 26 |
 | Plan editor | `/designs/:id`, **Edit design**: move and resize rooms, slide doors and windows, snapping, dimensions, layers, undo and redo, materials, live checks, save a version | FR-EDT-09..19, 21..24, 27, 29, 30, 34, 38..43, 46 (parts of these) |
 | Cost | `/designs/:id`: live cost of the plan on screen, budget check, cost by stage, save an estimate; `/estimates/:id`: every line with its arithmetic, own prices, estimate again; suggested materials while editing | FR-EST-05, 09, 10, 12..19, 21..25, 27 |
-| Admin console | `/admin` (the header shows it to admins only): overview; rules and prices per region with the changes shown before publishing, restore, CSV price import; account search, deactivate, roles; audit log with before and after. Sections follow ROLES Matrix 4 | FR-ADM-03..07, 09, 10, 12, 19, 20 |
+| Admin console | `/admin` (the header shows it to admins only): overview; rules and prices per region with the changes shown before publishing, restore, CSV price import; account search, deactivate, roles, reset two-factor; audit log with before and after. Sections follow ROLES Matrix 4. An admin whose session has not passed two-factor is sent to `/account` | FR-ADM-02..07, 09, 10, 12, 19, 20 |
 | 3D viewer | `/designs/:id`, 3D tab: orbit, six view presets, plan and vertical sections, floors and roof on or off, room list; 2D fallback without WebGL 2 | FR-EDT-01..04, 08 (axis cuts); NFR-COMP-02 |
 
 Layers in `src/`:

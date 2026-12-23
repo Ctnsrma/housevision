@@ -28,7 +28,7 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 - [x] estimation-svc: quantities, price catalog admin, cost range, material suggestions (FR-EST; ADR-022)
 - [ ] estimation, second part: cost-based budget score in generation (FR-EST-28), compare two estimates (FR-EST-26)
 - [x] admin-bff + admin console: rules, prices, users, permanent audit log (FR-ADM; ADR-023)
-- [ ] identity: two-factor sign-in, required for admin accounts (FR-ADM-02, FR-IDN-21)
+- [x] identity: two-factor sign-in, required for admin accounts (FR-ADM-02, FR-IDN-21; ADR-024)
 
 ## Increment 3 — Collaboration, real time, notifications
 - [ ] collab-svc: comments, mentions, reviews, version-bound approval

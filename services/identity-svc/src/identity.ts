@@ -8,6 +8,9 @@ import { hashPassword, verifyPassword, isCommonPassword } from './passwords.js';
 import { newOpaqueToken, hashToken, type Signer } from './tokens.js';
 import type { Mailer, Mail } from '@housevision/shared';
 import { templates } from './emails.js';
+import {
+  base32Encode, hashRecoveryCode, newRecoveryCode, newSecret, otpauthUrl, verifyTotp, RECOVERY_CODES, type SecretBox,
+} from './totp.js';
 
 export const ACCEPTED_MESSAGE = 'If the details are valid, we have sent an email with the next step.';
 /** FR-IDN-12: one message for unknown email, wrong password, locked or deactivated account. */
@@ -17,6 +20,13 @@ const LOCK_MINUTES = 15; // FR-IDN-13
 const VERIFY_TTL_HOURS = 24; // FR-IDN-03
 const RESET_TTL_MINUTES = 30; // FR-IDN-19
 const RESEND_PER_HOUR = 3; // FR-IDN-04
+const CHALLENGE_TTL_SEC = 300; // the second sign-in step must follow within 5 minutes
+const CHALLENGE_ATTEMPTS = 5;
+/** One message for a wrong, reused or late code (as FR-IDN-12 does for passwords). */
+export const TWO_FACTOR_FAILED = 'That code did not work, or the sign-in took too long. Check the code, or start again.';
+/** Admin roles are active only in a session that passed two-factor (FR-ADM-02, ADR-024). */
+const activeRoles = (roles: PlatformRole[], twoFactor: boolean): PlatformRole[] => (twoFactor ? roles : roles.filter(r => r === 'user'));
+const isAdminRole = (r: PlatformRole) => r !== 'user';
 
 export interface IdentityDeps {
   pool: TxPool & Queryable;
@@ -26,7 +36,15 @@ export interface IdentityDeps {
   scryptN: number;
   refreshTtlDays: number;
   appBaseUrl: string;
+  /** Seals two-factor secrets at rest (TWO_FACTOR_KEY). */
+  secrets: SecretBox;
+  /** Milliseconds; injected so tests can move to the next 30-second code. */
+  clock?: () => number;
 }
+
+/** The password was right and the account has two-factor on: the code completes the sign-in. */
+export interface TwoFactorChallenge { twoFactorRequired: true; challenge: string; expiresIn: number }
+export interface TwoFactorStatus { enabled: boolean; required: boolean; sessionVerified: boolean; recoveryCodesLeft: number }
 
 export interface TokenPair {
   accessToken: string;
@@ -45,6 +63,7 @@ interface UserRow {
   id: string; email: string; name: string; phone: string | null; password_hash: string; account_type: AccountType;
   roles: PlatformRole[]; email_verified_at: Date | null; failed_logins: number; locked_until: Date | null;
   deactivated_at: Date | null; created_at: Date;
+  two_factor_secret: string | null; two_factor_pending: string | null; two_factor_enabled_at: Date | null; two_factor_last_step: string | null;
 }
 
 type Ctx = { userAgent?: string };
@@ -105,7 +124,7 @@ export class IdentityService {
   // ---------- login & sessions ----------
 
   /** FR-IDN-10,12,13,14. */
-  async login(input: { email: string; password: string }, ctx: Ctx = {}): Promise<TokenPair> {
+  async login(input: { email: string; password: string }, ctx: Ctx = {}): Promise<TokenPair | TwoFactorChallenge> {
     const email = normEmail(input.email);
     const { rows } = await this.d.pool.query<UserRow>('SELECT * FROM users WHERE email = $1', [email]);
     const u = rows[0];
@@ -116,16 +135,15 @@ export class IdentityService {
     const ok = await verifyPassword(input.password, u.password_hash);
     if (u.deactivated_at || (u.locked_until && u.locked_until > new Date())) throw unauthorized(LOGIN_FAILED);
     if (!ok) {
-      await inTransaction(this.d.pool, async tx => {
-        const r = await tx.query<{ failed_logins: number }>(
-          'UPDATE users SET failed_logins = failed_logins + 1 WHERE id = $1 RETURNING failed_logins', [u.id]);
-        await this.securityEvent(tx, u.id, 'login_failed', ctx);
-        if (r.rows[0].failed_logins >= MAX_FAILED_LOGINS) {
-          await tx.query(`UPDATE users SET failed_logins = 0, locked_until = now() + interval '${LOCK_MINUTES} minutes' WHERE id = $1`, [u.id]);
-          await this.securityEvent(tx, u.id, 'account_locked', ctx);
-        }
-      });
+      await inTransaction(this.d.pool, tx => this.recordFailure(tx, u.id, 'login_failed', ctx));
       throw unauthorized(LOGIN_FAILED);
+    }
+    if (u.two_factor_enabled_at) {
+      const challenge = newOpaqueToken();
+      await this.d.pool.query(
+        `INSERT INTO login_challenges (token_hash, user_id, user_agent, expires_at) VALUES ($1, $2, $3, now() + ($4 || ' seconds')::interval)`,
+        [hashToken(challenge), u.id, ua(ctx), String(CHALLENGE_TTL_SEC)]);
+      return { twoFactorRequired: true, challenge, expiresIn: CHALLENGE_TTL_SEC };
     }
     return inTransaction(this.d.pool, async tx => {
       await tx.query('UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1', [u.id]);
@@ -134,14 +152,41 @@ export class IdentityService {
     });
   }
 
+  /**
+   * Second sign-in step (FR-IDN-21): a code from the authenticator app, or an unused recovery code. Wrong codes count
+   * towards the account lock like wrong passwords (FR-IDN-13), and a challenge allows only a few tries.
+   */
+  async completeTwoFactorLogin(challenge: string, code: string, ctx: Ctx = {}): Promise<TokenPair> {
+    const out = await inTransaction(this.d.pool, async tx => {
+      const { rows: [c] } = await tx.query<{ user_id: string; attempts: number; expires_at: Date; used_at: Date | null }>(
+        'SELECT user_id, attempts, expires_at, used_at FROM login_challenges WHERE token_hash = $1 FOR UPDATE', [hashToken(challenge)]);
+      if (!c || c.used_at || c.expires_at <= new Date() || c.attempts >= CHALLENGE_ATTEMPTS) return undefined;
+      const { rows: [u] } = await tx.query<UserRow>('SELECT * FROM users WHERE id = $1 FOR UPDATE', [c.user_id]);
+      if (!u.two_factor_enabled_at || u.deactivated_at || (u.locked_until && u.locked_until > new Date())) return undefined;
+      const used = await this.matchCode(tx, u, code);
+      if (!used) {
+        await tx.query('UPDATE login_challenges SET attempts = attempts + 1 WHERE token_hash = $1', [hashToken(challenge)]);
+        await this.recordFailure(tx, u.id, 'two_factor_failed', ctx);
+        return null;
+      }
+      await tx.query('UPDATE login_challenges SET used_at = now() WHERE token_hash = $1', [hashToken(challenge)]);
+      await tx.query('UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1', [u.id]);
+      if (used === 'recovery') await this.securityEvent(tx, u.id, 'recovery_code_used', ctx);
+      await this.securityEvent(tx, u.id, 'login', ctx);
+      return this.createSession(tx, u, ctx, true);
+    });
+    if (!out) throw unauthorized(TWO_FACTOR_FAILED);
+    return out;
+  }
+
   /** NFR-SEC-05: rotate on use; presenting an already-rotated token revokes the session (theft signal). */
   async refresh(refreshToken: string, ctx: Ctx = {}): Promise<TokenPair> {
     const h = hashToken(refreshToken);
     const result = await inTransaction(this.d.pool, async tx => {
       const { rows } = await tx.query<UserRow & { session_id: string; expires_at: Date; revoked_at: Date | null }>(
-        `SELECT u.*, s.id AS session_id, s.expires_at, s.revoked_at FROM sessions s JOIN users u ON u.id = s.user_id
+        `SELECT u.*, s.id AS session_id, s.expires_at, s.revoked_at, s.two_factor_at FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.refresh_hash = $1 FOR UPDATE OF s`, [h]);
-      const s = rows[0];
+      const s = rows[0] as (typeof rows)[0] & { two_factor_at: Date | null };
       if (!s) {
         const reused = await tx.query<{ id: string; user_id: string }>(
           'UPDATE sessions SET revoked_at = now() WHERE previous_hash = $1 AND revoked_at IS NULL RETURNING id, user_id', [h]);
@@ -152,7 +197,7 @@ export class IdentityService {
       const next = newOpaqueToken();
       await tx.query('UPDATE sessions SET previous_hash = refresh_hash, refresh_hash = $2, last_used_at = now() WHERE id = $1',
         [s.session_id, hashToken(next)]);
-      return this.tokenPair(s, s.session_id, next, s.expires_at);
+      return this.tokenPair(s, s.session_id, next, s.expires_at, !!s.two_factor_at);
     });
     if (!result) throw unauthorized('refresh token is invalid or expired');
     return result;
@@ -239,8 +284,102 @@ export class IdentityService {
 
   // ---------- profile ----------
 
-  async me(userId: string): Promise<UserView> {
-    return toView(await this.userById(this.d.pool, userId, true));
+  async me(user: AuthUser): Promise<UserView & { twoFactor: TwoFactorStatus }> {
+    const u = await this.userById(this.d.pool, user.userId, true);
+    const { rows: [x] } = await this.d.pool.query<{ verified: boolean; left: number }>(
+      `SELECT EXISTS (SELECT 1 FROM sessions WHERE id = $1 AND user_id = $2 AND two_factor_at IS NOT NULL) AS verified,
+              (SELECT count(*)::int FROM recovery_codes WHERE user_id = $2 AND used_at IS NULL) AS left`, [user.sessionId, u.id]);
+    return {
+      ...toView(u),
+      twoFactor: { enabled: !!u.two_factor_enabled_at, required: u.roles.some(isAdminRole), sessionVerified: x.verified, recoveryCodesLeft: x.left },
+    };
+  }
+
+  // ---------- two-factor (FR-IDN-21, FR-ADM-02; ADR-024) ----------
+
+  /** Step 1: a new secret for the authenticator app. Needs the password; nothing changes until a code confirms it. */
+  async setupTwoFactor(user: AuthUser, password: string): Promise<{ secret: string; otpauthUrl: string }> {
+    const u = await this.userById(this.d.pool, user.userId, true);
+    if (u.two_factor_enabled_at) throw conflict('two-factor sign-in is already on');
+    await this.assertPassword(u, password);
+    const secret = newSecret();
+    await this.d.pool.query('UPDATE users SET two_factor_pending = $2, updated_at = now() WHERE id = $1', [u.id, this.d.secrets.seal(secret)]);
+    return { secret: base32Encode(secret), otpauthUrl: otpauthUrl(secret, u.email) };
+  }
+
+  /**
+   * Step 2: the first code from the app turns two-factor on. Returns the recovery codes (shown once) and new tokens
+   * for this session, which now counts as two-factor, so admin roles apply at once.
+   */
+  async enableTwoFactor(user: AuthUser, code: string, ctx: Ctx = {}): Promise<{ recoveryCodes: string[]; tokens: TokenPair }> {
+    return inTransaction(this.d.pool, async tx => {
+      const { rows: [u] } = await tx.query<UserRow>('SELECT * FROM users WHERE id = $1 FOR UPDATE', [user.userId]);
+      if (!u) throw notFound('user not found');
+      if (u.two_factor_enabled_at) throw conflict('two-factor sign-in is already on');
+      if (!u.two_factor_pending) throw conflict('start the set-up first');
+      const step = verifyTotp(this.d.secrets.open(u.two_factor_pending), code.trim(), this.now(), null);
+      if (step === null) throw validationFailed([{ path: '/code', message: 'is not right; check that the time on your phone is set automatically' }]);
+      const { rows: [updated] } = await tx.query<UserRow>(
+        `UPDATE users SET two_factor_secret = two_factor_pending, two_factor_pending = NULL, two_factor_enabled_at = now(),
+           two_factor_last_step = $2, updated_at = now() WHERE id = $1 RETURNING *`, [u.id, step]);
+      const recoveryCodes = await this.replaceRecoveryCodes(tx, u.id);
+      await this.securityEvent(tx, u.id, 'two_factor_enabled', ctx);
+      const refresh = newOpaqueToken();
+      const r = await tx.query<{ expires_at: Date }>(
+        `UPDATE sessions SET previous_hash = refresh_hash, refresh_hash = $3, two_factor_at = now(), last_used_at = now()
+         WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING expires_at`, [user.sessionId, u.id, hashToken(refresh)]);
+      if (!r.rowCount) throw unauthorized('this session has ended; sign in again');
+      return { recoveryCodes, tokens: await this.tokenPair(updated, user.sessionId, refresh, r.rows[0].expires_at, true) };
+    });
+  }
+
+  /** New recovery codes replace all old ones; needs a current code from the app. */
+  async regenerateRecoveryCodes(user: AuthUser, code: string, ctx: Ctx = {}): Promise<{ recoveryCodes: string[] }> {
+    return inTransaction(this.d.pool, async tx => {
+      const { rows: [u] } = await tx.query<UserRow>('SELECT * FROM users WHERE id = $1 FOR UPDATE', [user.userId]);
+      if (!u?.two_factor_enabled_at) throw conflict('two-factor sign-in is off');
+      if ((await this.matchCode(tx, u, code, false)) !== 'totp') throw validationFailed([{ path: '/code', message: 'is not right' }]);
+      const recoveryCodes = await this.replaceRecoveryCodes(tx, u.id);
+      await this.securityEvent(tx, u.id, 'recovery_codes_replaced', ctx);
+      return { recoveryCodes };
+    });
+  }
+
+  /** Turn two-factor off: password and a code (or recovery code). Every session loses its two-factor standing. */
+  async disableTwoFactor(user: AuthUser, password: string, code: string, ctx: Ctx = {}): Promise<void> {
+    const u = await this.userById(this.d.pool, user.userId, true);
+    if (!u.two_factor_enabled_at) throw conflict('two-factor sign-in is off');
+    await this.assertPassword(u, password);
+    await inTransaction(this.d.pool, async tx => {
+      const { rows: [locked] } = await tx.query<UserRow>('SELECT * FROM users WHERE id = $1 FOR UPDATE', [u.id]);
+      if (!(await this.matchCode(tx, locked, code))) throw validationFailed([{ path: '/code', message: 'is not right' }]);
+      await this.clearTwoFactor(tx, u.id);
+      await this.securityEvent(tx, u.id, 'two_factor_disabled', ctx);
+    });
+    await this.sendMail({ to: u.email, ...templates.twoFactorOff() });
+  }
+
+  /**
+   * A Super Admin turns two-factor off for someone who lost their phone and recovery codes (ROLES Matrix 4). Their
+   * sessions end; they sign in with the password and set it up again. Logged with the reason (FR-ADM-03).
+   */
+  async resetTwoFactor(actor: AuthUser, userId: string, reason?: string): Promise<void> {
+    if (userId === actor.userId) throw conflict('turn off your own two-factor sign-in from your security settings');
+    const u = await inTransaction(this.d.pool, async tx => {
+      const { rows: [u] } = await tx.query<UserRow>('SELECT * FROM users WHERE id = $1 FOR UPDATE', [userId]);
+      if (!u) throw notFound('user not found');
+      if (!u.two_factor_enabled_at) throw conflict('two-factor sign-in is already off for this account');
+      await this.clearTwoFactor(tx, u.id);
+      await this.revokeSessions(tx, u.id);
+      await this.securityEvent(tx, u.id, 'two_factor_reset', {});
+      await enqueueAdminAction(tx, {
+        producer: 'identity-svc', actorId: actor.userId, action: 'user.two_factor_reset',
+        target: { type: 'user', id: u.id, label: u.email }, summary: `Turned off two-factor sign-in for ${u.email}`,
+        reason, before: { twoFactor: true }, after: { twoFactor: false },
+      });
+      return u;
+    });
+    await this.sendMail({ to: u.email, ...templates.twoFactorOff() });
   }
 
   /** FR-IDN-22. Emits user.updated when the display name changes. */
@@ -253,7 +392,7 @@ export class IdentityService {
         'UPDATE users SET name = $2, phone = $3, updated_at = now() WHERE id = $1 RETURNING *', [user.userId, name, phone]);
       if (name !== before.name) await enqueueEvent(tx, this.event('user.updated', { userId: user.userId, displayName: name }, user.userId));
       return toView(rows[0]);
-    });
+    }).then(() => this.me(user));
   }
 
   async securityEvents(user: AuthUser) {
@@ -339,21 +478,66 @@ export class IdentityService {
     return rows[0];
   }
 
-  private async createSession(tx: Queryable, u: UserRow, ctx: Ctx): Promise<TokenPair> {
+  private async createSession(tx: Queryable, u: UserRow, ctx: Ctx, twoFactor = false): Promise<TokenPair> {
     const sessionId = randomUUID();
     const refresh = newOpaqueToken();
     const { rows } = await tx.query<{ expires_at: Date }>(
-      `INSERT INTO sessions (id, user_id, refresh_hash, user_agent, expires_at)
-       VALUES ($1, $2, $3, $4, now() + ($5 || ' days')::interval) RETURNING expires_at`,
-      [sessionId, u.id, hashToken(refresh), ua(ctx), String(this.d.refreshTtlDays)]);
-    return this.tokenPair(u, sessionId, refresh, rows[0].expires_at);
+      `INSERT INTO sessions (id, user_id, refresh_hash, user_agent, expires_at, two_factor_at)
+       VALUES ($1, $2, $3, $4, now() + ($5 || ' days')::interval, CASE WHEN $6 THEN now() END) RETURNING expires_at`,
+      [sessionId, u.id, hashToken(refresh), ua(ctx), String(this.d.refreshTtlDays), twoFactor]);
+    return this.tokenPair(u, sessionId, refresh, rows[0].expires_at, twoFactor);
   }
 
-  private async tokenPair(u: UserRow, sessionId: string, refresh: string, expiresAt: Date): Promise<TokenPair> {
+  private async tokenPair(u: UserRow, sessionId: string, refresh: string, expiresAt: Date, twoFactor: boolean): Promise<TokenPair> {
     const accessToken = await this.d.signer.sign({
-      userId: u.id, sessionId, roles: u.roles, accountType: u.account_type, emailVerified: !!u.email_verified_at,
+      userId: u.id, sessionId, roles: activeRoles(u.roles, twoFactor), accountType: u.account_type, emailVerified: !!u.email_verified_at,
     });
     return { accessToken, tokenType: 'Bearer', expiresIn: this.d.signer.ttlSec, refreshToken: refresh, refreshExpiresAt: expiresAt.toISOString() };
+  }
+
+  private now() { return this.d.clock?.() ?? Date.now(); }
+
+  /** FR-IDN-13: wrong passwords and wrong codes both count towards the lock. */
+  private async recordFailure(tx: Queryable, userId: string, type: string, ctx: Ctx) {
+    const r = await tx.query<{ failed_logins: number }>('UPDATE users SET failed_logins = failed_logins + 1 WHERE id = $1 RETURNING failed_logins', [userId]);
+    await this.securityEvent(tx, userId, type, ctx);
+    if (r.rows[0].failed_logins >= MAX_FAILED_LOGINS) {
+      await tx.query(`UPDATE users SET failed_logins = 0, locked_until = now() + interval '${LOCK_MINUTES} minutes' WHERE id = $1`, [userId]);
+      await this.securityEvent(tx, userId, 'account_locked', ctx);
+    }
+  }
+
+  private async assertPassword(u: UserRow, password: string) {
+    if (!(await verifyPassword(password, u.password_hash))) throw validationFailed([{ path: '/password', message: 'is not correct' }]);
+  }
+
+  /** An app code newer than the last one used, or (when allowed) an unused recovery code, which is then spent. */
+  private async matchCode(tx: Queryable, u: UserRow, code: string, allowRecovery = true): Promise<'totp' | 'recovery' | null> {
+    const c = code.trim();
+    if (/^\d{6}$/.test(c)) {
+      const step = verifyTotp(this.d.secrets.open(u.two_factor_secret!), c, this.now(), u.two_factor_last_step === null ? null : Number(u.two_factor_last_step));
+      if (step === null) return null;
+      await tx.query('UPDATE users SET two_factor_last_step = $2 WHERE id = $1', [u.id, step]);
+      return 'totp';
+    }
+    if (!allowRecovery || c.length > 40) return null;
+    const r = await tx.query('UPDATE recovery_codes SET used_at = now() WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL', [u.id, hashRecoveryCode(c)]);
+    return r.rowCount ? 'recovery' : null;
+  }
+
+  private async replaceRecoveryCodes(tx: Queryable, userId: string): Promise<string[]> {
+    const codes = Array.from({ length: RECOVERY_CODES }, newRecoveryCode);
+    await tx.query('DELETE FROM recovery_codes WHERE user_id = $1', [userId]);
+    await tx.query('INSERT INTO recovery_codes (user_id, code_hash) SELECT $1, unnest($2::text[])', [userId, codes.map(hashRecoveryCode)]);
+    return codes;
+  }
+
+  private async clearTwoFactor(tx: Queryable, userId: string) {
+    await tx.query(`UPDATE users SET two_factor_secret = NULL, two_factor_pending = NULL, two_factor_enabled_at = NULL,
+      two_factor_last_step = NULL, updated_at = now() WHERE id = $1`, [userId]);
+    await tx.query('DELETE FROM recovery_codes WHERE user_id = $1', [userId]);
+    await tx.query('DELETE FROM login_challenges WHERE user_id = $1', [userId]);
+    await tx.query('UPDATE sessions SET two_factor_at = NULL WHERE user_id = $1', [userId]);
   }
 
   private async revokeSessions(tx: Queryable, userId: string, exceptSessionId?: string) {
@@ -394,14 +578,14 @@ export class IdentityService {
 
 export interface AdminUserView {
   id: string; name: string; email: string; accountType: AccountType; roles: PlatformRole[]; emailVerified: boolean;
-  status: 'active' | 'deactivated' | 'locked'; createdAt: string; lastActiveAt: string | null;
+  status: 'active' | 'deactivated' | 'locked'; twoFactor: boolean; createdAt: string; lastActiveAt: string | null;
 }
 const isAdmin = (roles: PlatformRole[]) => roles.some(r => r !== 'user');
 function toAdminView(u: UserRow & { last_active_at: Date | null }): AdminUserView {
   const status = u.deactivated_at ? 'deactivated' : u.locked_until && u.locked_until > new Date() ? 'locked' : 'active';
   return {
     id: u.id, name: u.name, email: u.email, accountType: u.account_type, roles: u.roles, emailVerified: !!u.email_verified_at,
-    status, createdAt: u.created_at.toISOString(), lastActiveAt: u.last_active_at?.toISOString() ?? null,
+    status, twoFactor: !!u.two_factor_enabled_at, createdAt: u.created_at.toISOString(), lastActiveAt: u.last_active_at?.toISOString() ?? null,
   };
 }
 

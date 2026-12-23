@@ -4,7 +4,7 @@ import { Alert, Button, SelectField, TextField } from '../../shared/ui';
 import { ApiError, describeError } from '../../shared/api';
 import type { AccountType } from '../../entities/user';
 import { AuthLayout } from './AuthLayout';
-import { confirmReset, login, register, requestReset, verifyEmail } from './api';
+import { completeTwoFactor, confirmReset, login, register, requestReset, verifyEmail } from './api';
 
 const MIN_PASSWORD = 10; // ADR-008
 
@@ -15,17 +15,20 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [challenge, setChallenge] = useState<string>();
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError(undefined);
     try {
-      await login(email.trim(), password);
+      const c = await login(email.trim(), password);
+      if (c) { setChallenge(c.challenge); setPassword(''); return; }
       void navigate(from, { replace: true });
     } catch (err) {
       // One message for every failed login, as the server does (no account enumeration).
       setError(err instanceof ApiError && err.status === 401 ? 'Email or password is incorrect, or the account is locked. Try again in a few minutes.' : describeError(err));
     } finally { setBusy(false); }
   }
+  if (challenge) return <TwoFactorStep challenge={challenge} onDone={() => void navigate(from, { replace: true })} onRestart={() => setChallenge(undefined)} />;
   return (
     <AuthLayout title="Sign in" footer={<>New to HouseVision? <Link to="/register">Create an account</Link></>}>
       <form onSubmit={submit} noValidate>
@@ -34,6 +37,39 @@ export function LoginPage() {
         <TextField label="Password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} />
         <Button type="submit" busy={busy}>Sign in</Button>
         <p><Link to="/forgot-password">Forgot your password?</Link></p>
+      </form>
+    </AuthLayout>
+  );
+}
+
+/** Second sign-in step: a code from the authenticator app, or a recovery code (FR-IDN-21). */
+function TwoFactorStep({ challenge, onDone, onRestart }: { challenge: string; onDone: () => void; onRestart: () => void }) {
+  const [code, setCode] = useState('');
+  const [recovery, setRecovery] = useState(false);
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(undefined);
+    try {
+      await completeTwoFactor(challenge, code.replace(/\s/g, recovery ? ' ' : ''));
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 401 ? 'That code did not work. Check the newest code in your app; after a few tries, start again.' : describeError(err));
+      setCode('');
+    } finally { setBusy(false); }
+  }
+  return (
+    <AuthLayout title="Two-factor sign-in" footer={<Button variant="link" onClick={onRestart}>Start again</Button>}>
+      <form onSubmit={submit} noValidate>
+        {error && <Alert>{error}</Alert>}
+        {recovery
+          ? <TextField label="Recovery code" hint="One of the codes you saved when you turned on two-factor. Each works once." autoComplete="off" required value={code} onChange={e => setCode(e.target.value)} />
+          : <TextField label="Code from your authenticator app" hint="6 digits" inputMode="numeric" autoComplete="one-time-code" maxLength={7} required autoFocus value={code} onChange={e => setCode(e.target.value)} />}
+        <Button type="submit" busy={busy} disabled={code.trim().length < 6}>Sign in</Button>
+        <p><Button variant="link" type="button" onClick={() => { setRecovery(!recovery); setCode(''); setError(undefined); }}>
+          {recovery ? 'Use a code from the app' : 'Use a recovery code instead'}
+        </Button></p>
       </form>
     </AuthLayout>
   );

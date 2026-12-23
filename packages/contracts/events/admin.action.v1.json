@@ -9,7 +9,7 @@
   "properties": {
     "action": {
       "type": "string",
-      "enum": ["rule_set.published", "price_catalog.published", "user.deactivated", "user.reactivated", "user.roles_changed"]
+      "enum": ["rule_set.published", "price_catalog.published", "user.deactivated", "user.reactivated", "user.roles_changed", "user.two_factor_reset"]
     },
     "target": {
       "type": "object",
