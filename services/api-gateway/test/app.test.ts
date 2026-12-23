@@ -83,6 +83,8 @@ describe('api-gateway', () => {
     expect((await g.inject({ url: '/v1/designs/d1', headers: auth })).statusCode).toBe(503); // design
     expect((await g.inject({ url: '/v1/projects/p1/designs', headers: auth })).json().detail).toBe('design service is not available');
     expect((await g.inject({ method: 'PUT', url: '/v1/projects/p1/selected-design', headers: auth })).json().detail).toBe('design service is not available');
+    for (const url of ['/v1/projects/p1/estimates', '/v1/projects/p1/estimates/context', '/v1/projects/p1/prices/cement', '/v1/estimates/e1', '/v1/price-catalogs/current'])
+      expect((await g.inject({ url, headers: auth })).json().detail, url).toBe('estimation service is not available');
     expect((await g.inject({ url: '/v1/unknown', headers: auth })).json()).toMatchObject({ status: 404 });
     expect((await g.inject({ url: '/internal/admin' })).statusCode).toBe(404);
   });

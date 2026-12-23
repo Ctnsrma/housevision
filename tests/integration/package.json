@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "End-to-end flow across the real services: register -> project -> requirements -> generate -> view.",
+  "description": "End-to-end flow across the real services: register -> project -> requirements -> generate -> view -> edit -> estimate.",
   "scripts": {
     "test": "vitest run",
     "build": "tsc -p tsconfig.json --noEmit",
@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@housevision/design-engine": "*",
+    "@housevision/estimation": "*",
     "@housevision/shared": "*",
     "amqplib": "^0.10.5",
     "mongodb": "^7.10.1",

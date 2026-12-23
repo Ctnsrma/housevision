@@ -109,8 +109,11 @@ describe('edit session (FR-EDT-18, 19, 38, 42)', () => {
 
 it('shows controls by role and project state (ROLES.md Matrix 2, 3; FR-EDT-46)', () => {
   const p = (myRole: string, status = 'draft', state = 'active') => ({ myRole, status, state }) as Parameters<typeof editRights>[0];
-  expect(editRights(p('owner'))).toEqual({ structure: true, openings: true, materials: true, any: true, saveVersion: true });
-  expect(editRights(p('designer'))).toMatchObject({ structure: false, openings: false, materials: true, any: true });
+  expect(editRights(p('owner'))).toEqual({ structure: true, openings: true, materials: true, any: true, saveVersion: true, estimate: true, prices: true });
+  expect(editRights(p('owner', 'approved'))).toMatchObject({ any: false, estimate: true, prices: false });
+  expect(editRights(p('technician'))).toMatchObject({ prices: true, estimate: true });
+  expect(editRights(p('designer'))).toMatchObject({ structure: false, openings: false, materials: true, any: true, prices: false });
   expect(editRights(p('technician'))).toMatchObject({ any: false, saveVersion: true });
   for (const x of [p('viewer'), p('owner', 'approved'), p('owner', 'draft', 'archived'), undefined]) expect(editRights(x)).toMatchObject({ any: false, saveVersion: false });
+  for (const x of [p('viewer'), p('owner', 'draft', 'archived'), undefined]) expect(editRights(x)).toMatchObject({ estimate: false, prices: false });
 });

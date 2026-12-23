@@ -9,6 +9,9 @@ import { EditSession } from '../features/edit-design/session';
 import { describeError, newIdempotencyKey } from '../shared/api';
 import { Alert, Button, Card, Meter, Spinner, TextField } from '../shared/ui';
 import { sqft } from '../shared/lib/format';
+import { useEstimateContext } from '../entities/estimate';
+import { CostPanel } from '../widgets/CostPanel';
+import { MaterialSuggestions } from '../widgets/MaterialSuggestions';
 import { PlanEditor } from '../widgets/PlanEditor';
 
 // three.js is large: load the viewer only when the 3D tab opens.
@@ -60,6 +63,7 @@ function Workspace({ design: d, rights }: { design: Design; rights: EditRights }
   const names = useMemo(() => itemNames(layout), [layout]);
   const active = editing && rights.any;
   const mustFix = validation.violations.filter(v => v.severity === 'hard').length;
+  const cost = useEstimateContext(d.projectId, d.id);
 
   /** Open the floor of a room or opening and select it. */
   const show = (id: string) => {
@@ -133,9 +137,14 @@ function Workspace({ design: d, rights }: { design: Design; rights: EditRights }
               <Meter label="Light" value={scores.light} />
               {scores.vastu !== undefined && <Meter label="Vastu" value={scores.vastu} />}
             </Card>
+            <CostPanel projectId={d.projectId} designId={d.id} layout={layout} revision={state.revision} settled={() => session.settled()}
+              canEstimate={rights.estimate} canSaveVersion={rights.saveVersion} />
             {active && rights.saveVersion && <SaveVersion designId={d.id} session={session} />}
           </div>
         </div>
+        {active && cost.data && (
+          <MaterialSuggestions suggestions={cost.data.suggestions} layout={layout} wetRooms={cost.data.catalog.factors.wetRooms} session={session} canApply={rights.materials} />
+        )}
       </div>
     </main>
   );

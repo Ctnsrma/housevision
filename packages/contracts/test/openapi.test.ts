@@ -15,8 +15,8 @@ const resolve = (doc: any, pointer: string) => pointer.split('/').slice(1).reduc
 
 describe('openapi stubs', () => {
   const services = Object.keys(docs).filter(f => f !== 'common.yaml');
-  it('has stubs for Increment 1 services', () => {
-    expect(services.sort()).toEqual(['design-svc.yaml', 'identity-svc.yaml', 'project-svc.yaml', 'site-svc.yaml']);
+  it('has a contract for every service that is running', () => {
+    expect(services.sort()).toEqual(['design-svc.yaml', 'estimation-svc.yaml', 'identity-svc.yaml', 'project-svc.yaml', 'site-svc.yaml']);
   });
   it.each(services)('%s is OpenAPI 3.1, API paths under /v1, /healthz at root', f => {
     expect(docs[f].openapi).toBe('3.1.0');
