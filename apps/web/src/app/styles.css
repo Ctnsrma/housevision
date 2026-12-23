@@ -225,3 +225,61 @@ legend { font-weight: 700; padding: 0 .4rem; }
 .qr svg { width: 100%; height: 100%; }
 .secret { font-size: 1rem; letter-spacing: .05em; user-select: all; }
 .recovery-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .4rem 1rem; list-style: none; padding: 0; font-size: 1.05rem; }
+
+/* Editor, second part: items, notes, tools, command line, library, versions (FR-EDT-11..45) */
+.btn[aria-pressed='true'] { background: var(--brand); color: #fff; }
+.floor-plan .item rect { stroke: #4a4036; stroke-width: .12; }
+.floor-plan .item .facing { stroke: #4a4036; stroke-width: .18; }
+.floor-plan .item circle { fill: #fff; stroke-width: .12; }
+.floor-plan .item text { font-weight: 700; pointer-events: none; }
+.floor-plan .item.electrical circle { stroke: #b06d00; } .floor-plan .item.electrical text { fill: #8a5500; }
+.floor-plan .item.plumbing circle { stroke: #1e6fa8; } .floor-plan .item.plumbing text { fill: #175a89; }
+.floor-plan .item.plumbing rect { stroke: #1e6fa8; }
+.floor-plan.editing g.selected .item rect, .floor-plan.editing g.selected .item circle { stroke: var(--brand); stroke-width: .35; }
+.floor-plan.editing g:focus-visible .item rect, .floor-plan.editing g:focus-visible .item circle { stroke: #b07f00; stroke-width: .4; }
+.floor-plan .note .pin, .floor-plan .pin { fill: #c2410c; }
+.floor-plan .pin.pending { fill: none; stroke: #c2410c; stroke-width: .2; }
+.floor-plan .note .label { fill: #fff7d6; stroke: #b9923a; stroke-width: .08; }
+.floor-plan .note text { fill: #3d3000; }
+.floor-plan.editing g.selected .note .label { stroke: var(--brand); stroke-width: .25; }
+.floor-plan.editing g.grouped .room { stroke: var(--brand); stroke-width: .5; stroke-dasharray: .8 .4; }
+.floor-plan .select-box { fill: rgba(31, 95, 139, .08); stroke: var(--brand); stroke-width: .12; stroke-dasharray: .5 .3; }
+.floor-plan .ruler line { stroke: #7c2d92; stroke-width: .18; }
+.floor-plan .ruler circle { fill: #7c2d92; }
+.floor-plan .ruler text { fill: #5b1f6b; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: .35; }
+.floor-plan.tool-measure, .floor-plan.tool-note { cursor: crosshair; }
+/* Compare: shape and line style carry the meaning, colour only helps (WCAG 1.4.1). */
+.floor-plan .diff-added .room, .floor-plan .diff-added rect, .floor-plan .diff-added circle, .floor-plan line.diff-added { stroke: var(--ok); stroke-width: .6; }
+.floor-plan .diff-removed .room, .floor-plan .diff-removed rect, .floor-plan .diff-removed circle, .floor-plan line.diff-removed { stroke: var(--danger); stroke-width: .6; stroke-dasharray: 1 .6; }
+.floor-plan .diff-changed .room, .floor-plan .diff-changed rect, .floor-plan .diff-changed circle, .floor-plan line.diff-changed { stroke: var(--warn); stroke-width: .6; stroke-dasharray: .2 .4; stroke-linecap: round; }
+.differences { padding-left: 1.2rem; }
+.differences .diff-added::marker { content: '+ '; color: var(--ok); }
+.differences .diff-removed::marker { content: '− '; color: var(--danger); }
+.differences .diff-changed::marker { content: '~ '; color: var(--warn); }
+.compare-plans figure { margin: 0; }
+.compare-plans figcaption { font-weight: 600; color: var(--muted); }
+.versions { list-style: none; padding: 0; margin: 0 0 .75rem; }
+.versions > li { padding: .5rem 0; border-bottom: 1px solid var(--line); display: grid; gap: .35rem; }
+.confirm { background: #fff8e6; border: 1px solid #e8cf8a; border-radius: 8px; padding: .75rem; }
+.command-line { margin-top: .75rem; }
+.command-line > label { font-weight: 600; display: block; margin-bottom: .25rem; }
+.command-input { display: flex; gap: .5rem; }
+.command-input input { flex: 1; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 6px; }
+.command-log { list-style: none; padding: 0; margin: .4rem 0 0; max-height: 9rem; overflow-y: auto; font-size: .88rem; }
+.command-log li { padding: .15rem 0; white-space: pre-line; }
+.command-log code { color: var(--muted); margin-right: .4rem; }
+.command-log .error span { color: var(--danger); }
+.command-log .ok span { color: var(--ok); }
+.editor-options .layers { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; margin-top: .75rem; }
+.tabs.small button { padding: .35rem .6rem; font-size: .9rem; }
+.library { list-style: none; padding: 0; margin: 0; max-height: 22rem; overflow-y: auto; }
+.library-item { display: grid; grid-template-columns: 1.1rem 1fr auto; gap: .5rem; align-items: center; width: 100%; font: inherit; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; padding: .35rem .4rem; cursor: pointer; }
+.library-item:hover, .library-item:focus-visible { border-color: var(--brand); background: #f1f6fa; }
+.library-item .swatch { width: 1.1rem; height: 1.1rem; margin: 0; border-radius: 4px; }
+.library-item .swatch.electrical, .library-item .swatch.plumbing { border-radius: 999px; }
+ul.plain { list-style: none; padding: 0; margin: .25rem 0; }
+.section-pick { border: 1px solid var(--line); border-radius: 8px; margin: .5rem 0; }
+.section-pick.picking { cursor: crosshair; border-color: var(--brand); }
+.section-pick .cut-line line { stroke: #7c2d92; stroke-width: .5; stroke-dasharray: 1.2 .6; }
+.section-pick .cut-line circle { fill: #7c2d92; }
+.viewer-canvas.walking:focus-visible { outline: 3px solid #b07f00; }

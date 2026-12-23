@@ -4,6 +4,7 @@ import { api } from '../../shared/api';
 import type { Page } from '../project';
 
 export { FILL, FloorPlan, itemNames, labelSize, openingLine, roomLabel } from './FloorPlan';
+export { ItemShape, NoteShape, type Highlight } from './symbols';
 
 export interface Scores { budget: number; space: number; light: number; vastu?: number; composite: number }
 export interface DesignSummary {
@@ -61,6 +62,22 @@ export const sendCommand = (designId: string, baseRevision: number, command: Com
 export const latestVersion = async (designId: string) =>
   (await api<Page<{ id: string; number: number; revision?: number }>>(`/v1/designs/${designId}/versions?limit=1`)).items[0];
 
+export interface VersionSummary {
+  id: string; designId: string; number: number; label: string | null; valid: boolean; hardViolations: number;
+  source: 'generated' | 'saved'; revision: number; createdBy: string | null; createdAt: string;
+}
+export interface Version extends VersionSummary { layout: Layout; validation: ValidationResult }
+/** Newest first (FR-EDT-44). */
+export function useVersions(designId: string) {
+  return useQuery({ queryKey: ['versions', designId], queryFn: () => api<Page<VersionSummary>>(`/v1/designs/${designId}/versions?limit=100`) });
+}
+/** A version never changes, so it is fetched once. */
+export function useVersion(designId: string, versionId: string | null) {
+  return useQuery({
+    queryKey: ['version', designId, versionId], enabled: !!versionId, staleTime: Infinity,
+    queryFn: () => api<Version>(`/v1/designs/${designId}/versions/${versionId}`),
+  });
+}
 export const saveVersion = (designId: string, label: string, key: string) =>
   api<{ id: string; number: number; label: string | null }>(`/v1/designs/${designId}/versions`, { method: 'POST', body: label ? { label } : {}, idempotencyKey: key });
 

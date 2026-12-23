@@ -107,7 +107,7 @@ describe('plan editor (FR-EDT)', () => {
     dragBy(screen.getByRole('button', { name: /^Store/ }), 5, 0);
     expect(screen.getByLabelText('Width')).toBeDisabled();
     await user.click(within(screen.getByRole('group', { name: 'Doors and windows layer' })).getByRole('checkbox', { name: 'Show' }));
-    expect(screen.queryByRole('button', { name: /^Door of/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Door/ })).not.toBeInTheDocument();
     expect(s.sent).toEqual([]);
   });
 

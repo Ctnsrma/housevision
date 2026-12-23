@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type MouseEvent as ReactMouseEvent } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Layout } from '@housevision/design-engine';
-import { buildModel, planCut, sectionPlane, visibleBoxes, type Box, type Model3D, type Section, type SectionMode } from '../entities/design/model3d';
+import {
+  buildModel, cutView, eye, lineCut, planCut, sectionPlane, sectionThrough, startPose, visibleBoxes, walkStep,
+  type Box, type Model3D, type Pose, type Section, type SectionMode, type WalkInput,
+} from '../entities/design/model3d';
 import { FloorPlan } from '../entities/design';
 import { hasWebGL2 } from '../shared/lib/webgl';
 import { Alert, Button } from '../shared/ui';
@@ -14,9 +17,10 @@ const PRESETS: { id: Preset; label: string }[] = [
   { id: '3d', label: '3D view' }, { id: 'top', label: 'Top' }, { id: 'front', label: 'Front' },
   { id: 'rear', label: 'Rear' }, { id: 'left', label: 'Left' }, { id: 'right', label: 'Right' },
 ];
+type View = { position: [number, number, number]; target: [number, number, number] };
 
 /** Camera position for a preset, from the model bounds: far enough to frame the whole plot. */
-export function presetCamera(p: Preset, m: Model3D): { position: [number, number, number]; target: [number, number, number] } {
+export function presetCamera(p: Preset, m: Model3D): View {
   const [x0, y0, z0] = m.bounds.min, [x1, y1, z1] = m.bounds.max;
   const target: [number, number, number] = [(x0 + x1) / 2, (y0 + y1) / 3, (z0 + z1) / 2];
   const size = Math.max(x1 - x0, z1 - z0, y1 - y0);
@@ -34,13 +38,18 @@ export function presetCamera(p: Preset, m: Model3D): { position: [number, number
 /** Keeps the camera rig in one place so buttons, presets and the mouse all move the same controls. */
 function useRig(m: Model3D) {
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
-  const apply = (p: Preset) => {
+  /** The view to keep when the camera is replaced (perspective <-> orthographic). */
+  const last = useRef<View>(presetCamera('3d', m));
+  const look = (v: View) => {
     const c = controls.current;
     if (!c) return;
-    const { position, target } = presetCamera(p, m);
-    c.object.position.set(...position);
-    c.target.set(...target);
+    c.object.position.set(...v.position);
+    c.target.set(...v.target);
     c.update();
+  };
+  const remember = () => {
+    const c = controls.current;
+    if (c) last.current = { position: c.object.position.toArray() as View['position'], target: c.target.toArray() as View['target'] };
   };
   const rotate = (deg: number) => {
     const c = controls.current;
@@ -53,11 +62,13 @@ function useRig(m: Model3D) {
   const zoom = (factor: number) => {
     const c = controls.current;
     if (!c) return;
-    const offset = c.object.position.clone().sub(c.target).multiplyScalar(factor);
-    c.object.position.copy(c.target).add(offset);
+    const cam = c.object;
+    if (cam instanceof THREE.OrthographicCamera) { cam.zoom /= factor; cam.updateProjectionMatrix(); c.update(); return; }
+    const offset = cam.position.clone().sub(c.target).multiplyScalar(factor);
+    cam.position.copy(c.target).add(offset);
     c.update();
   };
-  return { controls, apply, rotate, zoom };
+  return { controls, last, look, remember, apply: (p: Preset) => look(presetCamera(p, m)), rotate, zoom };
 }
 
 function Boxes({ model, boxes, plane }: { model: Model3D; boxes: Box[]; plane: THREE.Plane | null }) {
@@ -107,22 +118,61 @@ function ClippingOn() {
   return null;
 }
 
-const SECTION_LABEL: Record<SectionMode, string> = { none: 'No cut', horizontal: 'Plan cut (from above)', across: 'Section across (from the front)', along: 'Section along (from the side)' };
+/** Perspective or orthographic (FR-EDT-06), starting from the view the other camera had. */
+function Camera({ ortho, start, model }: { ortho: boolean; start: View; model: Model3D }) {
+  const { size } = useThree();
+  if (!ortho) return <PerspectiveCamera makeDefault fov={40} position={start.position} near={0.5} far={5000} />;
+  const [x0, y0, z0] = model.bounds.min, [x1, y1, z1] = model.bounds.max;
+  const span = Math.max(x1 - x0, z1 - z0, y1 - y0) * 1.3;
+  return <OrthographicCamera makeDefault position={start.position} zoom={Math.min(size.width, size.height) / span} near={-5000} far={5000} />;
+}
+
+/** Eye-level walking (FR-EDT-05): the camera follows the pose; keys and buttons change it. */
+function Walker({ pose, input, plot, onMove }: { pose: Pose; input: React.RefObject<WalkInput>; plot: Layout['plot']; onMove: (p: Pose) => void }) {
+  const { camera } = useThree();
+  const cur = useRef(pose);
+  useEffect(() => { cur.current = pose; }, [pose]);
+  useFrame((_, dt) => {
+    const i = input.current;
+    if (i && (i.forward || i.strafe || i.turn)) { cur.current = walkStep(cur.current, i, Math.min(dt, 0.1), plot); onMove(cur.current); }
+    const e = eye(cur.current);
+    camera.position.set(...e.position);
+    camera.lookAt(...e.target);
+  });
+  return null;
+}
+
+const SECTION_LABEL: Record<SectionMode, string> = {
+  none: 'No cut', horizontal: 'Plan cut (from above)', across: 'Section across (from the front)', along: 'Section along (from the side)', line: 'Along a line you choose',
+};
+const KEYS: Record<string, Partial<WalkInput>> = {
+  ArrowUp: { forward: 1 }, w: { forward: 1 }, ArrowDown: { forward: -1 }, s: { forward: -1 },
+  ArrowLeft: { turn: 1 }, ArrowRight: { turn: -1 }, a: { strafe: -1 }, d: { strafe: 1 }, q: { turn: 1 }, e: { turn: -1 },
+};
 
 /**
- * 3D view of a layout document (HLD 5): orbit with the mouse or touch, or with the buttons; cut sections with
- * clipping planes. Without WebGL it falls back to the 2D plan.
+ * 3D view of a layout document (HLD 5): orbit with the mouse or touch, or with the buttons; perspective or
+ * orthographic; cut sections, along any line too; walk through at eye level. Without WebGL it falls back to the 2D plan.
  */
 export default function Viewer3D({ layout }: { layout: Layout }) {
   const [roof, setRoof] = useState(true);
+  const [items, setItems] = useState(true);
+  const [ortho, setOrtho] = useState(false);
   const [section, setSection] = useState<Section>({ mode: 'none', position: 0.5 });
-  const model = useMemo(() => buildModel(layout, { roof }), [layout, roof]);
+  const [walking, setWalking] = useState<Pose | null>(null);
+  const [picking, setPicking] = useState<{ x: number; y: number } | 'first' | null>(null);
+  const walkInput = useRef<WalkInput>({ forward: 0, strafe: 0, turn: 0 });
+  const model = useMemo(() => buildModel(layout, { roof: roof && !walking, items }), [layout, roof, items, walking]);
   const plane = useMemo(() => {
     const p = sectionPlane(section, model.bounds);
     return p ? new THREE.Plane(new THREE.Vector3(...p.normal), p.constant) : null;
   }, [section, model.bounds]);
   const [hidden, setHidden] = useState<ReadonlySet<number>>(new Set());
-  const boxes = useMemo(() => visibleBoxes(model, hidden), [model, hidden]);
+  // Walking shows the floor being walked on and those below it, so the ceiling above does not hide the view.
+  const boxes = useMemo(() => {
+    const shown = visibleBoxes(model, hidden);
+    return walking ? shown.filter(b => b.level <= walking.level) : shown;
+  }, [model, hidden, walking]);
   const toggleFloor = (level: number, show: boolean) => setHidden(prev => {
     const next = new Set(prev);
     if (show) next.delete(level); else next.add(level);
@@ -130,7 +180,6 @@ export default function Viewer3D({ layout }: { layout: Layout }) {
   });
   const rig = useRig(model);
   const webgl = useMemo(hasWebGL2, []);
-  const initial = presetCamera('3d', model);
 
   if (!webgl) {
     return (
@@ -144,10 +193,37 @@ export default function Viewer3D({ layout }: { layout: Layout }) {
   }
 
   const floors = layout.floors.map(f => f.level).sort((a, b) => a - b);
+  const switchCamera = (next: boolean) => { rig.remember(); setOrtho(next); };
+  const startWalk = () => { rig.remember(); setOrtho(false); setWalking(startPose(layout, floors.find(l => !hidden.has(l)) ?? 0)); };
+  const stopWalk = () => { setWalking(null); walkInput.current = { forward: 0, strafe: 0, turn: 0 }; };
+  const nudge = (i: Partial<WalkInput>, seconds = 0.6) => setWalking(p => (p ? walkStep(p, { forward: 0, strafe: 0, turn: 0, ...i }, seconds, layout.plot) : p));
+  const onKey = (down: boolean) => (e: React.KeyboardEvent) => {
+    if (!walking) return;
+    const k = KEYS[e.key] ?? KEYS[e.key.toLowerCase()];
+    if (!k) { if (down && e.key === 'Escape') stopWalk(); return; }
+    e.preventDefault();
+    walkInput.current = { ...walkInput.current, ...Object.fromEntries(Object.entries(k).map(([key, v]) => [key, down ? v : 0])) };
+  };
+  const line = section.mode === 'line' ? lineCut(section, model.bounds) : null;
+  const pickOnPlan = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (!picking) return;
+    const svg = e.currentTarget.querySelector('svg');
+    const m = svg?.getScreenCTM?.();
+    const p = m ? new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()) : { x: e.clientX, y: e.clientY };
+    const at = { x: Math.max(0, Math.min(layout.plot.width, p.x)), y: Math.max(0, Math.min(layout.plot.depth, layout.plot.depth - p.y)) };
+    if (picking === 'first') { setPicking(at); return; }
+    if (Math.hypot(at.x - picking.x, at.y - picking.y) < 1) return; // the same point twice draws no line
+    setSection(sectionThrough(picking, at, model.bounds));
+    setPicking(null);
+  };
+  const view = cutView(section, model.bounds);
+
   return (
     <div className="viewer">
-      <div className="viewer-canvas" role="img" aria-label={`3D model of the design, ${floors.length} floor(s). A room list follows the controls.`}>
-        <Canvas flat shadows camera={{ fov: 40, position: initial.position, near: 0.5, far: 5000 }} gl={{ antialias: true }}>
+      <div className={`viewer-canvas${walking ? ' walking' : ''}`} role="img" tabIndex={walking ? 0 : -1} onKeyDown={onKey(true)} onKeyUp={onKey(false)}
+        aria-label={`3D model of the design, ${floors.length} floor(s)${walking ? ', walking at eye level' : ''}. A room list follows the controls.`}>
+        <Canvas flat shadows gl={{ antialias: true }}>
+          <Camera ortho={ortho && !walking} start={rig.last.current} model={model} />
           <ClippingOn />
           <color attach="background" args={['#eef3f7']} />
           {/* flat: no filmic tone mapping, so room colours match the 2D plan. */}
@@ -158,27 +234,56 @@ export default function Viewer3D({ layout }: { layout: Layout }) {
           <hemisphereLight args={['#ffffff', '#9fb38f', 0.3]} />
           <Ground model={model} />
           <Boxes model={model} boxes={boxes} plane={plane} />
-          <OrbitControls ref={rig.controls} makeDefault target={initial.target} maxPolarAngle={Math.PI / 2 - 0.02} enableDamping={false} />
+          {walking
+            ? <Walker pose={walking} input={walkInput} plot={layout.plot} onMove={setWalking} />
+            : <OrbitControls key={ortho ? 'o' : 'p'} ref={rig.controls} makeDefault target={rig.last.current.target} maxPolarAngle={Math.PI / 2 - 0.02} enableDamping={false} />}
         </Canvas>
       </div>
 
       <div className="viewer-controls">
-        <div role="group" aria-label="Camera" className="button-row">
-          {PRESETS.map(p => <Button key={p.id} variant="secondary" onClick={() => rig.apply(p.id)}>{p.label}</Button>)}
-        </div>
-        <div role="group" aria-label="Orbit and zoom" className="button-row">
-          <Button variant="secondary" aria-label="Rotate left" onClick={() => rig.rotate(-20)}>⟲</Button>
-          <Button variant="secondary" aria-label="Rotate right" onClick={() => rig.rotate(20)}>⟳</Button>
-          <Button variant="secondary" aria-label="Zoom in" onClick={() => rig.zoom(0.8)}>+</Button>
-          <Button variant="secondary" aria-label="Zoom out" onClick={() => rig.zoom(1.25)}>−</Button>
-        </div>
+        {walking ? (
+          <fieldset className="section-controls">
+            <legend>Walking through</legend>
+            <p className="hint">Click the view, then use the arrow keys or W A S D to walk and Q E to turn. Walls do not stop you. Esc stops.</p>
+            <div className="button-row" role="group" aria-label="Walk">
+              <Button variant="secondary" onClick={() => nudge({ forward: 1 })}>Forward</Button>
+              <Button variant="secondary" onClick={() => nudge({ forward: -1 })}>Back</Button>
+              <Button variant="secondary" onClick={() => nudge({ turn: 1 }, 0.6)}>Turn left</Button>
+              <Button variant="secondary" onClick={() => nudge({ turn: -1 }, 0.6)}>Turn right</Button>
+            </div>
+            {floors.length > 1 && (
+              <div className="button-row" role="group" aria-label="Floor">
+                {floors.map(l => <Button key={l} variant="secondary" aria-pressed={walking.level === l} onClick={() => setWalking(startPose(layout, l))}>{l === 0 ? 'Ground floor' : `Floor ${l}`}</Button>)}
+              </div>
+            )}
+            <Button onClick={stopWalk}>Stop walking</Button>
+          </fieldset>
+        ) : (
+          <>
+            <div role="group" aria-label="Camera" className="button-row">
+              {PRESETS.map(p => <Button key={p.id} variant="secondary" onClick={() => rig.apply(p.id)}>{p.label}</Button>)}
+              <Button variant="secondary" onClick={startWalk}>Walk through</Button>
+            </div>
+            <div role="group" aria-label="Orbit and zoom" className="button-row">
+              <Button variant="secondary" aria-label="Rotate left" onClick={() => rig.rotate(-20)}>⟲</Button>
+              <Button variant="secondary" aria-label="Rotate right" onClick={() => rig.rotate(20)}>⟳</Button>
+              <Button variant="secondary" aria-label="Zoom in" onClick={() => rig.zoom(0.8)}>+</Button>
+              <Button variant="secondary" aria-label="Zoom out" onClick={() => rig.zoom(1.25)}>−</Button>
+            </div>
+            <fieldset className="section-controls">
+              <legend>Projection</legend>
+              <label className="inline"><input type="radio" name="projection" checked={!ortho} onChange={() => switchCamera(false)} /> Perspective</label>
+              <label className="inline"><input type="radio" name="projection" checked={ortho} onChange={() => switchCamera(true)} /> Orthographic (true sizes, no vanishing point)</label>
+            </fieldset>
+          </>
+        )}
 
         <fieldset className="section-controls">
           <legend>Section</legend>
           {(Object.keys(SECTION_LABEL) as SectionMode[]).map(m => (
             <label key={m} className="inline">
               <input type="radio" name="section" value={m} checked={section.mode === m}
-                onChange={() => setSection({ mode: m, position: m === 'horizontal' ? planCut(0, model.bounds) : 0.5 })} /> {SECTION_LABEL[m]}
+                onChange={() => { setPicking(null); setSection({ mode: m, position: m === 'horizontal' ? planCut(0, model.bounds) : 0.5, ...(m === 'line' ? { angle: 30 } : {}) }); }} /> {SECTION_LABEL[m]}
             </label>
           ))}
           {section.mode !== 'none' && (
@@ -186,6 +291,25 @@ export default function Viewer3D({ layout }: { layout: Layout }) {
               <label htmlFor="cut-position">Cut position</label>
               <input id="cut-position" type="range" min={0} max={100} value={Math.round(section.position * 100)}
                 onChange={e => setSection({ ...section, position: Number(e.target.value) / 100 })} aria-valuetext={`${Math.round(section.position * 100)} percent`} />
+            </>
+          )}
+          {section.mode === 'line' && (
+            <>
+              <label htmlFor="cut-angle">Line direction</label>
+              <input id="cut-angle" type="range" min={0} max={179} value={Math.round(section.angle ?? 0)}
+                onChange={e => setSection({ ...section, angle: Number(e.target.value) })} aria-valuetext={`${Math.round(section.angle ?? 0)} degrees from the front edge`} />
+              <div className={`section-pick${picking ? ' picking' : ''}`} onClick={pickOnPlan}>
+                <FloorPlan layout={layout} level={walking?.level ?? floors[0]} compact title="Plan with the cut line">
+                  {Y => (
+                    <g className="cut-line">
+                      {line?.ends && <line x1={line.ends[0].x} y1={Y(line.ends[0].y)} x2={line.ends[1].x} y2={Y(line.ends[1].y)} />}
+                      {picking && picking !== 'first' && <circle cx={picking.x} cy={Y(picking.y)} r={0.6} />}
+                    </g>
+                  )}
+                </FloorPlan>
+              </div>
+              <Button variant="secondary" onClick={() => setPicking(picking ? null : 'first')}>{picking ? 'Cancel picking' : 'Pick the line on the plan'}</Button>
+              {picking && <p className="hint" role="status">{picking === 'first' ? 'Click the first point of the line on the plan.' : 'Now click the second point.'}</p>}
             </>
           )}
           {section.mode === 'horizontal' && floors.length > 1 && (
@@ -197,6 +321,11 @@ export default function Viewer3D({ layout }: { layout: Layout }) {
               ))}
             </div>
           )}
+          {view && !walking && (
+            <Button variant="secondary" onClick={() => { rig.remember(); setOrtho(true); rig.last.current = view; setTimeout(() => rig.look(view)); }}>
+              Look straight at the cut
+            </Button>
+          )}
         </fieldset>
         <fieldset className="section-controls">
           <legend>Show</legend>
@@ -206,8 +335,9 @@ export default function Viewer3D({ layout }: { layout: Layout }) {
             </label>
           ))}
           <label className="inline"><input type="checkbox" checked={roof} onChange={e => setRoof(e.target.checked)} /> Roof</label>
+          <label className="inline"><input type="checkbox" checked={items} onChange={e => setItems(e.target.checked)} /> Furniture and fittings</label>
         </fieldset>
-        <p className="hint">Drag to orbit, scroll or pinch to zoom, right-drag to pan. Heights and wall thicknesses are indicative.</p>
+        {!walking && <p className="hint">Drag to orbit, scroll or pinch to zoom, right-drag to pan. Heights and wall thicknesses are indicative.</p>}
 
         <details>
           <summary>Rooms in this model</summary>
