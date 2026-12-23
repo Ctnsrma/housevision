@@ -3,7 +3,7 @@ Single entry point for clients (HLD 2/4). Decisions: ADR-009.
 
 What it does to every `/v1/*` request:
 1. **Path check:** refuses `.`/`..`/empty or encoded-slash segments (400). It routes on exactly what the service will see.
-2. **Routing** by owning service (`src/routes.ts`): identity (`/auth`, `/users`, `/admin/users`), site (`/projects/{id}/requirements|site`, `/rule-sets`), design (`/projects/{id}/design-requests`, `/design-requests`, `/designs`), estimation (`/projects/{id}/estimates|prices`, `/estimates`, `/price-catalogs`), project (`/projects`, `/invitations`, `/share-links`). Unknown → 404. Service not configured yet → 503.
+2. **Routing** by owning service (`src/routes.ts`): identity (`/auth`, `/users`, `/admin/users`), site (`/projects/{id}/requirements|site`, `/rule-sets`), design (`/projects/{id}/design-requests`, `/design-requests`, `/designs`), estimation (`/projects/{id}/estimates|prices`, `/estimates`, `/price-catalogs`), admin-bff (`/admin/audit`, `/admin/overview`), project (`/projects`, `/invitations`, `/share-links`). Unknown → 404. Service not configured yet → 503.
 3. **Auth:** every route except the public auth endpoints needs a valid access token (EdDSA, checked against identity-svc JWKS). The `Authorization` header is forwarded and services verify again.
 4. **Rate limits (NFR-SEC-09):** login 5/min per account, public auth endpoints 20/min per IP, everything else 100/min per user. 429 + `Retry-After`; `RateLimit-*` headers. Redis-backed when `REDIS_URL` is set; fails open if Redis is down.
 5. **Forwarding:** `X-Correlation-Id` (kept or created), `X-Forwarded-For/Proto`. Upstream down → 502, timeout → 504 (problem+json).

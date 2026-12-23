@@ -28,6 +28,7 @@ Envelope (all events): `{ id (uuid), type, version, occurredAt (UTC ISO), produc
 | export.requested (JOB) | design/export API | export-worker | versionId, format |
 | export.ready | export-worker | notification | exportId, url (signed) |
 | share_link.revoked | project | realtime, export | linkId |
+| admin.action | identity, site, estimation | admin-bff (permanent audit log, FR-ADM-03) | action, target, summary, before, after; actor = the admin |
 
 Synchronous calls (REST): gateway → services; design → site (rules, cached); collab → design (version exists + hard constraints pass, at approval); sensitive actions → project (not the replica). Timeouts 2 s default, retries with jitter only on idempotent calls, circuit breaker around site/ai/billing.
 API style: versioned `/v1`, JSON, cursor pagination, RFC 7807 problem errors, `Idempotency-Key` header on creates/payments, correlation id header `X-Correlation-Id`.

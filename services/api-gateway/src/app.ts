@@ -35,7 +35,7 @@ export function buildApp({ config, logger, verify, limiter, healthChecks }: Deps
     fastifyOptions: { trustProxy: config.TRUST_PROXY, bodyLimit: config.BODY_LIMIT_BYTES },
   });
   const upstreams: Record<Upstream, string | undefined> = {
-    identity: config.IDENTITY_URL, project: config.PROJECT_URL, site: config.SITE_URL, design: config.DESIGN_URL, estimation: config.ESTIMATION_URL,
+    identity: config.IDENTITY_URL, project: config.PROJECT_URL, site: config.SITE_URL, design: config.DESIGN_URL, estimation: config.ESTIMATION_URL, admin: config.ADMIN_URL,
   };
 
   app.register(cors, {

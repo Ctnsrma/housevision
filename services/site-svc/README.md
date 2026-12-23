@@ -7,16 +7,17 @@ Requirements (FR-REQ) and site analysis (FR-SITE-01..16). Contract: `packages/co
 | Autosave draft | `GET/PUT /v1/projects/{id}/requirements/draft` | FR-REQ-20, 27 |
 | Site profile | `GET/PUT /v1/projects/{id}/site` | FR-SITE-01, 02, 04..09 |
 | Foundation (advisory) | `GET /v1/projects/{id}/site/foundation-suggestion[?floors&constructionType]` | FR-SITE-10..16 |
-| Rules | `GET /v1/projects/{id}/site/rules`, `GET /v1/rule-sets/{version}` | FR-REQ-26 |
+| Rules | `GET /v1/projects/{id}/site/rules`, `GET /v1/rule-sets[?region]`, `GET /v1/rule-sets/{version}` | FR-REQ-26 |
+| Rules admin | `POST /v1/rule-sets` (Content Admin, Super Admin): the next revision for a region; every room and construction type needed; impossible values refused with each problem listed | FR-ADM-04, 09, 10, 12; ADR-023 |
 
 Rules worth knowing:
 - **Feasibility is decided by the design-engine** (`checkRequirement`), not here. Hard issues block `complete`; the budget check only warns.
 - Versions are immutable. Saving needs an `Idempotency-Key` and emits `requirement.version_saved`.
 - Every call checks the caller's membership with project-svc (`PROJECT_URL`) using the caller's token. If project-svc is down, the answer is 503 (fail closed).
 - **Everything under `/site` is advisory**, and every result carries the disclaimer. Unknown soil values are conservative regional defaults, marked `assumed`.
-- Seeded rule sets `IN@1` and `IN-PB@1` are **placeholders** (setbacks 5/3/3/3 ft). Replace them with sourced data as a new revision (a new row); never edit a published version.
+- Seeded rule sets `IN@1` and `IN-PB@1` are **placeholders** (setbacks 5/3/3/3 ft). Replace them with sourced data as a new revision (`POST /v1/rule-sets` or the admin console); a published version is never edited. Restoring an old one publishes its values again.
 
-Events out (outbox): `requirement.version_saved` `{projectId, reqVersionId, version, complete, supersedes}`. Events in: none.
+Events out (outbox): `requirement.version_saved` `{projectId, reqVersionId, version, complete, supersedes}`; `admin.action` for each rules revision, with the previous one as before. Events in: none.
 
 Not yet:
 - North suggested from the map location (FR-SITE-03).

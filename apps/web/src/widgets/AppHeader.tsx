@@ -1,6 +1,7 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMe } from '../entities/user';
+import { adminAccess } from '../entities/admin';
 import { logout } from '../features/auth/api';
 import { Button } from '../shared/ui';
 
@@ -14,6 +15,7 @@ export function AppHeader() {
       <Link to="/projects" className="brand">HouseVision</Link>
       <nav aria-label="Main">
         <NavLink to="/projects">Projects</NavLink>
+        {adminAccess(me.data?.roles).any && <NavLink to="/admin">Admin</NavLink>}
       </nav>
       <div className="header-user">
         {me.data && <span>{me.data.name}</span>}

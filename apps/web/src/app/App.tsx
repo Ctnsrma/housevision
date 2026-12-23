@@ -10,6 +10,7 @@ import { ProjectPage } from '../pages/ProjectPage';
 import { DesignPage } from '../pages/DesignPage';
 import { EstimatePage } from '../pages/EstimatePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { AdminPage } from '../pages/AdminPage';
 
 export function createQueryClient() {
   return new QueryClient({
@@ -51,6 +52,7 @@ export function AppRoutes() {
         <Route path="/projects/:projectId" element={<ProjectPage />} />
         <Route path="/designs/:designId" element={<DesignPage />} />
         <Route path="/estimates/:estimateId" element={<EstimatePage />} />
+        <Route path="/admin/*" element={<AdminPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

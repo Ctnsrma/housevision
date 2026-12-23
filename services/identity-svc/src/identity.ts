@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createEvent } from '@housevision/contracts';
 import {
-  inTransaction, enqueueEvent, getCorrelationId, badRequest, unauthorized, notFound, tooManyRequests, validationFailed,
+  inTransaction, enqueueEvent, enqueueAdminAction, getCorrelationId, badRequest, unauthorized, forbidden, notFound, conflict, tooManyRequests, validationFailed,
   type Queryable, type TxPool, type Logger, type AccountType, type PlatformRole, type AuthUser,
 } from '@housevision/shared';
 import { hashPassword, verifyPassword, isCommonPassword } from './passwords.js';
@@ -264,13 +264,61 @@ export class IdentityService {
 
   // ---------- admin ----------
 
-  /** FR-IDN-29: blocks login and ends all sessions. Reversible. */
-  async setActive(userId: string, active: boolean): Promise<void> {
+  /**
+   * FR-ADM-19: find users by name or email (Support, Super Admin). Shows account facts only, never project data
+   * (ROLES.md: admins manage the platform, not users' data).
+   */
+  async searchUsers(q: string, limit: number): Promise<AdminUserView[]> {
+    const like = `%${q.trim().replace(/[\\%_]/g, m => `\\${m}`)}%`;
+    const { rows } = await this.d.pool.query<UserRow & { last_active_at: Date | null }>(
+      `SELECT u.*, (SELECT max(last_used_at) FROM sessions s WHERE s.user_id = u.id) AS last_active_at
+       FROM users u WHERE u.email ILIKE $1 OR u.name ILIKE $1 ORDER BY u.created_at DESC LIMIT $2`, [like, limit]);
+    return rows.map(toAdminView);
+  }
+
+  /**
+   * FR-IDN-29, FR-ADM-20: blocks login and ends all sessions. Reversible. An admin account is a Super Admin's to
+   * manage (ROLES Matrix 4), and nobody switches themselves off. Logged with before and after (FR-ADM-03).
+   */
+  async setActive(actor: AuthUser, userId: string, active: boolean, reason?: string): Promise<void> {
+    if (userId === actor.userId) throw conflict('you cannot deactivate or reactivate your own account');
     await inTransaction(this.d.pool, async tx => {
-      const r = await tx.query(`UPDATE users SET deactivated_at = ${active ? 'NULL' : 'now()'}, updated_at = now() WHERE id = $1`, [userId]);
-      if (!r.rowCount) throw notFound('user not found');
+      const { rows: [u] } = await tx.query<UserRow>('SELECT * FROM users WHERE id = $1 FOR UPDATE', [userId]);
+      if (!u) throw notFound('user not found');
+      if (isAdmin(u.roles) && !actor.roles.includes('super_admin')) throw forbidden('only a Super Admin can deactivate or reactivate an admin account');
+      await tx.query(`UPDATE users SET deactivated_at = ${active ? 'NULL' : 'now()'}, updated_at = now() WHERE id = $1`, [userId]);
       if (!active) await this.revokeSessions(tx, userId);
       await this.securityEvent(tx, userId, active ? 'reactivated' : 'deactivated', {});
+      await enqueueAdminAction(tx, {
+        producer: 'identity-svc', actorId: actor.userId, action: active ? 'user.reactivated' : 'user.deactivated',
+        target: { type: 'user', id: userId, label: u.email }, summary: `${active ? 'Reactivated' : 'Deactivated'} ${u.email}`,
+        reason, before: { active: !u.deactivated_at }, after: { active },
+      });
+    });
+  }
+
+  /**
+   * Manage admin roles (Super Admin only, ROLES Matrix 4). Everyone keeps 'user'. A Super Admin cannot remove
+   * their own Super Admin role, so the platform is never left without one by accident. Taking a role away ends the
+   * user's sessions, so the change applies by the time their access token expires.
+   */
+  async setRoles(actor: AuthUser, userId: string, roles: PlatformRole[], reason?: string): Promise<AdminUserView> {
+    const next = [...new Set<PlatformRole>(['user', ...roles])].sort();
+    return inTransaction(this.d.pool, async tx => {
+      const { rows: [u] } = await tx.query<UserRow>('SELECT * FROM users WHERE id = $1 FOR UPDATE', [userId]);
+      if (!u) throw notFound('user not found');
+      if (userId === actor.userId && !next.includes('super_admin')) throw conflict('you cannot remove your own Super Admin role');
+      const before = [...u.roles].sort();
+      if (before.join() === next.join()) return toAdminView({ ...u, last_active_at: null });
+      const { rows: [updated] } = await tx.query<UserRow>('UPDATE users SET roles = $2, updated_at = now() WHERE id = $1 RETURNING *', [userId, next]);
+      if (before.some(r => !next.includes(r))) await this.revokeSessions(tx, userId);
+      await this.securityEvent(tx, userId, 'roles_changed', {});
+      await enqueueAdminAction(tx, {
+        producer: 'identity-svc', actorId: actor.userId, action: 'user.roles_changed',
+        target: { type: 'user', id: userId, label: u.email }, summary: `Changed the roles of ${u.email} to ${next.join(', ')}`,
+        reason, before: { roles: before }, after: { roles: next },
+      });
+      return toAdminView({ ...updated, last_active_at: null });
     });
   }
 
@@ -342,6 +390,19 @@ export class IdentityService {
     try { await this.d.mailer.send(mail); }
     catch (err) { this.d.logger.warn({ err, subject: mail.subject }, 'email send failed'); }
   }
+}
+
+export interface AdminUserView {
+  id: string; name: string; email: string; accountType: AccountType; roles: PlatformRole[]; emailVerified: boolean;
+  status: 'active' | 'deactivated' | 'locked'; createdAt: string; lastActiveAt: string | null;
+}
+const isAdmin = (roles: PlatformRole[]) => roles.some(r => r !== 'user');
+function toAdminView(u: UserRow & { last_active_at: Date | null }): AdminUserView {
+  const status = u.deactivated_at ? 'deactivated' : u.locked_until && u.locked_until > new Date() ? 'locked' : 'active';
+  return {
+    id: u.id, name: u.name, email: u.email, accountType: u.account_type, roles: u.roles, emailVerified: !!u.email_verified_at,
+    status, createdAt: u.created_at.toISOString(), lastActiveAt: u.last_active_at?.toISOString() ?? null,
+  };
 }
 
 function toView(u: UserRow): UserView {

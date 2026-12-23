@@ -20,6 +20,7 @@ a { color: var(--brand); }
 .skip-link:focus { left: 1rem; top: .5rem; background: var(--surface); padding: .5rem; z-index: 10; }
 
 .app-header { display: flex; align-items: center; gap: 1.5rem; padding: .75rem 1.5rem; background: var(--surface); border-bottom: 1px solid var(--line); }
+.app-header nav { display: flex; gap: 1.25rem; }
 .app-header nav a { text-decoration: none; color: var(--muted); font-weight: 500; }
 .app-header nav a.active { color: var(--brand); }
 .header-user { margin-left: auto; display: flex; align-items: center; gap: .75rem; color: var(--muted); }
@@ -185,3 +186,33 @@ legend { font-weight: 700; padding: 0 .4rem; }
 .lines .badge { margin-left: .35rem; }
 .own-price { margin-top: .4rem; min-width: 14rem; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Admin console */
+.tabs a { padding: .6rem 1rem; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; }
+.tabs a.active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
+.admin-split { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 3fr); gap: var(--gap); align-items: start; }
+.admin-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--gap); align-items: start; }
+.revisions h3 { font-size: 1rem; margin: .75rem 0 .25rem; }
+.revisions ul, ul.plain { list-style: none; padding: 0; margin: 0 0 .75rem; }
+.revisions li { padding: .15rem 0; }
+.revisions [aria-current="true"] { font-weight: 700; text-decoration: underline; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+.admin-editor fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .5rem 1rem; margin: 0 0 1rem; }
+.admin-editor legend { font-weight: 600; padding: 0 .25rem; }
+.check { display: flex; gap: .4rem; align-items: center; margin: 0 0 1rem; }
+.price-table .field { margin: 0; }
+.price-table .field label { position: absolute; left: -9999px; }
+.price-table input { width: 7rem; }
+.factors textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85rem; }
+.changes { font-size: .88rem; }
+.search-row { display: flex; gap: .75rem; align-items: flex-end; flex-wrap: wrap; }
+.search-row .field { margin: 0; min-width: 260px; }
+.user-list, ol.audit { list-style: none; padding: 0; margin: 1rem 0; }
+.user-row, .audit-entry { border-top: 1px solid var(--line); padding: .75rem 0; }
+.user-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem 1rem; }
+.user-row .inline-form, .user-row .alert { grid-column: 1 / -1; }
+.inline-form { background: #f6f8fa; border-radius: 8px; padding: .75rem 1rem; }
+.audit-entry details { margin-top: .35rem; }
+@media (max-width: 800px) { .admin-split { grid-template-columns: 1fr; } }

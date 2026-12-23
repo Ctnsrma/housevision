@@ -26,12 +26,11 @@ Rules worth knowing:
   - Archived and trashed projects are read-only.
 - **Membership** is checked with project-svc on every call (fail closed, 503). A project the caller cannot see is 404, and so are its estimates.
 
-Events: out (outbox) `estimate.ready` with the range and price date. No consumers yet.
+Events: out (outbox) `estimate.ready` with the range and price date; `admin.action` for each catalog revision, with the previous one as before (ADR-023). No consumers yet.
 
 Not yet:
 - a fast approximate cost for generation scoring (FR-EST-28);
 - comparing two estimates (FR-EST-26);
-- the admin console screens for catalogs (next roadmap item; the API is here).
 
 ```
 npm test -w @housevision/estimation-svc      # needs TEST_DATABASE_URL (see tools/test-all.sh)

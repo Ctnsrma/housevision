@@ -89,12 +89,41 @@ paths:
     get:
       summary: Recent security events (FR-IDN-30)
       responses: { '200': { description: Events, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/SecurityEvent' } } } } } } } }
+  /v1/admin/users:
+    get:
+      summary: Find users by name or email (FR-ADM-19; Support, Super Admin). Account facts only, never project data.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 120 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200': { description: Matches, newest account first, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AdminUser' } } } } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
   /v1/admin/users/{userId}/deactivate:
     parameters: [{ name: userId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    post: { summary: Deactivate account and end its sessions (FR-IDN-29; Support, Super Admin), responses: { '204': { description: Deactivated }, '403': { $ref: 'common.yaml#/components/responses/Problem' } } }
+    post:
+      summary: >
+        Deactivate account and end its sessions (FR-IDN-29, FR-ADM-20; Support, Super Admin). An admin account needs a
+        Super Admin (403); your own account is refused (409). Emits admin.action.
+      requestBody: { required: false, content: { application/json: { schema: { $ref: '#/components/schemas/Reason' } } } }
+      responses: { '204': { description: Deactivated }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
   /v1/admin/users/{userId}/reactivate:
     parameters: [{ name: userId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
-    post: { summary: Reactivate account (Support, Super Admin), responses: { '204': { description: Reactivated }, '403': { $ref: 'common.yaml#/components/responses/Problem' } } }
+    post:
+      summary: Reactivate account (Support, Super Admin; same rules as deactivate). Emits admin.action.
+      requestBody: { required: false, content: { application/json: { schema: { $ref: '#/components/schemas/Reason' } } } }
+      responses: { '204': { description: Reactivated }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/admin/users/{userId}/roles:
+    parameters: [{ name: userId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
+    put:
+      summary: >
+        Set platform roles (Super Admin only, ROLES Matrix 4). 'user' is always kept. Removing a role ends the user's
+        sessions. Removing your own super_admin is refused (409). Emits admin.action.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [roles], properties: { roles: { type: array, items: { type: string, enum: [user, support, content_admin, finance, super_admin] } }, reason: { type: string, maxLength: 500 } } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUser' } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -143,6 +172,23 @@ components:
         accountType: { $ref: '#/components/schemas/AccountType' }
         roles: { type: array, items: { type: string, enum: [user, support, content_admin, finance, super_admin] } }
         createdAt: { type: string, format: date-time }
+    Reason:
+      type: object
+      additionalProperties: false
+      properties: { reason: { type: string, maxLength: 500, description: Kept in the audit log (FR-ADM-03) } }
+    AdminUser:
+      type: object
+      required: [id, name, email, accountType, roles, emailVerified, status, createdAt, lastActiveAt]
+      properties:
+        id: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        name: { type: string }
+        email: { type: string, format: email }
+        accountType: { type: string, enum: [homeowner, architect, designer, technician] }
+        roles: { type: array, items: { type: string, enum: [user, support, content_admin, finance, super_admin] } }
+        emailVerified: { type: boolean }
+        status: { type: string, enum: [active, deactivated, locked] }
+        createdAt: { type: string, format: date-time }
+        lastActiveAt: { type: [string, 'null'], format: date-time }
     UpdateMe:
       type: object
       additionalProperties: false

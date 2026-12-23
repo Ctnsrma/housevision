@@ -140,6 +140,12 @@ describe.skipIf(!url)('estimation-svc (PostgreSQL)', () => {
       expect((await call('GET', '/price-catalogs/current?region=IN-DL', plain)).json().version).toBe('IN@1');
       expect((await call('POST', '/price-catalogs', admin, { region: 'IN-PB', ...catalogBody })).json().version).toBe('IN-PB@2');
       expect((await call('GET', '/price-catalogs?region=IN-PB', plain)).json().items.map((c: { version: string }) => c.version)).toEqual(['IN-PB@2', 'IN-PB@1']);
+      const audit = (await outbox()).filter(e => e.type === 'admin.action');
+      expect(audit.map(e => [e.data.target.id, e.data.before?.version ?? null])).toEqual([['IN-PB@1', null], ['IN-PB@2', 'IN-PB@1']]);
+      expect(audit[1]).toMatchObject({ actor: { userId: admin.id }, data: { action: 'price_catalog.published', after: { version: 'IN-PB@2', source: catalogBody.source } } });
+      const withReason = await call('POST', '/price-catalogs', admin, { region: 'IN-PB', ...catalogBody, reason: 'Cement up 5%' });
+      expect((await outbox()).at(-1).data.reason).toBe('Cement up 5%');
+      expect((await call('GET', '/price-catalogs?region=IN-PB', plain)).json().items[0]).toMatchObject({ version: withReason.json().version, createdBy: admin.id });
     });
   });
 

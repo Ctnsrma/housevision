@@ -1,0 +1,79 @@
+openapi: 3.1.0
+info:
+  title: admin-bff
+  version: 0.1.0
+  description: >
+    Backend for the admin console (HLD 2 edge, ADR-023). Owns the permanent audit log of admin actions (FR-ADM-03),
+    fed by admin.action events from the services where the changes happen, and composes the console's overview.
+    Changes are made at the owning services through the gateway (rules: site-svc, prices: estimation-svc, users:
+    identity-svc). Every endpoint needs an admin role; each admin sees the part of the log for their duty (ROLES Matrix 4).
+servers: [{ url: / }]
+security: [{ bearer: [] }]
+paths:
+  /healthz:
+    get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
+  /v1/admin/audit:
+    get:
+      summary: >
+        Admin actions, newest first. Super Admin sees every area; Content Admin sees content (rules, prices); Support
+        sees users. Asking for another area, or having no area (Finance, for now), is 403.
+      parameters:
+        - { name: area, in: query, schema: { type: string, enum: [content, users] } }
+        - { name: targetId, in: query, schema: { type: string, maxLength: 200 }, description: 'e.g. IN-PB@2 or a user id' }
+        - { $ref: 'common.yaml#/components/parameters/Cursor' }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { type: object, required: [items, nextCursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }, nextCursor: { type: [string, 'null'] } } } } } }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+  /v1/admin/overview:
+    get:
+      summary: >
+        The console's home for this admin. Sections the admin's roles do not cover are absent. A section whose
+        service did not answer is { unavailable: true }; the others still load.
+      responses:
+        '200':
+          description: Overview
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [roles, areas]
+                properties:
+                  roles: { type: array, items: { type: string } }
+                  areas: { type: array, items: { type: string, enum: [content, users] } }
+                  ruleSets: { $ref: '#/components/schemas/Section', description: Newest rule-set revision per region }
+                  catalogs: { $ref: '#/components/schemas/Section', description: Newest price catalog per region }
+                  recent: { $ref: '#/components/schemas/Section', description: The last five entries of the admin's audit areas }
+        default: { $ref: 'common.yaml#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Section:
+      oneOf:
+        - { type: object, required: [items], properties: { items: { type: array, items: { type: object } } } }
+        - { type: object, required: [unavailable], properties: { unavailable: { const: true } } }
+    AuditEntry:
+      type: object
+      required: [id, at, producer, action, area, actor, target, summary, reason, before, after]
+      properties:
+        id: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        at: { type: string, format: date-time }
+        producer: { type: string }
+        action: { type: string, enum: [rule_set.published, price_catalog.published, user.deactivated, user.reactivated, user.roles_changed] }
+        area: { type: string, enum: [content, users] }
+        actor:
+          type: object
+          required: [id, name, email]
+          properties:
+            id: { $ref: 'common.yaml#/components/schemas/Uuid' }
+            name: { type: [string, 'null'] }
+            email: { type: [string, 'null'] }
+        target:
+          type: object
+          required: [type, id, label]
+          properties: { type: { type: string }, id: { type: string }, label: { type: [string, 'null'] } }
+        summary: { type: string }
+        reason: { type: [string, 'null'] }
+        before: { type: [object, 'null'] }
+        after: { type: [object, 'null'] }

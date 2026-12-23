@@ -1,4 +1,4 @@
-import { createHttpApp, requireAuth, requireRole, createTokenVerifier, ACCOUNT_TYPES, z, type Logger } from '@housevision/shared';
+import { createHttpApp, requireAuth, requireRole, createTokenVerifier, ACCOUNT_TYPES, PLATFORM_ROLES, z, type Logger } from '@housevision/shared';
 import type { FastifyRequest } from 'fastify';
 import type { Config } from './config.js';
 import { IdentityService, ACCEPTED_MESSAGE } from './identity.js';
@@ -31,6 +31,9 @@ const schemas = {
     phone: z.string().regex(/^\+?[0-9]{10,15}$/).nullable().optional(),
   }).strict().refine(o => Object.keys(o).length > 0, 'nothing to update'),
   id: z.object({ id: z.string().uuid() }),
+  search: z.object({ q: z.string().trim().min(2).max(120), limit: z.coerce.number().int().min(1).max(50).default(20) }),
+  reason: z.object({ reason: z.string().trim().max(500).optional() }).strict().nullish(),
+  roles: z.object({ roles: z.array(z.enum(PLATFORM_ROLES)).max(PLATFORM_ROLES.length), reason: z.string().trim().max(500).optional() }).strict(),
 };
 
 const ctx = (req: FastifyRequest) => ({ userAgent: req.headers['user-agent'] });
@@ -38,7 +41,8 @@ const ctx = (req: FastifyRequest) => ({ userAgent: req.headers['user-agent'] });
 export function buildApp({ config, logger, identity, signer, healthChecks }: Deps) {
   const app = createHttpApp({ service: config.SERVICE_NAME, logger, healthChecks });
   const auth = requireAuth(createTokenVerifier({ key: signer.publicKey }));
-  const admin = [auth, requireRole('support', 'super_admin')]; // ROLES matrix: deactivate/reactivate
+  const admin = [auth, requireRole('support', 'super_admin')]; // ROLES Matrix 4: search, deactivate/reactivate
+  const superAdmin = [auth, requireRole('super_admin')]; // ROLES Matrix 4: admin accounts and roles
 
   app.get('/.well-known/jwks.json', async (_req, reply) => {
     reply.header('cache-control', 'public, max-age=300');
@@ -93,13 +97,21 @@ export function buildApp({ config, logger, identity, signer, healthChecks }: Dep
     });
     v1.get('/users/me/security-events', { preHandler: auth }, async req => ({ items: await identity.securityEvents(req.user!) }));
 
+    v1.get('/admin/users', { preHandler: admin }, async req => {
+      const q = schemas.search.parse(req.query);
+      return { items: await identity.searchUsers(q.q, q.limit) };
+    });
     v1.post('/admin/users/:id/deactivate', { preHandler: admin }, async (req, reply) => {
-      await identity.setActive(schemas.id.parse(req.params).id, false);
+      await identity.setActive(req.user!, schemas.id.parse(req.params).id, false, schemas.reason.parse(req.body)?.reason);
       return reply.status(204).send();
     });
     v1.post('/admin/users/:id/reactivate', { preHandler: admin }, async (req, reply) => {
-      await identity.setActive(schemas.id.parse(req.params).id, true);
+      await identity.setActive(req.user!, schemas.id.parse(req.params).id, true, schemas.reason.parse(req.body)?.reason);
       return reply.status(204).send();
+    });
+    v1.put('/admin/users/:id/roles', { preHandler: superAdmin }, async req => {
+      const b = schemas.roles.parse(req.body);
+      return identity.setRoles(req.user!, schemas.id.parse(req.params).id, b.roles, b.reason);
     });
   }, { prefix: '/v1' });
 

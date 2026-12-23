@@ -120,6 +120,21 @@ services:
       project-svc: { condition: service_started }
       site-svc: { condition: service_started }
       design-svc: { condition: service_started }
+  admin-bff:
+    build: { context: .., dockerfile: services/admin-bff/Dockerfile }
+    profiles: [services]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://hv:hv_dev_only@postgres:5432/housevision_admin
+      AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
+      JWKS_URL: http://identity-svc:4001/.well-known/jwks.json
+      SITE_URL: http://site-svc:4003
+      ESTIMATION_URL: http://estimation-svc:4006
+    ports: ["${HV_ADMIN_PORT:-4007}:4007"]
+    depends_on:
+      postgres-databases: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      identity-svc: { condition: service_started }
   generation-worker:
     build: { context: .., dockerfile: services/generation-worker/Dockerfile }
     profiles: [services]
@@ -137,6 +152,7 @@ services:
       SITE_URL: http://site-svc:4003
       DESIGN_URL: http://design-svc:4004
       ESTIMATION_URL: http://estimation-svc:4006
+      ADMIN_URL: http://admin-bff:4007
       REDIS_URL: redis://redis:6379
       CORS_ORIGINS: http://localhost:5173
     ports: ["${HV_GATEWAY_PORT:-4000}:4000"]
@@ -146,6 +162,7 @@ services:
       site-svc: { condition: service_started }
       design-svc: { condition: service_started }
       estimation-svc: { condition: service_started }
+      admin-bff: { condition: service_started }
       redis: { condition: service_healthy }
   web:
     build: { context: .., dockerfile: apps/web/Dockerfile }
