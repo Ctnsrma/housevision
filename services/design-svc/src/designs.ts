@@ -7,7 +7,7 @@ import {
   inTransaction, authorize, notFound, validationFailed, ProblemError, type AuthUser, type Queryable,
 } from '@housevision/shared';
 import { emit, lockProject, encodeCursor, decodeCursor, idempotent, remember, type Deps } from './core.js';
-import { CAN_SAVE_VERSION, CAN_SELECT, authorizeCommand } from './permissions.js';
+import { CAN_SAVE_VERSION, CAN_SELECT, authorizeChange, authorizeCommand } from './permissions.js';
 import type { GenerationInput } from './requests.js';
 
 interface DesignRow {
@@ -113,6 +113,7 @@ export class DesignService {
       if (e instanceof CommandError) throw new ProblemError(422, 'command-rejected', 'Command rejected', e.message, [{ path: '/command', message: `${e.code}: ${e.message}` }]);
       throw e;
     }
+    authorizeChange(m.role, h.layout, next.layout);
     const { validation, scores } = evaluate(next.layout, await this.context(s));
     const ok = await this.d.store.updateHead(designId, baseRevision, next.layout, validation, { command: cmd, inverse: next.inverse, actorId: user.userId });
     if (!ok) {

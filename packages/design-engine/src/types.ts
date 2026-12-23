@@ -14,6 +14,8 @@ export interface Room {
   attachedTo?: string;
   /** Floor material id (materials.ts); absent = not chosen. */
   floorFinish?: string;
+  /** Staircase type for a stair room (components.ts STYLES); absent = the default. */
+  style?: string;
 }
 
 /** Room walls, named like the plot edges: front = y, rear = y+d, left = x, right = x+w. */
@@ -24,9 +26,27 @@ export type Side = 'front' | 'rear' | 'left' | 'right';
  * its front end for left/right walls). What it connects to is derived from geometry (see geometry.ts), so moving
  * rooms never leaves a stale reference.
  */
-export interface Opening { id: string; kind: 'door' | 'window'; room: string; side: Side; offset: number; width: number }
+export interface Opening {
+  id: string; kind: 'door' | 'window'; room: string; side: Side; offset: number; width: number;
+  /** Door or window type (components.ts STYLES); absent = the default. */
+  style?: string;
+}
 
-export interface Floor { level: number; rooms: Room[]; openings: Opening[] }
+/** Turns of a placed item, counter-clockwise on the plan. */
+export type Rotation = 0 | 90 | 180 | 270;
+/**
+ * Furniture, an electrical point or a plumbing point (FR-EDT-31, 36), from the library in components.ts.
+ * x, y is the centre of its footprint. Items belong to a floor, not a room, so moving a room leaves them in place.
+ */
+export interface Item { id: string; kind: string; x: number; y: number; rotation: Rotation }
+/** A text note pinned to a point on the plan (FR-EDT-28). */
+export interface Note { id: string; x: number; y: number; text: string }
+
+export interface Floor {
+  level: number; rooms: Room[]; openings: Opening[];
+  /** Absent and empty mean the same; the engine leaves them absent until something is placed. */
+  items?: Item[]; notes?: Note[];
+}
 /** Material ids for the whole house (materials.ts); absent = not chosen. */
 export interface Finishes { exteriorWall?: string; interiorWall?: string; roof?: string }
 export interface Layout { schemaVersion: 1; plot: Plot; floors: Floor[]; entranceRoomId: string; finishes?: Finishes }

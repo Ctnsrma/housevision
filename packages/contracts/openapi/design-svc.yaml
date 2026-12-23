@@ -94,7 +94,9 @@ paths:
       summary: >
         Apply one command to the working layout (the one edit path; FR-EDT-13..18). The command must match
         command.v1.json and the caller's layers (ROLES.md Matrix 2: rooms, stairs and openings are Owner and Architect;
-        finishes are Owner, Architect and Designer).
+        finishes are Owner, Architect and Designer; furniture Owner and Designer; electrical and plumbing Owner and
+        Technician; notes everyone but Viewers). Layers are checked on what the command changes once applied, so an
+        edit that would also remove someone else's items, such as removing a floor, is 403.
         baseRevision must be the current revision, else 409 with the current one. A command the engine refuses is 422.
         The answer carries the exact inverse, which the client sends back as a command to undo (FR-EDT-19).
         Drafts may be invalid; the validation result is returned with every change.

@@ -130,6 +130,9 @@
         },
         "floorFinish": {
           "$ref": "#/$defs/material"
+        },
+        "style": {
+          "$ref": "#/$defs/component"
         }
       }
     },
@@ -167,6 +170,9 @@
         },
         "width": {
           "$ref": "#/$defs/size"
+        },
+        "style": {
+          "$ref": "#/$defs/component"
         }
       }
     },
@@ -197,6 +203,20 @@
           "items": {
             "$ref": "#/$defs/opening"
           }
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 400,
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        },
+        "notes": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/note"
+          }
         }
       }
     },
@@ -204,6 +224,74 @@
       "type": "string",
       "pattern": "^[a-z0-9-]{1,64}$",
       "description": "Material id (packages/design-engine/src/materials.ts)"
+    },
+    "component": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,64}$",
+      "description": "Component id (packages/design-engine/src/components.ts)"
+    },
+    "rotation": {
+      "enum": [
+        0,
+        90,
+        180,
+        270
+      ]
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "x",
+        "y",
+        "rotation"
+      ],
+      "description": "Furniture, electrical or plumbing point; x, y is the centre of its footprint",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "$ref": "#/$defs/component"
+        },
+        "x": {
+          "$ref": "#/$defs/coord"
+        },
+        "y": {
+          "$ref": "#/$defs/coord"
+        },
+        "rotation": {
+          "$ref": "#/$defs/rotation"
+        }
+      }
+    },
+    "note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "x",
+        "y",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "x": {
+          "$ref": "#/$defs/coord"
+        },
+        "y": {
+          "$ref": "#/$defs/coord"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
     }
   }
 }

@@ -337,6 +337,38 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     expect((await call('POST', `/v1/designs/${id}/commands`, owner, cmd(3, move))).statusCode).toBe(409);
   });
 
+  it('checks furniture, services and notes by what each edit changes (ROLES.md Matrix 2, FR-EDT-28..31, 36)', async () => {
+    const [owner, architect, designer, technician] = [await user(), await user(), await user(), await user()];
+    const { projectId, designs } = await generated(owner);
+    for (const [u, role] of [[architect, 'architect'], [designer, 'designer'], [technician, 'technician']] as const)
+      membership.projects.get(projectId)!.set(u.id, { projectId, userId: u.id, role, state: 'active', status: 'draft', region: 'IN' });
+    const id = designs[0].id;
+    let rev = 0;
+    const send = async (u: TestUser, command: Command) => {
+      const r = await call('POST', `/v1/designs/${id}/commands`, u, { baseRevision: rev, command });
+      if (r.statusCode === 200) rev = r.json().revision;
+      return r.statusCode;
+    };
+    const socket: Command = { type: 'addItem', floor: 0, item: { id: 'sock1', kind: 'socket', x: 10, y: 10, rotation: 0 } };
+    expect(await send(designer, socket)).toBe(403);
+    expect(await send(technician, socket)).toBe(200);
+    // Moving or removing an existing item names only its id: the service judges it by the item's layer.
+    expect(await send(designer, { type: 'updateItem', itemId: 'sock1', x: 11 })).toBe(403);
+    expect(await send(technician, { type: 'updateItem', itemId: 'sock1', x: 11 })).toBe(200);
+    expect(await send(designer, { type: 'addItem', floor: 0, item: { id: 'sofa1', kind: 'sofa-3', x: 15, y: 15, rotation: 90 } })).toBe(200);
+    expect(await send(architect, { type: 'removeItem', itemId: 'sofa1' })).toBe(403);
+    expect(await send(technician, { type: 'addNote', floor: 0, note: { id: 'n1', x: 4, y: 4, text: 'Meter board here' } })).toBe(200);
+    expect(await send(owner, { type: 'addItem', floor: 0, item: { id: 'x1', kind: 'jacuzzi', x: 1, y: 1, rotation: 0 } })).toBe(422);
+    const layout = (await call('GET', `/v1/designs/${id}`, owner)).json().head.layout;
+    expect(layout.floors[0].items.map((i: { id: string }) => i.id)).toEqual(['sock1', 'sofa1']);
+    expect(layout.floors[0].notes).toEqual([{ id: 'n1', x: 4, y: 4, text: 'Meter board here' }]);
+    // Removing a floor would take the Designer's sofa with it, so the Architect may not.
+    expect(await send(owner, { type: 'addFloor', level: 1 })).toBe(200);
+    expect(await send(designer, { type: 'addItem', floor: 1, item: { id: 'bed9', kind: 'bed-single', x: 10, y: 20, rotation: 0 } })).toBe(200);
+    expect(await send(architect, { type: 'removeFloor', level: 1 })).toBe(403);
+    expect(await send(owner, { type: 'removeFloor', level: 1 })).toBe(200);
+  });
+
   it('saves immutable versions of the working layout (FR-EDT, design.version_saved)', async () => {
     const [owner, viewer] = [await user(), await user()];
     const { projectId, designs } = await generated(owner);
