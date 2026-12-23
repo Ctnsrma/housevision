@@ -4,7 +4,7 @@ import { getCorrelationId } from './correlation.js';
 import { enqueueEvent } from './outbox.js';
 import type { Queryable } from './db.js';
 
-export type AdminActionType = 'rule_set.published' | 'price_catalog.published' | 'user.deactivated' | 'user.reactivated' | 'user.roles_changed';
+export type AdminActionType = 'rule_set.published' | 'price_catalog.published' | 'user.deactivated' | 'user.reactivated' | 'user.roles_changed' | 'user.two_factor_reset';
 
 export interface AdminAction {
   producer: string;

@@ -59,7 +59,7 @@ export interface Overview {
 }
 export interface AdminUser {
   id: string; name: string; email: string; accountType: string; roles: string[]; emailVerified: boolean;
-  status: 'active' | 'deactivated' | 'locked'; createdAt: string; lastActiveAt: string | null;
+  status: 'active' | 'deactivated' | 'locked'; twoFactor: boolean; createdAt: string; lastActiveAt: string | null;
 }
 
 export const useOverview = () => useQuery({ queryKey: ['admin', 'overview'], queryFn: () => api<Overview>('/v1/admin/overview') });

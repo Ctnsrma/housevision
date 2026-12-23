@@ -22,7 +22,7 @@ export function matchRoute(path: string): Upstream | undefined {
 
 /** Endpoints reachable without an access token; all get the per-IP auth limit (NFR-SEC-09). */
 const PUBLIC = new Set([
-  'POST /v1/auth/register', 'POST /v1/auth/login', 'POST /v1/auth/refresh', 'POST /v1/auth/verify-email',
+  'POST /v1/auth/register', 'POST /v1/auth/login', 'POST /v1/auth/login/two-factor', 'POST /v1/auth/refresh', 'POST /v1/auth/verify-email',
   'POST /v1/auth/password-reset', 'POST /v1/auth/password-reset/confirm',
 ]);
 /** Token-in-path public endpoints (guest share view, invitation preview/decline). */

@@ -16,6 +16,11 @@ export const configSchema = baseConfigSchema.extend({
   APP_BASE_URL: z.string().url().default('http://localhost:5173'),
   /** scrypt cost (OWASP: N=2^17, r=8, p=1). Tests lower it for speed. */
   SCRYPT_N: z.coerce.number().int().min(1024).default(131072),
+  /** 32 random bytes, base64: seals two-factor secrets at rest (ADR-024). Required in production. Generate: `openssl rand -base64 32` */
+  TWO_FACTOR_KEY: z.string().refine(k => Buffer.from(k, 'base64').length === 32, 'must be 32 bytes, base64').optional(),
+}).refine(c => c.NODE_ENV !== 'production' || !!c.TWO_FACTOR_KEY, {
+  message: 'TWO_FACTOR_KEY is required in production',
+  path: ['TWO_FACTOR_KEY'],
 }).refine(c => c.NODE_ENV !== 'production' || !!c.JWT_PRIVATE_KEY, {
   message: 'JWT_PRIVATE_KEY is required in production',
   path: ['JWT_PRIVATE_KEY'],

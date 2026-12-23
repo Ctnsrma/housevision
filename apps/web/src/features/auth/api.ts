@@ -1,8 +1,18 @@
 import { api, useSession, type TokenPair } from '../../shared/api';
 import type { AccountType } from '../../entities/user';
 
-export async function login(email: string, password: string) {
-  const pair = await api<TokenPair>('/v1/auth/login', { method: 'POST', body: { email, password }, auth: false });
+export interface TwoFactorChallenge { twoFactorRequired: true; challenge: string; expiresIn: number }
+
+/** Signs in, or returns the challenge when the account has two-factor on (ADR-024). */
+export async function login(email: string, password: string): Promise<TwoFactorChallenge | undefined> {
+  const r = await api<TokenPair | TwoFactorChallenge>('/v1/auth/login', { method: 'POST', body: { email, password }, auth: false });
+  if ('twoFactorRequired' in r) return r;
+  useSession.getState().setTokens(r);
+  return undefined;
+}
+
+export async function completeTwoFactor(challenge: string, code: string) {
+  const pair = await api<TokenPair>('/v1/auth/login/two-factor', { method: 'POST', body: { challenge, code }, auth: false });
   useSession.getState().setTokens(pair);
 }
 

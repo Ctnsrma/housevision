@@ -11,6 +11,7 @@ import { DesignPage } from '../pages/DesignPage';
 import { EstimatePage } from '../pages/EstimatePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { AdminPage } from '../pages/AdminPage';
+import { AccountPage } from '../pages/AccountPage';
 
 export function createQueryClient() {
   return new QueryClient({
@@ -53,6 +54,7 @@ export function AppRoutes() {
         <Route path="/designs/:designId" element={<DesignPage />} />
         <Route path="/estimates/:estimateId" element={<EstimatePage />} />
         <Route path="/admin/*" element={<AdminPage />} />
+        <Route path="/account" element={<AccountPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

@@ -22,7 +22,7 @@ Increment 2 asks for "admin-bff + admin console: rules, prices, users". FR-ADM-0
 ## Consequences
 - The log shows an action a moment after it happens (outbox relay, then the broker). The console refreshes after each change, and the integration test waits for the log to show it.
 - Catalog entries carry full catalogs as before and after, roughly 15 KB each. That is acceptable at admin volumes.
-- **Open: two-factor sign-in for admin accounts (FR-ADM-02, Must).** It is the next roadmap line. Until it lands, admin roles are granted only by the CLI or by an existing Super Admin, and every use is logged.
+- **Two-factor sign-in for admin accounts (FR-ADM-02)** is settled in ADR-024: admin roles work only in a session that passed two-factor.
 - Not done yet:
   - scheduled changes (FR-ADM-11);
   - impact counts before publishing (FR-ADM-13);

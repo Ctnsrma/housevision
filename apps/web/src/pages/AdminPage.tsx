@@ -20,6 +20,17 @@ export function AdminPage() {
   if (!can.any) return (
     <main id="main" className="page"><h1>Admin</h1><Alert tone="info">This area is for platform admins.</Alert></main>
   );
+  const tf = me.data?.twoFactor;
+  if (tf && !tf.sessionVerified) return (
+    <main id="main" className="page"><h1>Admin</h1>
+      <Alert tone="warning" title="Two-factor sign-in needed">
+        {tf.enabled
+          ? 'This session was signed in without your second step. Sign out and sign in again with a code from your app to use your admin roles.'
+          : 'Admin roles work only with two-factor sign-in (FR-ADM-02). Turn it on, and your admin roles apply at once.'}
+      </Alert>
+      {!tf.enabled && <p><Link to="/account">Turn on two-factor sign-in</Link></p>}
+    </main>
+  );
   const areas = [...(can.content ? ['content' as const] : []), ...(can.users ? ['users' as const] : [])];
   return (
     <main id="main" className="page page-wide">
