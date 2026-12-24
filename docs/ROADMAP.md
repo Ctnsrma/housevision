@@ -31,7 +31,7 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 - [x] identity: two-factor sign-in, required for admin accounts (FR-ADM-02, FR-IDN-21; ADR-024)
 
 ## Increment 3 — Collaboration, real time, notifications
-- [ ] collab-svc: comments, mentions, reviews, version-bound approval
+- [x] collab-svc: comments, mentions, reviews, version-bound approval (FR-COL-21..32; ADR-027)
 - [ ] realtime-gateway: presence, CRDT sync (Yjs), role/layer-lock enforcement
 - [ ] notification-svc: in-app, email, push, preferences, digests
 - [ ] membership read models + ADR-003 revocation behaviour

@@ -102,7 +102,7 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
   });
   afterAll(async () => { await pool?.end(); await store?.close(); });
   beforeEach(async () => {
-    await pool.query('TRUNCATE design_requests, designs, design_versions, selected_designs, latest_requirements, idempotency_keys, outbox, processed_events');
+    await pool.query('TRUNCATE design_requests, designs, design_versions, selected_designs, latest_requirements, idempotency_keys, outbox, processed_events, review_watch');
     await store.clear();
     site.versions.clear(); site.sites.clear();
     estimation.down = false; estimation.calls = []; estimation.budget = { budgetPaise: 14_00_000_00, includesInteriors: false };
@@ -388,6 +388,37 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
 
     membership.projects.get(projectId)!.get(owner.id)!.status = 'approved';
     expect((await call('POST', `/v1/designs/${id}/commands`, owner, cmd(3, move))).statusCode).toBe(409);
+  });
+
+  it('saves a new version on the first edit to a design under review, and marks approved versions (FR-COL-30, 31)', async () => {
+    const owner = await user();
+    const { projectId, designs } = await generated(owner);
+    const id = designs[0].id;
+    const reviewed = (await call('GET', `/v1/designs/${id}/versions`, owner)).json().items[0];
+    const reviewId = crypto.randomUUID();
+    const review = createEvent({ type: 'review.requested', producer: 'collab-svc', correlationId: 'c', data: { projectId, designId: id, reviewId, versionId: reviewed.id, reviewers: [owner.id] } });
+    expect(await handle(review)).toBe('processed');
+    const room = (await call('GET', `/v1/designs/${id}`, owner)).json().head.layout.floors[0].rooms[0];
+    const move = { type: 'resizeRoom', roomId: room.id } as const;
+    const first = await call('POST', `/v1/designs/${id}/commands`, owner, { baseRevision: 0, command: { ...move, x: room.x, y: room.y, w: room.w, d: room.d + 0.5 } });
+    expect(first.statusCode, first.body).toBe(200);
+    expect(first.json().versionSaved).toMatchObject({ number: reviewed.number + 1 });
+    const versions = (await call('GET', `/v1/designs/${id}/versions`, owner)).json().items;
+    expect(versions[0]).toMatchObject({ id: first.json().versionSaved.id, label: 'Edited during review', revision: 1, createdBy: owner.id, approvedAt: null });
+    const saved = (await outbox('design.version_saved')).at(-1)!;
+    expect(saved.data).toEqual({ projectId, designId: id, versionId: first.json().versionSaved.id });
+    // Only the first edit: the review is reset, and further edits are ordinary.
+    const second = await call('POST', `/v1/designs/${id}/commands`, owner, { baseRevision: 1, command: { ...move, x: room.x, y: room.y, w: room.w, d: room.d } });
+    expect(second.json()).not.toHaveProperty('versionSaved');
+
+    // A closed review stops the watch; an approval marks the version.
+    const again = createEvent({ type: 'review.requested', producer: 'collab-svc', correlationId: 'c', data: { projectId, designId: id, reviewId: crypto.randomUUID(), versionId: versions[0].id, reviewers: [owner.id] } });
+    await handle(again);
+    await handle(createEvent({ type: 'review.closed', producer: 'collab-svc', correlationId: 'c', data: { projectId, reviewId: (again.data as { reviewId: string }).reviewId, designId: id, versionId: versions[0].id, outcome: 'cancelled' } }));
+    expect((await call('POST', `/v1/designs/${id}/commands`, owner, { baseRevision: 2, command: { ...move, x: room.x, y: room.y, w: room.w, d: room.d + 1 } })).json()).not.toHaveProperty('versionSaved');
+    await handle(createEvent({ type: 'design.version_approved', producer: 'collab-svc', correlationId: 'c', data: { projectId, designId: id, versionId: reviewed.id, reviewerId: owner.id, reviewId, approvers: [owner.id] } }));
+    const approved = (await call('GET', `/v1/designs/${id}/versions/${reviewed.id}`, owner)).json();
+    expect(approved.approvedAt).toEqual(expect.any(String));
   });
 
   it('checks furniture, services and notes by what each edit changes (ROLES.md Matrix 2, FR-EDT-28..31, 36)', async () => {

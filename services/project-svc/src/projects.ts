@@ -181,6 +181,27 @@ export class ProjectsService {
     if (r.rowCount) await recordActivity(tx, projectId, actorId, 'status.changed', { status, reason });
   }
 
+  /**
+   * FR-PRJ-12, FR-COL-30 (ADR-027): status from collab-svc's review events. Events about any review but the latest
+   * one are ignored, so a late event cannot undo a newer submission. An Approved project changes only by reopening.
+   */
+  async applyReviewEvent(tx: Queryable, type: string, actorId: string | null, data: { projectId?: string; reviewId?: string }) {
+    const { projectId, reviewId } = data;
+    if (!projectId || !reviewId) return;
+    const { rows: [p] } = await tx.query<{ status: Status; review_id: string | null }>('SELECT status, review_id FROM projects WHERE id = $1 FOR UPDATE', [projectId]);
+    if (!p || p.status === 'approved') return;
+    if (type === 'review.requested') {
+      await tx.query('UPDATE projects SET review_id = $2 WHERE id = $1', [projectId, reviewId]);
+      await this.setStatus(tx, projectId, 'in_review', actorId, 'submitted for review');
+    } else if (p.review_id === reviewId && type === 'review.closed') {
+      await tx.query('UPDATE projects SET review_id = NULL WHERE id = $1', [projectId]);
+      await this.setStatus(tx, projectId, 'design_selected', actorId, 'review closed');
+    } else if (p.review_id === reviewId && type === 'design.version_approved') {
+      await tx.query('UPDATE projects SET review_id = NULL WHERE id = $1', [projectId]);
+      await this.setStatus(tx, projectId, 'approved', actorId, 'every reviewer and the Owner approved');
+    }
+  }
+
   async activity(user: AuthUser, projectId: string, cursor: string | undefined, limit: number) {
     await access(this.d.pool, projectId, user.userId);
     const before = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) : null;

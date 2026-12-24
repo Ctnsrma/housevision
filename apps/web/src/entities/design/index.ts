@@ -55,7 +55,7 @@ export function useDesign(designId: string) {
 
 /** The one edit path (ADR-012): a command against the revision it was made on. */
 export const sendCommand = (designId: string, baseRevision: number, command: Command) =>
-  api<{ revision: number; inverse: Command; validation: ValidationResult; scores: Scores; totalArea: number }>(
+  api<{ revision: number; inverse: Command; validation: ValidationResult; scores: Scores; totalArea: number; versionSaved?: { id: string; number: number } }>(
     `/v1/designs/${designId}/commands`, { method: 'POST', body: { baseRevision, command } });
 
 /** The newest saved version, or undefined; `revision` is the working-layout revision it was taken at. */
@@ -65,6 +65,8 @@ export const latestVersion = async (designId: string) =>
 export interface VersionSummary {
   id: string; designId: string; number: number; label: string | null; valid: boolean; hardViolations: number;
   source: 'generated' | 'saved'; revision: number; createdBy: string | null; createdAt: string;
+  /** Set once every reviewer approved this version (FR-COL-30). */
+  approvedAt?: string | null;
 }
 export interface Version extends VersionSummary { layout: Layout; validation: ValidationResult }
 /** Newest first (FR-EDT-44). */

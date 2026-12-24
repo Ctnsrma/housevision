@@ -2,7 +2,9 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalSt
 import { Link, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { FOCUS_LABEL, FloorPlan, getDesign, itemNames, saveVersion, sendCommand, useDesign, type Design } from '../entities/design';
-import { useProject } from '../entities/project';
+import { useMembers, useProject, type Project } from '../entities/project';
+import { anchorPoint, useThreads, type Thread } from '../entities/collab';
+import { useMe } from '../entities/user';
 import { explain } from '../features/edit-design/explain';
 import { editRights, type EditRights } from '../features/edit-design/permissions';
 import { EditSession } from '../features/edit-design/session';
@@ -10,9 +12,11 @@ import { describeError, newIdempotencyKey } from '../shared/api';
 import { Alert, Button, Card, Meter, Spinner, TextField } from '../shared/ui';
 import { sqft } from '../shared/lib/format';
 import { useEstimateContext } from '../entities/estimate';
+import { CommentsPanel } from '../widgets/CommentsPanel';
 import { CostPanel } from '../widgets/CostPanel';
 import { MaterialSuggestions } from '../widgets/MaterialSuggestions';
 import { PlanEditor } from '../widgets/PlanEditor';
+import { ReviewPanel } from '../widgets/ReviewPanel';
 import { VersionHistory } from '../widgets/VersionHistory';
 
 // three.js is large: load the viewer only when the 3D tab opens.
@@ -26,16 +30,30 @@ export function DesignPage() {
   if (design.isPending) return <main id="main" className="page"><Spinner label="Loading design" /></main>;
   // A failed background refresh must not take the editor and its unsaved work off the screen.
   if (!design.data) return <main id="main" className="page"><Alert>{describeError(design.error)}</Alert></main>;
-  return <Workspace key={designId} design={design.data} rights={editRights(project.data)} />;
+  return <Workspace key={designId} design={design.data} project={project.data} rights={editRights(project.data)} />;
 }
 
 /** The session holds the layout on screen, so the plan, the 3D view and the checks always show the same edit (FR-EDT-09). */
-function useEditSession(design: Design) {
+function useEditSession(design: Design, onReviewReset: (version: number) => void) {
   const qc = useQueryClient();
+  const reset = useRef(onReviewReset);
+  reset.current = onReviewReset;
   const [session] = useState(() => {
     const key = ['design', design.id];
     return new EditSession(design.head, design.context, {
-      send: (base, command) => sendCommand(design.id, base, command),
+      send: async (base, command) => {
+        const r = await sendCommand(design.id, base, command);
+        // The first edit while the design is in review saves a version, which withdraws the review (FR-COL-31, ADR-027).
+        if (r.versionSaved) {
+          reset.current(r.versionSaved.number);
+          void qc.invalidateQueries({ queryKey: ['versions', design.id] });
+          setTimeout(() => {
+            void qc.invalidateQueries({ queryKey: ['reviews', design.projectId] });
+            void qc.invalidateQueries({ queryKey: ['project', design.projectId] });
+          }, 1500); // collab-svc and project-svc hear of it by event
+        }
+        return r;
+      },
       reload: async () => (await qc.fetchQuery({ queryKey: key, queryFn: () => getDesign(design.id), staleTime: 0 })).head,
       onSaved: (head, { validation, scores, metrics }) => {
         qc.setQueryData<Design>(key, d => d && { ...d, scores, metrics, valid: validation.valid, totalArea: metrics.totalArea, head: { ...d.head, ...head, validation } });
@@ -54,8 +72,9 @@ function useEditSession(design: Design) {
   return { session, state: useSyncExternalStore(session.subscribe, session.getState) };
 }
 
-function Workspace({ design: d, rights }: { design: Design; rights: EditRights }) {
-  const { session, state } = useEditSession(d);
+function Workspace({ design: d, project, rights }: { design: Design; project: Project | undefined; rights: EditRights }) {
+  const [reviewReset, setReviewReset] = useState<number>();
+  const { session, state } = useEditSession(d, setReviewReset);
   const { layout, evaluation: { validation, scores, metrics } } = state;
   const [level, setLevel] = useState(0);
   const [view, setView] = useState<'plan' | '3d'>('plan');
@@ -65,6 +84,18 @@ function Workspace({ design: d, rights }: { design: Design; rights: EditRights }
   const active = editing && rights.any;
   const mustFix = validation.violations.filter(v => v.severity === 'hard').length;
   const cost = useEstimateContext(d.projectId, d.id);
+  const me = useMe().data?.id;
+  const members = useMembers(d.projectId).data ?? [];
+  // The panel's default view, so both read one cached list; open comments are pinned on the plan, numbered in list order.
+  const openData = useThreads(d.projectId, d.id, { status: 'open' }).data;
+  const open = useMemo(() => openData?.items ?? [], [openData]);
+  const pins = useMemo(() => new Map(open.map((t, k) => [t.id, k + 1])), [open]);
+  const [focus, setFocus] = useState<string | null>(null);
+  const plan = useRef<HTMLDivElement>(null);
+  const showThread = (t: Thread) => {
+    setView('plan'); setLevel(t.anchor.floor); setFocus(t.id);
+    plan.current?.scrollIntoView?.({ block: 'nearest' });
+  };
 
   /** Open the floor of a room or opening and select it. */
   const show = (id: string) => {
@@ -86,6 +117,11 @@ function Workspace({ design: d, rights }: { design: Design; rights: EditRights }
           </Button>
         )}
       </div>
+      {reviewReset !== undefined && (
+        <Alert tone="info" title="The review was withdrawn">
+          This design was in review, so your edit was saved as version {reviewReset} (“Edited during review”) and reviewers no longer see the old version. The Owner can ask for a review again.
+        </Alert>
+      )}
       <div role="tablist" aria-label="View" className="tabs">
         <button role="tab" aria-selected={view === 'plan'} className={view === 'plan' ? 'active' : ''} onClick={() => setView('plan')}>Plan</button>
         <button role="tab" aria-selected={view === '3d'} className={view === '3d' ? 'active' : ''} onClick={() => setView('3d')}>3D</button>
@@ -110,7 +146,25 @@ function Workspace({ design: d, rights }: { design: Design; rights: EditRights }
         <div className={active ? 'editor-layout' : 'two-col'}>
           {active
             ? <PlanEditor session={session} state={state} context={d.context} rights={rights} level={level} selected={selected} onSelect={setSelected} />
-            : <Card><FloorPlan layout={layout} level={level} names={names} /></Card>}
+            : (
+              <div ref={plan}><Card>
+                <FloorPlan layout={layout} level={level} names={names}>
+                  {Y => open.filter(t => t.anchor.floor === level).map(t => {
+                    const at = anchorPoint(layout, t.anchor);
+                    // A room's label sits at its centre: put the pin just above it so both stay readable.
+                    const room = !at.removed && layout.floors.find(f => f.level === level)?.rooms.find(r => r.id === t.anchor.elementId);
+                    if (room) at.y = Math.min(at.y + 2.6, room.y + room.d - 1.2);
+                    return (
+                      <g key={t.id} className={`comment-pin${at.removed ? ' removed' : ''}${focus === t.id ? ' focused' : ''}`} data-thread={t.id}>
+                        <circle cx={at.x} cy={Y(at.y)} r={1.1} />
+                        <text x={at.x} y={Y(at.y)} textAnchor="middle" dominantBaseline="central" fontSize={1.2}>{pins.get(t.id)}</text>
+                      </g>
+                    );
+                  })}
+                </FloorPlan>
+                {open.some(t => t.anchor.floor === level) && <p className="hint">Numbered circles are open comments; a dashed one is about an item that was removed.</p>}
+              </Card></div>
+            )}
           <div>
             <Card>
               <h2>Checks</h2>
@@ -141,7 +195,14 @@ function Workspace({ design: d, rights }: { design: Design; rights: EditRights }
             <CostPanel projectId={d.projectId} designId={d.id} layout={layout} revision={state.revision} settled={() => session.settled()}
               canEstimate={rights.estimate} canSaveVersion={rights.saveVersion} />
             {active && rights.saveVersion && <SaveVersion designId={d.id} session={session} />}
+            {project && (
+              <ReviewPanel project={project} designId={d.id} revision={state.revision} settled={() => session.settled()} members={members} me={me} />
+            )}
             <VersionHistory designId={d.id} session={session} layout={layout} rights={rights} level={level} />
+            {project && (
+              <CommentsPanel projectId={d.projectId} designId={d.id} layout={layout} level={level} selected={selected} names={names}
+                members={members} me={me} isOwner={project.myRole === 'owner'} canComment={project.state === 'active'} pins={pins} onShow={showThread} />
+            )}
           </div>
         </div>
         {active && cost.data && (

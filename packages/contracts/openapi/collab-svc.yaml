@@ -1,0 +1,210 @@
+openapi: 3.1.0
+info:
+  title: collab-svc
+  version: 0.1.0
+  description: >
+    Comment threads anchored to a design (FR-COL-21..25, 27) and reviews of one design version (FR-COL-28..32).
+    Approval binds to a version: it is refused unless the version passes every hard rule and is still the design's
+    current state, checked with design-svc when the decision is written (HLD 6). The project is Approved only when
+    every chosen reviewer and the Owner approved the same version. Permissions follow docs/requirements/ROLES.md
+    Matrix 1b and are checked against project-svc's /membership on every call; a project the caller cannot see is
+    404. Comments name people by user id; the web app shows names from the project's member list. Decision: ADR-027.
+servers: [{ url: / }]
+security: [{ bearer: [] }]
+paths:
+  /healthz:
+    get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
+
+  /v1/projects/{projectId}/threads:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: Comment threads with their comments, newest activity first (all members; FR-COL-25 filters)
+      parameters:
+        - { name: designId, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { enum: [open, resolved] } }
+        - { name: author, in: query, description: Threads this user started or commented in, schema: { type: string, format: uuid } }
+        - { name: floor, in: query, schema: { type: integer, minimum: 0, maximum: 3 } }
+      responses: { '200': { description: Threads, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/Thread' } } } } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+    post:
+      summary: >
+        Start a thread on a point or an element of a design (FR-COL-21; every member but a Guest). Mentions must be
+        project members (FR-COL-23). Emits comment.added.
+      parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [designId, anchor, body]
+              properties:
+                designId: { type: string, format: uuid }
+                anchor: { $ref: '#/components/schemas/Anchor' }
+                body: { $ref: '#/components/schemas/Body' }
+                mentions: { $ref: '#/components/schemas/Mentions' }
+      responses: { '201': { description: Thread, content: { application/json: { schema: { $ref: '#/components/schemas/Thread' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/threads/{threadId}/comments:
+    parameters: [{ $ref: '#/components/parameters/ThreadId' }]
+    post:
+      summary: Reply in a thread (FR-COL-22). A reply to a resolved thread reopens it. Emits comment.added.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [body]
+              properties:
+                body: { $ref: '#/components/schemas/Body' }
+                mentions: { $ref: '#/components/schemas/Mentions' }
+      responses: { '201': { description: Thread, content: { application/json: { schema: { $ref: '#/components/schemas/Thread' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/threads/{threadId}/resolve:
+    parameters: [{ $ref: '#/components/parameters/ThreadId' }]
+    post:
+      summary: Mark resolved (FR-COL-24; the thread's author or the Owner)
+      responses: { '200': { description: Thread, content: { application/json: { schema: { $ref: '#/components/schemas/Thread' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/threads/{threadId}/reopen:
+    parameters: [{ $ref: '#/components/parameters/ThreadId' }]
+    post:
+      summary: Reopen (FR-COL-24; the thread's author or the Owner)
+      responses: { '200': { description: Thread, content: { application/json: { schema: { $ref: '#/components/schemas/Thread' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+
+  /v1/projects/{projectId}/reviews:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: Reviews of the project's designs, newest first, with every decision (all members; FR-COL-32)
+      parameters: [{ name: designId, in: query, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Reviews, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/Review' } } } } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+    post:
+      summary: >
+        Submit a design version for review and choose the reviewers from the members (FR-COL-28; Owner). The version
+        must pass every hard rule and be the design's current state. An open review of the project is superseded.
+        The Owner is always a reviewer. Emits review.requested.
+      parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [designId, versionId, reviewers]
+              properties:
+                designId: { type: string, format: uuid }
+                versionId: { type: string, format: uuid }
+                reviewers: { type: array, maxItems: 20, uniqueItems: true, items: { type: string, format: uuid }, description: Members other than the Owner; may be empty }
+      responses: { '201': { description: Review, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/reviews/{reviewId}:
+    parameters: [{ $ref: '#/components/parameters/ReviewId' }]
+    get:
+      summary: One review (all members)
+      responses: { '200': { description: Review, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/reviews/{reviewId}/decisions:
+    parameters: [{ $ref: '#/components/parameters/ReviewId' }]
+    post:
+      summary: >
+        Approve the version or request changes with a comment (FR-COL-29; the chosen reviewers and the Owner). Approval
+        is refused (409) if the version fails a hard rule, and supersedes the review if the design was edited since.
+        The last approval approves the version (design.version_approved); a request for changes closes the review
+        (review.closed). Every decision is kept with who, which version and when (FR-COL-32).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision]
+              properties:
+                decision: { enum: [approve, request_changes] }
+                comment: { type: string, maxLength: 4000, description: Required to request changes }
+      responses: { '201': { description: Review, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/reviews/{reviewId}/cancel:
+    parameters: [{ $ref: '#/components/parameters/ReviewId' }]
+    post:
+      summary: Withdraw an open review (Owner). Emits review.closed.
+      responses: { '200': { description: Review, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    ProjectId: { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+    ThreadId: { name: threadId, in: path, required: true, schema: { type: string, format: uuid } }
+    ReviewId: { name: reviewId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Body: { type: string, minLength: 1, maxLength: 4000 }
+    Mentions: { type: array, maxItems: 20, uniqueItems: true, items: { type: string, format: uuid } }
+    Anchor:
+      type: object
+      additionalProperties: false
+      required: [floor, x, y]
+      description: >
+        A point on a floor, in feet from the plot's front-left corner, and optionally the element it is about. A
+        comment follows its element when it moves; when the element is gone it stays at the point, marked "item
+        removed" (FR-COL-27). view says where it was made.
+      properties:
+        floor: { type: integer, minimum: 0, maximum: 3 }
+        x: { type: number, minimum: -1000, maximum: 10000 }
+        y: { type: number, minimum: -1000, maximum: 10000 }
+        elementId: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
+        view: { enum: [plan, '3d'], default: plan }
+    Comment:
+      type: object
+      required: [id, authorId, body, mentions, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        authorId: { type: string, format: uuid }
+        body: { type: string }
+        mentions: { type: array, items: { type: string, format: uuid } }
+        createdAt: { type: string, format: date-time }
+    Thread:
+      type: object
+      required: [id, projectId, designId, anchor, status, createdBy, createdAt, lastActivityAt, comments]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        designId: { type: string, format: uuid }
+        anchor: { $ref: '#/components/schemas/Anchor' }
+        status: { enum: [open, resolved] }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        resolvedBy: { type: [string, 'null'], format: uuid }
+        resolvedAt: { type: [string, 'null'], format: date-time }
+        lastActivityAt: { type: string, format: date-time }
+        comments: { type: array, items: { $ref: '#/components/schemas/Comment' } }
+    Decision:
+      type: object
+      required: [id, reviewerId, versionId, decision, comment, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        reviewerId: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        decision: { enum: [approve, request_changes] }
+        comment: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+    Review:
+      type: object
+      required: [id, projectId, designId, versionId, status, reviewers, decisions, submittedBy, submittedAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        designId: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        status: { enum: [open, approved, changes_requested, superseded, cancelled] }
+        reviewers:
+          type: array
+          description: Everyone whose approval is needed, the Owner included, with their current decision on this version
+          items:
+            type: object
+            required: [userId, decision]
+            properties:
+              userId: { type: string, format: uuid }
+              decision: { enum: [pending, approve, request_changes] }
+        decisions: { type: array, items: { $ref: '#/components/schemas/Decision' } }
+        submittedBy: { type: string, format: uuid }
+        submittedAt: { type: string, format: date-time }
+        closedAt: { type: [string, 'null'], format: date-time }
+        closedReason: { type: [string, 'null'] }

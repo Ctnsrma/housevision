@@ -11,6 +11,9 @@ import { ProjectsService } from './projects.js';
 import { MembersService } from './members.js';
 import { ShareLinksService } from './shares.js';
 
+/** FR-PRJ-12: In Review and Approved come from collab-svc (ADR-027). */
+const STATUS_EVENTS = ['review.requested', 'review.closed', 'design.version_approved'];
+
 const config = readConfig();
 const logger = createLogger({ service: config.SERVICE_NAME, level: config.LOG_LEVEL });
 const pool = new pg.Pool({ connectionString: config.DATABASE_URL, max: 10 });
@@ -29,6 +32,7 @@ const shares = new ShareLinksService(core);
 let publisher: AmqpPublisher | undefined;
 let relay: OutboxRelay | undefined;
 let consumer: AmqpConsumer | undefined;
+let statusConsumer: AmqpConsumer | undefined;
 if (config.AMQP_URL) {
   publisher = await createAmqpPublisher(config.AMQP_URL);
   relay = new OutboxRelay(pool, publisher, { logger });
@@ -36,6 +40,10 @@ if (config.AMQP_URL) {
   consumer = await startAmqpConsumer({
     url: config.AMQP_URL, queue: 'project-svc.user-directory', bindings: ['user.registered', 'user.updated'], logger,
     handle: idempotentHandler({ pool, consumer: 'project-svc.user-directory', handle: (evt, tx) => members.applyUserEvent(tx, evt.type, evt.data as never) }),
+  });
+  statusConsumer = await startAmqpConsumer({
+    url: config.AMQP_URL, queue: 'project-svc.status', bindings: STATUS_EVENTS, logger,
+    handle: idempotentHandler({ pool, consumer: 'project-svc.status', handle: (evt, tx) => projects.applyReviewEvent(tx, evt.type, evt.actor?.userId ?? null, evt.data as never) }),
   });
 } else {
   logger.warn('AMQP_URL not set: events stay in the outbox and the user directory is not updated');
@@ -59,6 +67,7 @@ await startHttpApp(app, config.PORT, async () => {
   clearInterval(purgeTimer);
   relay?.stop();
   await consumer?.close();
+  await statusConsumer?.close();
   await publisher?.close();
   await pool.end();
 });

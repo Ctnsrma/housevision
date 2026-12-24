@@ -19,8 +19,9 @@ Envelope (all events): `{ id (uuid), type, version, occurredAt (UTC ISO), produc
 | generation.cancelled | design | generation-worker (every instance) | designRequestId |
 | design.options_ready | design | notification | projectId, designIds |
 | design.version_saved | design | estimation, collab, ai, export | designId, versionId |
-| design.version_approved | collab | design, notification, export | versionId, reviewerId |
-| review.requested | collab | notification | versionId, reviewers |
+| design.version_approved | collab | design, project, notification, export | versionId, reviewerId (once, when every reviewer and the Owner approved; ADR-027) |
+| review.requested | collab | design, project, notification | versionId, reviewers (Owner included) |
+| review.closed | collab | design, project, notification | reviewId, versionId, outcome: changes_requested / superseded / cancelled (ADR-027) |
 | comment.added | collab | notification | threadId, mentions |
 | estimate.ready | estimation | notification, design | versionId, low/likely/high paise |
 | subscription.changed | billing | project, collab, ai, export, notification | userId, planId, entitlements |

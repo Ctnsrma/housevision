@@ -38,12 +38,28 @@ export async function listDesigns(db: Queryable, by: { requestId?: string; proje
 
 interface VersionRow {
   id: string; design_id: string; number: number; label: string | null; source: 'generated' | 'saved'; revision: number;
-  valid: boolean; hard_violations: number; created_by: string | null; created_at: Date;
+  valid: boolean; hard_violations: number; created_by: string | null; created_at: Date; approved_at: Date | null;
 }
 const versionSummary = (v: VersionRow) => ({
   id: v.id, designId: v.design_id, number: v.number, label: v.label, valid: v.valid, hardViolations: v.hard_violations,
   source: v.source, revision: v.revision, createdBy: v.created_by, createdAt: v.created_at.toISOString(),
+  approvedAt: v.approved_at?.toISOString() ?? null,
 });
+
+/** The label of the version design-svc saves on the first edit to a design under review (FR-COL-31). */
+export const EDITED_IN_REVIEW = 'Edited during review';
+
+/** The PG row and design.version_saved for a snapshot already in MongoDB. */
+async function insertVersion(tx: Queryable, v: { id: string; projectId: string; designId: string; label: string | null; revision: number; validation: { valid: boolean; violations: { severity: string }[] }; userId: string }) {
+  await tx.query('SELECT id FROM designs WHERE id = $1 FOR UPDATE', [v.designId]);
+  const hard = v.validation.violations.filter(x => x.severity === 'hard').length;
+  const { rows } = await tx.query<VersionRow>(
+    `INSERT INTO design_versions (id, design_id, number, label, source, revision, valid, hard_violations, created_by)
+     SELECT $1, $2, coalesce(max(number), 0) + 1, $3, 'saved', $4, $5, $6, $7 FROM design_versions WHERE design_id = $2
+     RETURNING *`, [v.id, v.designId, v.label, v.revision, v.validation.valid, hard, v.userId]);
+  await emit(tx, 'design.version_saved', { projectId: v.projectId, designId: v.designId, versionId: v.id }, v.userId);
+  return versionSummary(rows[0]);
+}
 export type VersionSummary = ReturnType<typeof versionSummary>;
 
 const totalArea = (l: Layout) => Math.round(l.floors.reduce((s, f) => s + f.rooms.reduce((a, r) => a + area(r), 0), 0) * 100) / 100;
@@ -125,7 +141,27 @@ export class DesignService {
     await this.d.pool.query(
       'UPDATE designs SET valid = $2, total_area = $3, head_revision = $4, scores = $5 WHERE id = $1 AND head_revision < $4',
       [designId, validation.valid, total, revision, JSON.stringify(scores)]);
-    return { revision, inverse: next.inverse, validation, scores, totalArea: total };
+    const versionSaved = await this.versionOnReviewEdit(user.userId, s.projectId, designId, next.layout, validation, revision);
+    return { revision, inverse: next.inverse, validation, scores, totalArea: total, ...(versionSaved ? { versionSaved } : {}) };
+  }
+
+  /**
+   * FR-COL-31: the first edit to a design under review saves a new version, which tells collab-svc to reset the review
+   * (design.version_saved). Claiming the watch row first makes it happen once. If saving fails, collab-svc still
+   * refuses approval, because it checks the design's revision when a decision is written.
+   */
+  private async versionOnReviewEdit(userId: string, projectId: string, designId: string, layout: Layout, validation: ReturnType<typeof evaluate>['validation'], revision: number) {
+    const claimed = await this.d.pool.query('DELETE FROM review_watch WHERE design_id = $1 RETURNING review_id', [designId]);
+    if (!claimed.rowCount) return undefined;
+    try {
+      const id = randomUUID();
+      await this.d.store.putVersion({ _id: id, designId, projectId, layout, validation, createdAt: new Date() });
+      const v = await inTransaction(this.d.pool, tx => insertVersion(tx, { id, projectId, designId, label: EDITED_IN_REVIEW, revision, validation, userId }));
+      return { id: v.id, number: v.number };
+    } catch (err) {
+      this.d.logger.error({ err, designId }, 'could not save the version for an edit during review');
+      return undefined;
+    }
   }
 
   /** Snapshot the working layout as an immutable version: MongoDB first, then the PG row and event (ADR-004). */
@@ -140,14 +176,7 @@ export class DesignService {
     return inTransaction(this.d.pool, async tx => {
       const again = await idempotent<VersionSummary>(tx, user.userId, idempotencyKey);
       if (again) return again; // the snapshot just written is an orphan, cleaned up by the periodic job (HLD 3)
-      await tx.query('SELECT id FROM designs WHERE id = $1 FOR UPDATE', [designId]);
-      const hard = h.validation.violations.filter(v => v.severity === 'hard').length;
-      const { rows } = await tx.query<VersionRow>(
-        `INSERT INTO design_versions (id, design_id, number, label, source, revision, valid, hard_violations, created_by)
-         SELECT $1, $2, coalesce(max(number), 0) + 1, $3, 'saved', $4, $5, $6, $7 FROM design_versions WHERE design_id = $2
-         RETURNING *`, [id, designId, label ?? null, h.revision, h.validation.valid, hard, user.userId]);
-      await emit(tx, 'design.version_saved', { projectId: s.projectId, designId, versionId: id }, user.userId);
-      const out = versionSummary(rows[0]);
+      const out = await insertVersion(tx, { id, projectId: s.projectId, designId, label: label ?? null, revision: h.revision, validation: h.validation, userId: user.userId });
       await remember(tx, user.userId, idempotencyKey, out);
       return out;
     });
@@ -189,5 +218,22 @@ export class DesignService {
          RETURNING *`, [projectId, designId, user.userId]);
       return { designId: rows[0].design_id, selectedBy: rows[0].selected_by, selectedAt: rows[0].selected_at.toISOString() };
     });
+  }
+}
+
+/** collab-svc's review events (ADR-027): which design is under review, and which version was approved. Idempotent. */
+export async function onReviewEvent(tx: Queryable, type: string, data: { projectId?: string; designId?: string; reviewId?: string; versionId: string }) {
+  if (type === 'review.requested') {
+    if (!data.projectId || !data.designId || !data.reviewId) return;
+    // One open review per project; a newer submission replaces the watch.
+    await tx.query(
+      `INSERT INTO review_watch (project_id, design_id, review_id, version_id) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (project_id) DO UPDATE SET design_id = EXCLUDED.design_id, review_id = EXCLUDED.review_id, version_id = EXCLUDED.version_id`,
+      [data.projectId, data.designId, data.reviewId, data.versionId]);
+  } else if (type === 'review.closed') {
+    await tx.query('DELETE FROM review_watch WHERE review_id = $1', [data.reviewId]);
+  } else if (type === 'design.version_approved') {
+    await tx.query('DELETE FROM review_watch WHERE version_id = $1', [data.versionId]);
+    await tx.query('UPDATE design_versions SET approved_at = coalesce(approved_at, now()), approved_review_id = coalesce(approved_review_id, $2) WHERE id = $1', [data.versionId, data.reviewId ?? null]);
   }
 }
