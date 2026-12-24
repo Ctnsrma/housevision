@@ -91,6 +91,8 @@ describe('api-gateway', () => {
     expect((await g.inject({ method: 'PUT', url: '/v1/projects/p1/selected-design', headers: auth })).json().detail).toBe('design service is not available');
     for (const url of ['/v1/projects/p1/estimates', '/v1/projects/p1/estimates/context', '/v1/projects/p1/prices/cement', '/v1/estimates/e1', '/v1/price-catalogs/current'])
       expect((await g.inject({ url, headers: auth })).json().detail, url).toBe('estimation service is not available');
+    for (const url of ['/v1/projects/p1/threads', '/v1/projects/p1/reviews', '/v1/threads/t1/comments', '/v1/reviews/r1/decisions'])
+      expect((await g.inject({ url, headers: auth })).json().detail, url).toBe('collab service is not available');
     for (const url of ['/v1/admin/audit', '/v1/admin/overview'])
       expect((await g.inject({ url, headers: auth })).json().detail, url).toBe('admin service is not available');
     expect((await g.inject({ url: '/v1/admin/users?q=ab', headers: auth })).statusCode).toBe(200); // identity

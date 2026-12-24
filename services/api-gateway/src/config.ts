@@ -12,6 +12,7 @@ export const configSchema = baseConfigSchema.extend({
   SITE_URL: optionalUrl,
   DESIGN_URL: optionalUrl,
   ESTIMATION_URL: optionalUrl,
+  COLLAB_URL: optionalUrl,
   ADMIN_URL: optionalUrl,
   /** Defaults to IDENTITY_URL + /.well-known/jwks.json */
   JWKS_URL: optionalUrl,

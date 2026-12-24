@@ -32,6 +32,11 @@ describe.skipIf(!env)('Increment 1 flow across the services', () => {
     if (r.status !== status) throw new Error(`expected ${status}, got ${r.status}: ${JSON.stringify(r.body)}`);
     return r.body;
   };
+  /** Events cross the broker, so read models catch up shortly after the call. */
+  const waitUntil = async (check: () => Promise<boolean>, ms = 15_000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 200))) if (await check()) return;
+    throw new Error('timed out waiting');
+  };
 
   it('takes a new user from sign-up to viewing generated designs', async () => {
     onTestFailed(() => { console.error(stack.logs()); });
@@ -141,6 +146,18 @@ describe.skipIf(!env)('Increment 1 flow across the services', () => {
     // The browser computes the same figure from the context and the same layout (FR-EST-27).
     const live = estimate(edited.head.layout, ctx.inputs, ctx.catalog, { userPrices: ctx.userPrices, budget: ctx.budget, asOf: ctx.asOf, contingencyPct: 10 });
     expect(live.total).toEqual(priced.result.total);
+
+    // Comment on the plan, submit the priced version for review and approve it as the only reviewer (FR-COL, ADR-027).
+    const thread = ok(await call('POST', `/v1/projects/${P}/threads`, { token: at, key: randomUUID(), body: {
+      designId: best.id, anchor: { floor: 0, x: 10, y: 10, elementId: bedrooms[0].id, view: 'plan' }, body: 'Bigger window here?', mentions: [] } }), 201);
+    ok(await call('POST', `/v1/threads/${thread.id}/resolve`, { token: at }));
+    const review = ok(await call('POST', `/v1/projects/${P}/reviews`, { token: at, key: randomUUID(), body: { designId: best.id, versionId: version.id, reviewers: [] } }), 201);
+    const status = async () => ok(await call('GET', `/v1/projects/${P}`, { token: at })).status as string;
+    await waitUntil(async () => (await status()) === 'in_review');
+    ok(await call('POST', `/v1/reviews/${review.id}/decisions`, { token: at, body: { decision: 'approve' } }), 201);
+    expect(ok(await call('GET', `/v1/reviews/${review.id}`, { token: at })).status).toBe('approved');
+    await waitUntil(async () => (await status()) === 'approved');
+    await waitUntil(async () => ok(await call('GET', `/v1/designs/${best.id}/versions`, { token: at })).items.find((v: { id: string }) => v.id === version.id).approvedAt != null);
 
     // Another user sees none of it (FR-PRJ: membership checked by each service).
     const stranger = `it-${randomUUID().slice(0, 8)}@example.test`;

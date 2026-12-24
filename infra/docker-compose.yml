@@ -121,6 +121,23 @@ services:
       project-svc: { condition: service_started }
       site-svc: { condition: service_started }
       design-svc: { condition: service_started }
+  collab-svc:
+    build: { context: .., dockerfile: services/collab-svc/Dockerfile }
+    profiles: [services]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://hv:hv_dev_only@postgres:5432/housevision_collab
+      AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
+      JWKS_URL: http://identity-svc:4001/.well-known/jwks.json
+      PROJECT_URL: http://project-svc:4002
+      DESIGN_URL: http://design-svc:4004
+    ports: ["${HV_COLLAB_PORT:-4008}:4008"]
+    depends_on:
+      postgres-databases: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      identity-svc: { condition: service_started }
+      project-svc: { condition: service_started }
+      design-svc: { condition: service_started }
   admin-bff:
     build: { context: .., dockerfile: services/admin-bff/Dockerfile }
     profiles: [services]
@@ -153,6 +170,7 @@ services:
       SITE_URL: http://site-svc:4003
       DESIGN_URL: http://design-svc:4004
       ESTIMATION_URL: http://estimation-svc:4006
+      COLLAB_URL: http://collab-svc:4008
       ADMIN_URL: http://admin-bff:4007
       REDIS_URL: redis://redis:6379
       CORS_ORIGINS: http://localhost:5173
@@ -163,6 +181,7 @@ services:
       site-svc: { condition: service_started }
       design-svc: { condition: service_started }
       estimation-svc: { condition: service_started }
+      collab-svc: { condition: service_started }
       admin-bff: { condition: service_started }
       redis: { condition: service_healthy }
   web:
