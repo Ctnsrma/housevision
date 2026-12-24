@@ -13,6 +13,7 @@ import { createHttpEstimationClient } from './estimation-client.js';
 import { GenerationService } from './requests.js';
 import { DesignService } from './designs.js';
 import { eventHandler, BINDINGS } from './consumers.js';
+import { createRedisLivePublisher } from './live.js';
 
 const config = readConfig();
 const logger = createLogger({ service: config.SERVICE_NAME, level: config.LOG_LEVEL });
@@ -21,8 +22,10 @@ const applied = await runMigrations(pool, fileURLToPath(new URL('../migrations/'
 if (applied.length) logger.info({ applied }, 'migrations applied');
 const store = await LayoutStore.connect(config.MONGO_URL, config.MONGO_DB);
 
+const live = config.REDIS_URL ? createRedisLivePublisher(config.REDIS_URL) : undefined;
+if (!live) logger.warn('REDIS_URL not set: edits save, but others viewing the design see them only on reload');
 const deps: Deps = {
-  pool, logger, store, config,
+  pool, logger, store, config, live,
   membership: createHttpMembershipClient(config.PROJECT_URL, config.UPSTREAM_TIMEOUT_MS),
   site: createHttpSiteClient(config.SITE_URL, config.UPSTREAM_TIMEOUT_MS),
   estimation: createHttpEstimationClient(config.ESTIMATION_URL, config.UPSTREAM_TIMEOUT_MS, logger),
@@ -52,6 +55,7 @@ await startHttpApp(app, config.PORT, async () => {
   await consumer?.close();
   relay?.stop();
   await publisher?.close();
+  await live?.close();
   await store.close();
   await pool.end();
 });

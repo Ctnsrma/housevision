@@ -7,10 +7,10 @@ Envelope (all events): `{ id (uuid), type, version, occurredAt (UTC ISO), produc
 | user.updated | identity | project, collab | userId, displayName |
 | user.deletion.requested | identity | all | userId |
 | project.created | project | site, notification | projectId, ownerId, region |
-| member.added / member.removed / member.role_changed | project | design, collab, ai, estimation, realtime | projectId, userId, role |
-| project.archived | project | design, export | projectId |
-| project.deleted | project | design, export, collab, notification | projectId, purgeAt (in trash; purged after) |
-| project.restored | project | design, export, collab | projectId, from (archive/trash) |
+| member.added / member.removed / member.role_changed | project | design, collab, ai, estimation, realtime (pushes them; closes a removed member's sockets) | projectId, userId, role |
+| project.archived | project | design, export, realtime | projectId |
+| project.deleted | project | design, export, collab, notification, realtime | projectId, purgeAt (in trash; purged after) |
+| project.restored | project | design, export, collab, realtime | projectId, from (archive/trash) |
 | requirement.version_saved | site | design | projectId, reqVersionId, version, complete, supersedes |
 | generation.requested (JOB) | design | generation-worker | designRequestId, reqVersionId, ruleSetVersion, priceSnapshotId, seed, input, cost (catalog + inputs + budget, ADR-026) |
 | generation.completed | generation-worker | design | designRequestId, candidates[] |
@@ -18,17 +18,18 @@ Envelope (all events): `{ id (uuid), type, version, occurredAt (UTC ISO), produc
 | generation.progress | generation-worker | design | designRequestId, generation, generations, feasible (ephemeral, ≤ 1/s per job) |
 | generation.cancelled | design | generation-worker (every instance) | designRequestId |
 | design.options_ready | design | notification | projectId, designIds |
-| design.version_saved | design | estimation, collab, ai, export | designId, versionId |
-| design.version_approved | collab | design, project, notification, export | versionId, reviewerId (once, when every reviewer and the Owner approved; ADR-027) |
-| review.requested | collab | design, project, notification | versionId, reviewers (Owner included) |
-| review.closed | collab | design, project, notification | reviewId, versionId, outcome: changes_requested / superseded / cancelled (ADR-027) |
-| comment.added | collab | notification | threadId, mentions |
+| design.version_saved | design | estimation, collab, ai, export, realtime | designId, versionId |
+| design.version_approved | collab | design, project, notification, export, realtime | versionId, reviewerId (once, when every reviewer and the Owner approved; ADR-027) |
+| review.requested | collab | design, project, notification, realtime | versionId, reviewers (Owner included) |
+| review.closed | collab | design, project, notification, realtime | reviewId, versionId, outcome: changes_requested / superseded / cancelled (ADR-027) |
+| comment.added | collab | notification, realtime | threadId, mentions |
 | estimate.ready | estimation | notification, design | versionId, low/likely/high paise |
 | subscription.changed | billing | project, collab, ai, export, notification | userId, planId, entitlements |
 | payment.failed | billing | notification | userId |
 | export.requested (JOB) | design/export API | export-worker | versionId, format |
 | export.ready | export-worker | notification | exportId, url (signed) |
 | share_link.revoked | project | realtime, export | linkId |
+| live change (Redis `rt:design:<id>`, not the broker) | design | realtime | designId, revision, command, actorId, clientId: ephemeral, one per saved command (ADR-028) |
 | admin.action | identity, site, estimation | admin-bff (permanent audit log, FR-ADM-03) | action, target, summary, before, after; actor = the admin |
 
 Synchronous calls (REST): gateway → services; design → site (rules, cached); collab → design (version exists + hard constraints pass, at approval); sensitive actions → project (not the replica). Timeouts 2 s default, retries with jitter only on idempotent calls, circuit breaker around site/ai/billing.

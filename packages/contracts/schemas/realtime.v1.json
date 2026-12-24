@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/schemas/realtime.v1.json",
+  "title": "realtime-gateway messages (ADR-028)",
+  "description": "JSON text frames on the WebSocket at /realtime, and the live-change message design-svc publishes on Redis. Live messages are ephemeral: a client that misses one sees a gap in revisions and reloads the design. Edits never travel here; they are commands to design-svc.",
+  "$defs": {
+    "uuid": { "type": "string", "format": "uuid" },
+    "token": { "type": "string", "minLength": 20, "maxLength": 4096 },
+    "clientId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$", "description": "One editing session (a browser tab); echoes of its own changes are ignored by it." },
+    "elementId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+
+    "client": {
+      "description": "Browser to gateway. The first frame must be hello; auth renews the token before it expires.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["type", "token"], "properties": { "type": { "const": "hello" }, "token": { "$ref": "#/$defs/token" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "token"], "properties": { "type": { "const": "auth" }, "token": { "$ref": "#/$defs/token" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "designId"], "properties": { "type": { "const": "join" }, "designId": { "$ref": "#/$defs/uuid" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "designId"], "properties": { "type": { "const": "leave" }, "designId": { "$ref": "#/$defs/uuid" } } },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "designId", "selection"],
+          "description": "What this member has selected, shown to the others with their name and colour (FR-COL-16).",
+          "properties": { "type": { "const": "select" }, "designId": { "$ref": "#/$defs/uuid" }, "selection": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,64}$" }, "floor": { "type": "integer", "minimum": 0, "maximum": 3 } }
+        },
+        { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "ping" } } }
+      ]
+    },
+
+    "viewer": {
+      "type": "object", "additionalProperties": false, "required": ["connId", "userId", "role", "selection"],
+      "properties": {
+        "connId": { "type": "string" },
+        "userId": { "$ref": "#/$defs/uuid" },
+        "role": { "enum": ["owner", "architect", "designer", "technician", "viewer"] },
+        "selection": { "type": ["string", "null"] },
+        "floor": { "type": "integer" }
+      }
+    },
+
+    "liveChange": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "projectId", "designId", "revision", "command", "actorId"],
+      "description": "A command design-svc saved, published on Redis channel rt:design:<designId> right after the save (not through the outbox: NFR-PERF-08). revision is the head after it.",
+      "properties": {
+        "type": { "const": "change" },
+        "projectId": { "$ref": "#/$defs/uuid" },
+        "designId": { "$ref": "#/$defs/uuid" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "command": { "$ref": "command.v1.json" },
+        "actorId": { "$ref": "#/$defs/uuid" },
+        "clientId": { "$ref": "#/$defs/clientId" },
+        "at": { "type": "string", "format": "date-time" }
+      }
+    },
+
+    "server": {
+      "description": "Gateway to browser.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["type", "connId"], "properties": { "type": { "const": "ready" }, "connId": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "designId", "projectId"], "properties": { "type": { "const": "joined" }, "designId": { "$ref": "#/$defs/uuid" }, "projectId": { "$ref": "#/$defs/uuid" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "designId", "viewers"], "properties": { "type": { "const": "presence" }, "designId": { "$ref": "#/$defs/uuid" }, "viewers": { "type": "array", "items": { "$ref": "#/$defs/viewer" } } } },
+        { "$ref": "#/$defs/liveChange" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "name", "projectId"],
+          "description": "A project event the page should refresh for (versions, reviews, comments, roles).",
+          "properties": { "type": { "const": "event" }, "name": { "type": "string" }, "projectId": { "$ref": "#/$defs/uuid" }, "designId": { "$ref": "#/$defs/uuid" } }
+        },
+        { "type": "object", "additionalProperties": false, "required": ["type", "message"], "properties": { "type": { "const": "error" }, "message": { "type": "string" }, "designId": { "$ref": "#/$defs/uuid" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "pong" } } }
+      ]
+    }
+  }
+}

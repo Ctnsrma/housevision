@@ -8,6 +8,10 @@ import type { SiteClient } from './site-client.js';
 import type { EstimationClient } from './estimation-client.js';
 import type { Config } from './config.js';
 
+/** A saved command, for the people viewing the design (schemas/realtime.v1.json#/$defs/liveChange). */
+export interface LiveChange { type: 'change'; projectId: string; designId: string; revision: number; command: unknown; actorId: string; clientId?: string; at: string }
+export interface LivePublisher { publish(change: LiveChange): Promise<void> }
+
 export interface Deps {
   pool: TxPool & Queryable;
   logger: Logger;
@@ -16,6 +20,8 @@ export interface Deps {
   /** Optional: without it, generation scores budget by wall length. */
   estimation?: EstimationClient;
   store: LayoutStore;
+  /** Optional: publishes each saved command for realtime-gateway (ADR-028). Never fails an edit. */
+  live?: LivePublisher;
   config: Pick<Config, 'GENERATION_DAILY_LIMIT' | 'GENERATION_TIMEOUT_S'>;
 }
 

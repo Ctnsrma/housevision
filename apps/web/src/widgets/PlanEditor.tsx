@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import {
   apply, envelope, itemType, sideLine, SIDES, type Command, type EditLayer, type EvaluationContext, type Floor, type Room, type Side,
 } from '@housevision/design-engine';
@@ -32,6 +32,8 @@ interface Drag { kind: DragKind; id: string; side?: Side; startX: number; startY
 export interface PlanEditorProps {
   session: EditSession; state: SessionState; context: EvaluationContext; rights: EditRights;
   level: number; selected: string | null; onSelect: (id: string | null) => void;
+  /** Drawn on top, not interactive: other people's selections (FR-COL-16). */
+  overlay?: (Y: (y: number) => number) => ReactNode;
 }
 
 const alongX = (s: Side) => s === 'front' || s === 'rear';
@@ -40,7 +42,7 @@ const alongX = (s: Side) => s === 'front' || s === 'rear';
  * The 2D editor (FR-EDT-10..31, 34, 36). A gesture becomes one engine command: while dragging, its result is only
  * previewed; letting go applies it. Everything also works from the keyboard, the side panel and the command line.
  */
-export function PlanEditor({ session, state, context, rights, level, selected, onSelect }: PlanEditorProps) {
+export function PlanEditor({ session, state, context, rights, level, selected, onSelect, overlay }: PlanEditorProps) {
   const { layout } = state;
   const floor = layout.floors.find(f => f.level === level) ?? layout.floors[0];
   const svg = useRef<SVGSVGElement>(null);
@@ -350,6 +352,7 @@ export function PlanEditor({ session, state, context, rights, level, selected, o
             </g>
           )}
           {dimensions && shows('structure') && <OverallDimensions floor={shownFloor} Y={Y} />}
+          {overlay?.(Y)}
           <text x={width / 2} y={depth + 2.2} className="road-label" textAnchor="middle" fontSize={1.4}>Front</text>
         </svg>
         <p className="hint" role="status">

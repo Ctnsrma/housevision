@@ -5,6 +5,6 @@ Read models: membership (from project-svc) in design/collab/ai/estimation; entit
 
 Design aggregate across stores: (1) write immutable version doc to Mongo; (2) one PG transaction inserts DESIGN_VERSION + outbox row; (3) orphan Mongo docs are cleaned by a periodic job. PG row is the truth.
 
-Consistency: strong inside a service, eventual between services; approvals strong in collab-svc and checked against design-svc at write time; CRDT for live edits.
+Consistency: strong inside a service, eventual between services; approvals strong in collab-svc and checked against design-svc at write time; live edits are server-ordered commands, rebased when they touch other elements and pushed through realtime-gateway (ADR-028).
 Retention: soft-delete projects 30 days then purge; `user.deletion.requested` fan-out for DPDP; daily backups + PITR for ledger and design metadata; share tokens/passwords hashed only.
 See ADR-003 for revocation.

@@ -5,6 +5,8 @@ import { FOCUS_LABEL, FloorPlan, getDesign, itemNames, saveVersion, sendCommand,
 import { useMembers, useProject, type Project } from '../entities/project';
 import { anchorPoint, useThreads, type Thread } from '../entities/collab';
 import { useMe } from '../entities/user';
+import { useLive } from '../features/live/useLive';
+import { LivePresence, RemoteSelections } from '../widgets/LivePresence';
 import { explain } from '../features/edit-design/explain';
 import { editRights, type EditRights } from '../features/edit-design/permissions';
 import { EditSession } from '../features/edit-design/session';
@@ -41,8 +43,8 @@ function useEditSession(design: Design, onReviewReset: (version: number) => void
   const [session] = useState(() => {
     const key = ['design', design.id];
     return new EditSession(design.head, design.context, {
-      send: async (base, command) => {
-        const r = await sendCommand(design.id, base, command);
+      send: async (base, command, clientId) => {
+        const r = await sendCommand(design.id, base, command, clientId);
         // The first edit while the design is in review saves a version, which withdraws the review (FR-COL-31, ADR-027).
         if (r.versionSaved) {
           reset.current(r.versionSaved.number);
@@ -92,6 +94,29 @@ function Workspace({ design: d, project, rights }: { design: Design; project: Pr
   const pins = useMemo(() => new Map(open.map((t, k) => [t.id, k + 1])), [open]);
   const [focus, setFocus] = useState<string | null>(null);
   const plan = useRef<HTMLDivElement>(null);
+  // Live collaboration (ADR-028): others' saved changes, who is here and what they selected.
+  const qc = useQueryClient();
+  const [removed, setRemoved] = useState<string>();
+  const live = useLive(d.id, {
+    onChange: c => session.remote(c),
+    onEvent: name => {
+      const refresh = (...keys: unknown[][]) => { for (const queryKey of keys) void qc.invalidateQueries({ queryKey }); };
+      if (name.startsWith('design.version_')) refresh(['versions', d.id], ['reviews', d.projectId], ['project', d.projectId]);
+      else if (name.startsWith('review.')) refresh(['reviews', d.projectId], ['project', d.projectId]);
+      else if (name === 'comment.added') refresh(['threads', d.projectId]);
+      else if (name.startsWith('member.')) refresh(['members', d.projectId], ['project', d.projectId]);
+      else if (name.startsWith('project.')) refresh(['project', d.projectId]);
+    },
+    onError: message => { setRemoved(message); void qc.invalidateQueries({ queryKey: ['project', d.projectId] }); },
+  });
+  const { select } = live;
+  // Someone who joined the project after the member list was loaded: fetch it again to show their name.
+  const membersLoaded = members.length > 0;
+  const unknown = membersLoaded && live.viewers.some(v => !members.some(m => m.userId === v.userId));
+  useEffect(() => { if (unknown) void qc.invalidateQueries({ queryKey: ['members', d.projectId] }); }, [unknown, qc, d.projectId]);
+  useEffect(() => { select(selected, level); }, [select, selected, level]);
+  const others = (Y: (y: number) => number) => <RemoteSelections layout={layout} level={level} viewers={live.viewers} me={me} members={members} Y={Y} />;
+
   const showThread = (t: Thread) => {
     setView('plan'); setLevel(t.anchor.floor); setFocus(t.id);
     plan.current?.scrollIntoView?.({ block: 'nearest' });
@@ -117,6 +142,9 @@ function Workspace({ design: d, project, rights }: { design: Design; project: Pr
           </Button>
         )}
       </div>
+      <LivePresence status={live.status} reason={live.reason} viewers={live.viewers} members={members} me={me} />
+      {removed && <Alert>{removed}</Alert>}
+      {state.notice && !active && <Alert tone="warning">{state.notice}</Alert>}
       {reviewReset !== undefined && (
         <Alert tone="info" title="The review was withdrawn">
           This design was in review, so your edit was saved as version {reviewReset} (“Edited during review”) and reviewers no longer see the old version. The Owner can ask for a review again.
@@ -145,11 +173,11 @@ function Workspace({ design: d, project, rights }: { design: Design; project: Pr
         )}
         <div className={active ? 'editor-layout' : 'two-col'}>
           {active
-            ? <PlanEditor session={session} state={state} context={d.context} rights={rights} level={level} selected={selected} onSelect={setSelected} />
+            ? <PlanEditor session={session} state={state} context={d.context} rights={rights} level={level} selected={selected} onSelect={setSelected} overlay={others} />
             : (
               <div ref={plan}><Card>
                 <FloorPlan layout={layout} level={level} names={names}>
-                  {Y => open.filter(t => t.anchor.floor === level).map(t => {
+                  {Y => <>{others(Y)}{open.filter(t => t.anchor.floor === level).map(t => {
                     const at = anchorPoint(layout, t.anchor);
                     // A room's label sits at its centre: put the pin just above it so both stay readable.
                     const room = !at.removed && layout.floors.find(f => f.level === level)?.rooms.find(r => r.id === t.anchor.elementId);
@@ -160,7 +188,7 @@ function Workspace({ design: d, project, rights }: { design: Design; project: Pr
                         <text x={at.x} y={Y(at.y)} textAnchor="middle" dominantBaseline="central" fontSize={1.2}>{pins.get(t.id)}</text>
                       </g>
                     );
-                  })}
+                  })}</>}
                 </FloorPlan>
                 {open.some(t => t.anchor.floor === level) && <p className="hint">Numbered circles are open comments; a dashed one is about an item that was removed.</p>}
               </Card></div>

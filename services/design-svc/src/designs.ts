@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { validateCommand } from '@housevision/contracts';
 import {
-  apply, area, designChecks, evaluate, metrics, priorityWeights, CommandError, type Command, type EvaluationContext, type Layout, type Priority,
+  apply, area, designChecks, evaluate, metrics, priorityWeights, rebase, rewind, CommandError, type Command, type EvaluationContext, type Layout, type Priority,
 } from '@housevision/design-engine';
 import {
   inTransaction, authorize, notFound, validationFailed, ProblemError, type AuthUser, type Queryable,
@@ -112,7 +112,7 @@ export class DesignService {
    * The one edit path (FR-EDT-13..18): shape check, layer permission, engine apply, engine validate, then a
    * compare-and-set on the revision. The inverse goes back to the client, which undoes by sending it (FR-EDT-19).
    */
-  async command(user: AuthUser, token: string, designId: string, baseRevision: number, raw: unknown) {
+  async command(user: AuthUser, token: string, designId: string, baseRevision: number, raw: unknown, clientId?: string) {
     const s = await this.design(designId);
     const m = authorize(await this.d.membership.get(s.projectId, token), { writable: true });
     const shape = validateCommand(raw);
@@ -120,29 +120,56 @@ export class DesignService {
     const cmd = raw as Command;
     authorizeCommand(m.role, cmd);
 
-    const h = await this.head(designId);
-    if (h.revision !== baseRevision) throw new ProblemError(409, 'conflict', 'Conflict', `the layout changed; current revision is ${h.revision}`);
-    let next: ReturnType<typeof apply>;
-    try {
-      next = apply(h.layout, cmd);
-    } catch (e) {
+    // Compare-and-set; when someone saves in between, the command is rebased again on what they saved (ADR-028).
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { head: h, next } = await this.onHead(designId, baseRevision, cmd);
+      authorizeChange(m.role, h.layout, next.layout);
+      const { validation, scores } = evaluate(next.layout, await this.context(s));
+      if (!await this.d.store.updateHead(designId, h.revision, next.layout, validation, { command: cmd, inverse: next.inverse, actorId: user.userId })) continue;
+      const revision = h.revision + 1, total = totalArea(next.layout);
+      // Index only; a late writer never overwrites a newer revision's flag.
+      await this.d.pool.query(
+        'UPDATE designs SET valid = $2, total_area = $3, head_revision = $4, scores = $5 WHERE id = $1 AND head_revision < $4',
+        [designId, validation.valid, total, revision, JSON.stringify(scores)]);
+      this.publishLive({ type: 'change', projectId: s.projectId, designId, revision, command: cmd, actorId: user.userId, ...(clientId ? { clientId } : {}), at: new Date().toISOString() });
+      const versionSaved = await this.versionOnReviewEdit(user.userId, s.projectId, designId, next.layout, validation, revision);
+      return {
+        revision, inverse: next.inverse, validation, scores, totalArea: total,
+        ...(h.revision !== baseRevision ? { rebased: true } : {}), ...(versionSaved ? { versionSaved } : {}),
+      };
+    }
+    throw new ProblemError(409, 'conflict', 'Conflict', 'the layout is changing too quickly; reload and try again');
+  }
+
+  /**
+   * The current head and the command applied to it. A command made on an older revision is rebased when it touches
+   * other elements than what was saved since (FR-COL-17); otherwise 409, and the client reloads.
+   */
+  private async onHead(designId: string, baseRevision: number, cmd: Command) {
+    const refused = (e: unknown): never => {
       if (e instanceof CommandError) throw new ProblemError(422, 'command-rejected', 'Command rejected', e.message, [{ path: '/command', message: `${e.code}: ${e.message}` }]);
       throw e;
+    };
+    const h = await this.head(designId);
+    if (h.revision === baseRevision) {
+      try { return { head: h, next: apply(h.layout, cmd) }; } catch (e) { return refused(e); }
     }
-    authorizeChange(m.role, h.layout, next.layout);
-    const { validation, scores } = evaluate(next.layout, await this.context(s));
-    const ok = await this.d.store.updateHead(designId, baseRevision, next.layout, validation, { command: cmd, inverse: next.inverse, actorId: user.userId });
-    if (!ok) {
-      const now = await this.head(designId);
-      throw new ProblemError(409, 'conflict', 'Conflict', `the layout changed; current revision is ${now.revision}`);
-    }
-    const revision = baseRevision + 1, total = totalArea(next.layout);
-    // Index only; a late writer never overwrites a newer revision's flag.
-    await this.d.pool.query(
-      'UPDATE designs SET valid = $2, total_area = $3, head_revision = $4, scores = $5 WHERE id = $1 AND head_revision < $4',
-      [designId, validation.valid, total, revision, JSON.stringify(scores)]);
-    const versionSaved = await this.versionOnReviewEdit(user.userId, s.projectId, designId, next.layout, validation, revision);
-    return { revision, inverse: next.inverse, validation, scores, totalArea: total, ...(versionSaved ? { versionSaved } : {}) };
+    const conflict = (why: string) => new ProblemError(409, 'conflict', 'Conflict', `${why}; current revision is ${h.revision}`);
+    if (baseRevision > h.revision) throw conflict(`revision ${baseRevision} does not exist`);
+    const full = await this.d.store.getHeadWithLog(designId);
+    if (!full) throw new ProblemError(500, 'internal', 'Internal error', 'design layout is missing');
+    const missed = full.log.filter(e => e.revision > baseRevision);
+    if (missed.length !== full.revision - baseRevision) throw conflict('the layout changed too much since your revision');
+    const base = rewind(full.layout, missed.map(e => e.inverse));
+    try { apply(base, cmd); } catch (e) { refused(e); }
+    const r = rebase(base, full.layout, cmd);
+    if (!r.ok) throw conflict(r.reason === 'overlap' ? `someone else changed the same ${r.elements.map(k => k.split(':')[0]).join(', ')} since revision ${baseRevision}` : `your change no longer applies: ${r.error.message}`);
+    return { head: full as typeof h, next: r.result };
+  }
+
+  /** Live update for realtime-gateway: fire and forget, never fails or delays the edit (ADR-028). */
+  private publishLive(change: Parameters<NonNullable<Deps['live']>['publish']>[0]) {
+    this.d.live?.publish(change).catch(err => this.d.logger.warn({ err, designId: change.designId }, 'could not publish the live change'));
   }
 
   /**

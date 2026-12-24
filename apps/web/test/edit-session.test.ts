@@ -87,7 +87,7 @@ describe('edit session (FR-EDT-18, 19, 38, 42)', () => {
     s.head = { revision: 5, layout: apply(layout, move(12)).layout };
     e.execute(move(7));
     await vi.advanceTimersByTimeAsync(2000);
-    expect(e.getState()).toMatchObject({ revision: 5, notice: expect.stringMatching(/changed somewhere else/) });
+    expect(e.getState()).toMatchObject({ revision: 5, notice: expect.stringMatching(/changed the same thing/) });
     expect(e.getState().layout.floors[0].rooms[0].x).toBe(12);
   });
 

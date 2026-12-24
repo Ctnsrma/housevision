@@ -1,5 +1,5 @@
 # web
-The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query for server state, Zustand for client state, and Feature-Sliced Design (HLD 5). Decisions: ADR-016 (shell), ADR-017 (3D viewer), ADR-021 (plan editor), ADR-022 (cost), ADR-023 (admin console), ADR-024 (two-factor), ADR-025 (editor, second part), ADR-027 (comments and reviews).
+The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query for server state, Zustand for client state, and Feature-Sliced Design (HLD 5). Decisions: ADR-016 (shell), ADR-017 (3D viewer), ADR-021 (plan editor), ADR-022 (cost), ADR-023 (admin console), ADR-024 (two-factor), ADR-025 (editor, second part), ADR-027 (comments and reviews), ADR-028 (live collaboration).
 
 | Area | Routes | Requirements |
 |---|---|---|
@@ -11,6 +11,7 @@ The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query fo
 | Design | `/designs/:id`: plan per floor, scores, the engine's checks | FR-GEN-24, 26 |
 | Plan editor | `/designs/:id`, **Edit design**: move and resize rooms, slide doors and windows, door, window and staircase types, snapping, ortho mode, dimensions, six layers to show or lock, box select, measure tool, notes, furniture, electrical and plumbing from a library, a typed command line (HELP lists it), undo and redo, materials, live checks, save a version | FR-EDT-09..36, 38..43, 46 |
 | Versions | `/designs/:id`, side column: saved versions; compare any two (in words and on the plan) and restore one as an undoable edit | FR-EDT-44, 45 |
+| Live | `/designs/:id`: who is viewing (names, roles, colours) and whether changes arrive live; others' selections outlined on the plan with their name; their saved changes appear without a reload; your undo reverses only your changes; edits made while disconnected are kept and saved on top of others' when you are back | FR-COL-14..19 |
 | Comments | `/designs/:id`, side column: comments about the floor or one element (the plan selection is offered), numbered pins on the plan that follow their element or are dashed when it was removed, replies, mentions picked from the members, resolve and reopen, filters by status, author and floor | FR-COL-21..25, 27 |
 | Review | `/designs/:id`, side column: the Owner submits the plan as it is now (saved as a version) or a saved version and chooses reviewers; each reviewer approves or asks for changes with a comment; the outcome, an Approved badge on the version, and a notice when an edit withdrew the review | FR-COL-28..32 |
 | Cost | `/designs/:id`: live cost of the plan on screen, budget check, cost by stage, save an estimate; `/estimates/:id`: every line with its arithmetic, own prices, estimate again; `/estimates/compare?from=&to=`: what changed between two estimates, put down to the design, prices or the contingency setting; suggested materials while editing | FR-EST-05, 09, 10, 12..19, 21..27 |
@@ -22,12 +23,13 @@ Layers in `src/`:
 - `pages`: one per route.
 - `widgets`: header, requirement and site forms, options gallery, `PlanEditor` with `PlanProperties`, `CommandLine` and `ComponentLibrary`, `VersionHistory`, `CommentsPanel`, `ReviewPanel`, `CostPanel`, `MaterialSuggestions`, `Viewer3D` (lazy-loaded).
 - `features/auth`: sign-in and account flows.
-- `features/edit-design`: the editing session (apply, queue, save, undo), gestures to commands (snapping, shared walls), role rights, plain-language checks. No React in here.
+- `features/live`: the tab's one WebSocket to realtime-gateway (`LiveClient`: hello, token renewal, reconnect and join again) and `useLive`.
+- `features/edit-design`: the editing session (apply, queue, save, undo, others' changes applied live, catching up after a rebase), gestures to commands (snapping, shared walls), role rights, plain-language checks. No React in here.
 - `entities`: user, project, requirement (form model), design (API hooks, `FloorPlan`, `model3d`: layout to 3D boxes), estimate (API hooks), collab (comment and review hooks, `anchorPoint`), admin (API hooks, `adminAccess`).
 - `shared`: API client, session, UI primitives, formatting.
 
 Rules worth knowing:
-- **Same-origin API.** The app calls `/v1/...` on its own origin. Vite proxies that path to the gateway in development (`GATEWAY_URL`, default http://localhost:4000), and nginx does so in the image. No CORS is involved.
+- **Same-origin API.** The app calls `/v1/...` on its own origin. Vite proxies that path to the gateway in development (`GATEWAY_URL`, default http://localhost:4000), and nginx does so in the image. The WebSocket `/realtime` goes the same way to realtime-gateway (`REALTIME_URL`, default ws://localhost:4009). No CORS is involved.
 - **Session (ADR-016):**
   - The access token is kept in memory only. The refresh token is kept in `localStorage`, so a reload stays signed in.
   - Refresh tokens are single-use, so a refresh happens once at a time within a tab (single-flight) and across tabs (Web Locks).

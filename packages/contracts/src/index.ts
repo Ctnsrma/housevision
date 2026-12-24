@@ -71,6 +71,9 @@ ajv.addSchema(loadSchema('layout.v1.json'));
 ajv.addSchema(loadSchema('command.v1.json'));
 const layoutValidator = ajv.getSchema('https://housevision.dev/contracts/schemas/layout.v1.json')!;
 const commandValidator = ajv.getSchema('https://housevision.dev/contracts/schemas/command.v1.json')!;
+ajv.addSchema(loadSchema('realtime.v1.json'));
+const RT = 'https://housevision.dev/contracts/schemas/realtime.v1.json#/$defs/';
+const realtimeValidators = { client: ajv.getSchema(RT + 'client')!, server: ajv.getSchema(RT + 'server')!, liveChange: ajv.getSchema(RT + 'liveChange')! };
 
 /** Shape check for a layout document. Design validity is the design-engine's job (validate()). */
 export function validateLayoutDocument(doc: unknown): ValidationResult {
@@ -79,4 +82,10 @@ export function validateLayoutDocument(doc: unknown): ValidationResult {
 /** Shape check for an edit command before it reaches the engine. */
 export function validateCommand(cmd: unknown): ValidationResult {
   return commandValidator(cmd) ? { ok: true } : { ok: false, errors: fmt('command', commandValidator.errors) };
+}
+
+/** Shape check for a realtime-gateway frame or a live change on Redis (schemas/realtime.v1.json, ADR-028). */
+export function validateRealtime(kind: 'client' | 'server' | 'liveChange', msg: unknown): ValidationResult {
+  const v = realtimeValidators[kind];
+  return v(msg) ? { ok: true } : { ok: false, errors: fmt(kind, v.errors) };
 }

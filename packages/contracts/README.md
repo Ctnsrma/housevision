@@ -19,6 +19,7 @@ validateEvent(incoming); // { ok: true } | { ok: false, errors }
 ## Documents (`schemas/`)
 - `layout.v1.json`: the layout document (design-engine `types.ts`). A bathroom's optional `attachedTo` names its bedroom.
 - `command.v1.json`: the edit commands, the one edit path (ADR-012).
+- `realtime.v1.json`: realtime-gateway's WebSocket frames, and the live change design-svc publishes on Redis (ADR-028). `validateRealtime('client' | 'server' | 'liveChange', msg)`.
 - These check shape only. Whether a design is valid is decided by the design-engine.
 - `validateLayoutDocument(doc)` and `validateCommand(cmd)` return the same result shape as `validateEvent`.
 

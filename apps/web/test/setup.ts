@@ -16,3 +16,15 @@ afterEach(() => {
 
 // jsdom may lack PointerEvent; without it Testing Library drops the button and coordinates of pointer events.
 globalThis.PointerEvent ??= class extends MouseEvent {} as unknown as typeof PointerEvent;
+
+// Pages open a live connection (ADR-028). By default it never connects in tests; live tests install their own.
+class InertWebSocket extends EventTarget {
+  static readonly CONNECTING = 0; static readonly OPEN = 1; static readonly CLOSING = 2; static readonly CLOSED = 3;
+  readyState = 0;
+  onopen = null; onmessage = null; onclose = null; onerror = null;
+  constructor(readonly url: string) { super(); }
+  send() { /* never connects */ }
+  close() { this.readyState = 3; }
+}
+globalThis.WebSocket = InertWebSocket as unknown as typeof WebSocket;
+afterEach(async () => { (await import('../src/features/live/client')).resetLiveClient(); });

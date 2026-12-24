@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { generateKeyPair, SignJWT } from 'jose';
-import { createEvent, validateEvent, type EventEnvelope } from '@housevision/contracts';
+import { createEvent, validateEvent, validateRealtime, type EventEnvelope } from '@housevision/contracts';
 import { evaluate, generate, type Command } from '@housevision/design-engine';
 import {
   createLogger, runMigrations, createTokenVerifier, notFound, TOKEN_AUDIENCE, TOKEN_ISSUER,
@@ -13,6 +13,7 @@ import { readConfig } from '../src/config.js';
 import { LayoutStore } from '../src/store.js';
 import { GenerationService, type CompletedData, type GenerationInput } from '../src/requests.js';
 import { DesignService } from '../src/designs.js';
+import type { LiveChange } from '../src/core.js';
 import { eventHandler } from '../src/consumers.js';
 import type { SiteClient, RequirementVersion, SiteProfile, RuleSetData } from '../src/site-client.js';
 import type { CostModel, EstimationClient } from '../src/estimation-client.js';
@@ -85,6 +86,7 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
   const membership = new FakeMembership();
   const site = new FakeSite();
   const estimation = new FakeEstimation();
+  const live = { sent: [] as LiveChange[], async publish(c: LiveChange) { this.sent.push(c); } };
 
   beforeAll(async () => {
     const admin = new pg.Pool({ connectionString: url });
@@ -95,7 +97,7 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     store = await LayoutStore.connect(mongoUrl!, 'design_svc_test');
     const logger = createLogger({ service: 'design-svc', level: 'silent' });
     const config = readConfig({ DATABASE_URL: url, MONGO_URL: mongoUrl, GENERATION_DAILY_LIMIT: '3' });
-    const deps = { pool, logger, store, membership, site, estimation, config };
+    const deps = { pool, logger, store, membership, site, estimation, config, live };
     generation = new GenerationService(deps);
     handle = eventHandler(pool, generation);
     app = buildApp({ config, logger, generation, designs: new DesignService(deps), verify: createTokenVerifier({ key: publicKey }) });
@@ -105,6 +107,7 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     await pool.query('TRUNCATE design_requests, designs, design_versions, selected_designs, latest_requirements, idempotency_keys, outbox, processed_events, review_watch');
     await store.clear();
     site.versions.clear(); site.sites.clear();
+    live.sent = [];
     estimation.down = false; estimation.calls = []; estimation.budget = { budgetPaise: 14_00_000_00, includesInteriors: false };
   });
 
@@ -388,6 +391,44 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
 
     membership.projects.get(projectId)!.get(owner.id)!.status = 'approved';
     expect((await call('POST', `/v1/designs/${id}/commands`, owner, cmd(3, move))).statusCode).toBe(409);
+  });
+
+  it('rebases an edit made on an older revision when it touches other elements, and publishes each change live (FR-COL-14, 17)', async () => {
+    const [owner, architect] = [await user(), await user()];
+    const { projectId, designs } = await generated(owner);
+    membership.projects.get(projectId)!.set(architect.id, { projectId, userId: architect.id, role: 'architect', state: 'active', status: 'draft', region: 'IN' });
+    const id = designs[0].id;
+    const before = (await call('GET', `/v1/designs/${id}`, owner)).json().head.layout;
+    const [a, b] = before.floors[0].rooms;
+    // Both start from revision 0: the architect renames one room, the owner (later) another.
+    const first = await call('POST', `/v1/designs/${id}/commands`, architect, { baseRevision: 0, command: { type: 'updateRoom', roomId: a.id, name: 'Hall' }, clientId: 'tab-architect' });
+    expect(first.json()).toMatchObject({ revision: 1 });
+    expect(first.json().rebased).toBeUndefined();
+    const second = await call('POST', `/v1/designs/${id}/commands`, owner, { baseRevision: 0, command: { type: 'updateRoom', roomId: b.id, name: 'Den' } });
+    expect(second.statusCode).toBe(200);
+    expect(second.json()).toMatchObject({ revision: 2, rebased: true, inverse: { type: 'updateRoom', roomId: b.id } });
+    const head = (await call('GET', `/v1/designs/${id}`, owner)).json().head;
+    expect(head.revision).toBe(2);
+    expect(head.layout.floors[0].rooms.slice(0, 2).map((r: { name?: string }) => r.name)).toEqual(['Hall', 'Den']);
+    // The same element changed by both: refused, nothing lost on the server.
+    const clash = await call('POST', `/v1/designs/${id}/commands`, owner, { baseRevision: 0, command: { type: 'updateRoom', roomId: a.id, name: 'Lounge' } });
+    expect(clash.statusCode).toBe(409);
+    expect(clash.json().detail).toMatch(/someone else changed the same room/);
+    expect((await call('POST', `/v1/designs/${id}/commands`, owner, { baseRevision: 5, command: { type: 'updateRoom', roomId: a.id, name: 'x' } })).statusCode).toBe(409);
+    // The owner's undo, sent on the head, reverses only the owner's change.
+    await call('POST', `/v1/designs/${id}/commands`, owner, { baseRevision: 2, command: second.json().inverse });
+    const after = (await call('GET', `/v1/designs/${id}`, owner)).json().head.layout;
+    expect(after.floors[0].rooms[0].name).toBe('Hall');
+    expect(after.floors[0].rooms[1].name).toBe(b.name);
+
+    expect(live.sent.map(c => [c.revision, c.actorId, c.clientId])).toEqual([[1, architect.id, 'tab-architect'], [2, owner.id, undefined], [3, owner.id, undefined]]);
+    expect(live.sent[0]).toMatchObject({ type: 'change', projectId, designId: id, command: { type: 'updateRoom', roomId: a.id, name: 'Hall' } });
+    for (const c of live.sent) expect(validateRealtime('liveChange', JSON.parse(JSON.stringify(c)))).toEqual({ ok: true });
+    // A publisher that fails never fails the edit.
+    const publish = live.publish;
+    live.publish = async () => { throw new Error('redis down'); };
+    try { expect((await call('POST', `/v1/designs/${id}/commands`, owner, { baseRevision: 3, command: { type: 'updateRoom', roomId: a.id, name: 'Hall 2' } })).statusCode).toBe(200); }
+    finally { live.publish = publish; }
   });
 
   it('saves a new version on the first edit to a design under review, and marks approved versions (FR-COL-30, 31)', async () => {
