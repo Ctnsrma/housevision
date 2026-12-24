@@ -319,3 +319,16 @@ fieldset.mentions legend { font-weight: 600; font-size: .9rem; }
 .decision-approve::before { content: '✓ '; color: var(--ok); }
 .decision-request_changes::before { content: '! '; color: var(--warn); }
 .decision-pending::before { content: '… '; }
+
+/* Live collaboration (FR-COL-14..16, ADR-028) */
+.live-bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .25rem 0 .75rem; font-size: .9rem; }
+.live-state { font-weight: 600; padding: .1rem .55rem; border-radius: 999px; background: #ececec; }
+.live-live .live-state { background: #e3f3e8; color: var(--ok); }
+.live-connecting .live-state { background: #fff0cc; color: var(--warn); }
+.live-people { display: flex; flex-wrap: wrap; gap: .35rem; list-style: none; padding: 0; margin: 0; }
+.live-people li { display: inline-flex; align-items: center; gap: .3rem; border: 2px solid; border-radius: 999px; padding: 0 .5rem; background: #fff; }
+.live-people .dot { width: .6rem; height: .6rem; border-radius: 50%; display: inline-block; }
+.remote-selections { pointer-events: none; }
+.remote-outline { fill: none; stroke: currentColor; stroke-width: .35; stroke-dasharray: .8 .4; }
+line.remote-outline { stroke-width: .7; }
+.remote-label { fill: currentColor; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: .3; }

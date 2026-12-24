@@ -54,9 +54,9 @@ export function useDesign(designId: string) {
 }
 
 /** The one edit path (ADR-012): a command against the revision it was made on. */
-export const sendCommand = (designId: string, baseRevision: number, command: Command) =>
-  api<{ revision: number; inverse: Command; validation: ValidationResult; scores: Scores; totalArea: number; versionSaved?: { id: string; number: number } }>(
-    `/v1/designs/${designId}/commands`, { method: 'POST', body: { baseRevision, command } });
+export const sendCommand = (designId: string, baseRevision: number, command: Command, clientId?: string) =>
+  api<{ revision: number; inverse: Command; validation: ValidationResult; scores: Scores; totalArea: number; versionSaved?: { id: string; number: number }; rebased?: boolean }>(
+    `/v1/designs/${designId}/commands`, { method: 'POST', body: clientId ? { baseRevision, command, clientId } : { baseRevision, command } });
 
 /** The newest saved version, or undefined; `revision` is the working-layout revision it was taken at. */
 export const latestVersion = async (designId: string) =>

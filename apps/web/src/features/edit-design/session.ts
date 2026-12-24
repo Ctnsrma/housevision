@@ -1,10 +1,11 @@
-import { CommandError, evaluate, History, type Command, type DesignEvaluation, type EvaluationContext, type Layout, type Scores, type ValidationResult } from '@housevision/design-engine';
+import { apply, CommandError, evaluate, History, type Command, type DesignEvaluation, type EvaluationContext, type Layout, type Scores, type ValidationResult } from '@housevision/design-engine';
 import { ApiError, describeError } from '../../shared/api';
 
 export interface Head { revision: number; layout: Layout }
-export interface Saved { revision: number; validation: ValidationResult; scores: Scores }
+export interface Saved { revision: number; validation: ValidationResult; scores: Scores; rebased?: boolean }
 export interface SessionIO {
-  send(baseRevision: number, command: Command): Promise<Saved>;
+  /** clientId marks this session's own changes when they come back live (ADR-028). */
+  send(baseRevision: number, command: Command, clientId: string): Promise<Saved>;
   /** The server's current layout, after a refusal or a conflict. */
   reload(): Promise<Head>;
   onSaved?(head: Head, evaluation: DesignEvaluation): void;
@@ -36,6 +37,11 @@ export class EditSession {
   private failures = 0;
   private listeners = new Set<() => void>();
   private state: SessionState;
+  /** Someone else saved while ours were on the way: take the server's head once ours are saved. */
+  private behind = false;
+  private syncing = false;
+  /** This editing session (a tab), so its own changes are recognised when they come back live. */
+  readonly clientId = `tab-${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
 
   constructor(head: Head, private readonly context: EvaluationContext, private readonly io: SessionIO, private readonly intervalMs = INTERVAL_MS) {
     this.state = { layout: head.layout, revision: head.revision, evaluation: evaluate(head.layout, context), status: 'saved', notice: null, canUndo: false, canRedo: false };
@@ -64,9 +70,47 @@ export class EditSession {
     else if (r.status === 'conflict') this.set({ notice: `Cannot ${kind} that change: ${r.error.message}` });
   }
 
-  /** Take a newer layout from the server, unless there are edits of our own on the way. */
+  /**
+   * Take a newer layout from the server, unless there are edits of our own on the way. Undo history is kept: it
+   * holds only this person's changes, with absolute values, so it still applies (FR-COL-19).
+   */
   adopt(head: Head) {
-    if (!this.pending && head.revision > this.state.revision) this.replace(head, null);
+    if (!this.pending && head.revision > this.state.revision) this.replace(head, null, true);
+  }
+
+  /**
+   * A change someone saved, from realtime-gateway (FR-COL-14). The next one in order is applied here at once; after
+   * a gap, or while our own are on the way, the session catches up from the server instead (FR-COL-17).
+   */
+  remote(change: { revision: number; command: Command; clientId?: string }) {
+    if (change.clientId === this.clientId || change.revision <= this.state.revision) return;
+    if (!this.pending && change.revision === this.state.revision + 1) {
+      try {
+        const layout = apply(this.state.layout, change.command).layout;
+        const evaluation = evaluate(layout, this.context);
+        this.set({ layout, revision: change.revision, evaluation });
+        this.io.onSaved?.({ revision: change.revision, layout }, evaluation);
+        return;
+      } catch (e) {
+        if (!(e instanceof CommandError)) throw e;
+      }
+    }
+    this.behind = true;
+    if (!this.pending) void this.catchUp();
+  }
+
+  /** Load the server's head, which has our saved changes and everyone else's. */
+  private async catchUp() {
+    if (this.syncing) return;
+    this.syncing = true;
+    try {
+      const head = await this.io.reload();
+      if (this.pending) return; // new edits meanwhile; caught up after they are saved
+      this.behind = false;
+      if (head.revision >= this.state.revision) this.replace(head, null, true);
+    } catch {
+      // Offline: the next live change or save tries again.
+    } finally { this.syncing = false; }
   }
   dismiss() { this.set({ notice: null }); }
 
@@ -102,12 +146,14 @@ export class EditSession {
     this.inFlight = true;
     this.lastSent = Date.now();
     try {
-      const r = await this.io.send(this.state.revision, sending.length === 1 ? sending[0] : { type: 'batch', commands: sending });
+      const r = await this.io.send(this.state.revision, sending.length === 1 ? sending[0] : { type: 'batch', commands: sending }, this.clientId);
       this.inFlight = false;
       this.failures = 0;
+      if (r.rebased) this.behind = true; // the server put ours on top of someone else's
       if (this.queue.length) { this.set({ revision: r.revision, status: 'saving' }); this.schedule(this.intervalMs); return; }
       const evaluation = { ...this.state.evaluation, validation: r.validation, scores: r.scores };
       this.set({ revision: r.revision, evaluation, status: 'saved' });
+      if (this.behind) { void this.catchUp(); return; }
       this.io.onSaved?.({ revision: r.revision, layout: this.state.layout }, evaluation);
     } catch (e) {
       if (retryable(e)) {
@@ -119,7 +165,7 @@ export class EditSession {
         return;
       }
       const why = e instanceof ApiError && e.status === 409
-        ? 'This design was changed somewhere else, so your last change was not saved. You are now seeing the latest version.'
+        ? 'Someone else changed the same thing at the same time, so your last change was not saved. You are now seeing the latest version.'
         : `Your last change was not saved: ${describeError(e)}`;
       try {
         const head = await this.io.reload();
@@ -138,8 +184,9 @@ export class EditSession {
     }
   }
 
-  private replace(head: Head, notice: string | null) {
-    this.history = new History(200); // old inverses describe a document that is gone
+  private replace(head: Head, notice: string | null, keepHistory = false) {
+    // After a refusal our unsaved edits are gone, and their inverses with them.
+    if (!keepHistory) this.history = new History(200);
     this.set({ layout: head.layout, revision: head.revision, evaluation: evaluate(head.layout, this.context), status: 'saved', notice });
   }
 
