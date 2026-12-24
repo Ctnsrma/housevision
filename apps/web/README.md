@@ -1,5 +1,5 @@
 # web
-The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query for server state, Zustand for client state, and Feature-Sliced Design (HLD 5). Decisions: ADR-016 (shell), ADR-017 (3D viewer), ADR-021 (plan editor), ADR-022 (cost), ADR-023 (admin console), ADR-024 (two-factor), ADR-025 (editor, second part).
+The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query for server state, Zustand for client state, and Feature-Sliced Design (HLD 5). Decisions: ADR-016 (shell), ADR-017 (3D viewer), ADR-021 (plan editor), ADR-022 (cost), ADR-023 (admin console), ADR-024 (two-factor), ADR-025 (editor, second part), ADR-027 (comments and reviews).
 
 | Area | Routes | Requirements |
 |---|---|---|
@@ -11,6 +11,8 @@ The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query fo
 | Design | `/designs/:id`: plan per floor, scores, the engine's checks | FR-GEN-24, 26 |
 | Plan editor | `/designs/:id`, **Edit design**: move and resize rooms, slide doors and windows, door, window and staircase types, snapping, ortho mode, dimensions, six layers to show or lock, box select, measure tool, notes, furniture, electrical and plumbing from a library, a typed command line (HELP lists it), undo and redo, materials, live checks, save a version | FR-EDT-09..36, 38..43, 46 |
 | Versions | `/designs/:id`, side column: saved versions; compare any two (in words and on the plan) and restore one as an undoable edit | FR-EDT-44, 45 |
+| Comments | `/designs/:id`, side column: comments about the floor or one element (the plan selection is offered), numbered pins on the plan that follow their element or are dashed when it was removed, replies, mentions picked from the members, resolve and reopen, filters by status, author and floor | FR-COL-21..25, 27 |
+| Review | `/designs/:id`, side column: the Owner submits the plan as it is now (saved as a version) or a saved version and chooses reviewers; each reviewer approves or asks for changes with a comment; the outcome, an Approved badge on the version, and a notice when an edit withdrew the review | FR-COL-28..32 |
 | Cost | `/designs/:id`: live cost of the plan on screen, budget check, cost by stage, save an estimate; `/estimates/:id`: every line with its arithmetic, own prices, estimate again; `/estimates/compare?from=&to=`: what changed between two estimates, put down to the design, prices or the contingency setting; suggested materials while editing | FR-EST-05, 09, 10, 12..19, 21..27 |
 | Admin console | `/admin` (the header shows it to admins only): overview; rules and prices per region with the changes shown before publishing, restore, CSV price import; account search, deactivate, roles, reset two-factor; audit log with before and after. Sections follow ROLES Matrix 4. An admin whose session has not passed two-factor is sent to `/account` | FR-ADM-02..07, 09, 10, 12, 19, 20 |
 | 3D viewer | `/designs/:id`, 3D tab: orbit, six view presets, perspective or orthographic, walk-through at eye level, plan and vertical sections and a cut along any line picked on the plan, a straight-on section view, floors, roof and furniture on or off, room list; 2D fallback without WebGL 2 | FR-EDT-01..06, 08; NFR-COMP-02 |
@@ -18,10 +20,10 @@ The HouseVision single-page app: React 19 + Vite + TypeScript, TanStack Query fo
 Layers in `src/`:
 - `app`: providers, routes, guards, styles.
 - `pages`: one per route.
-- `widgets`: header, requirement and site forms, options gallery, `PlanEditor` with `PlanProperties`, `CommandLine` and `ComponentLibrary`, `VersionHistory`, `CostPanel`, `MaterialSuggestions`, `Viewer3D` (lazy-loaded).
+- `widgets`: header, requirement and site forms, options gallery, `PlanEditor` with `PlanProperties`, `CommandLine` and `ComponentLibrary`, `VersionHistory`, `CommentsPanel`, `ReviewPanel`, `CostPanel`, `MaterialSuggestions`, `Viewer3D` (lazy-loaded).
 - `features/auth`: sign-in and account flows.
 - `features/edit-design`: the editing session (apply, queue, save, undo), gestures to commands (snapping, shared walls), role rights, plain-language checks. No React in here.
-- `entities`: user, project, requirement (form model), design (API hooks, `FloorPlan`, `model3d`: layout to 3D boxes), estimate (API hooks), admin (API hooks, `adminAccess`).
+- `entities`: user, project, requirement (form model), design (API hooks, `FloorPlan`, `model3d`: layout to 3D boxes), estimate (API hooks), collab (comment and review hooks, `anchorPoint`), admin (API hooks, `adminAccess`).
 - `shared`: API client, session, UI primitives, formatting.
 
 Rules worth knowing:

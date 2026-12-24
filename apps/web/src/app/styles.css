@@ -299,3 +299,23 @@ ul.plain { list-style: none; padding: 0; margin: .25rem 0; }
 .why .bar .down { background: var(--ok); }
 @media (max-width: 600px) { .why > div { grid-template-columns: 1fr; } }
 .table-wrap td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Comments and review (FR-COL, ADR-027) */
+.comment-pin circle { fill: #fff; stroke: var(--brand-strong); stroke-width: .25; }
+.comment-pin text { fill: var(--brand-strong); font-weight: 700; }
+.comment-pin.removed circle { stroke-dasharray: .5 .35; }
+.comment-pin.focused circle { fill: #fff0cc; stroke-width: .45; }
+.threads, .comments, .reviewers { list-style: none; padding: 0; margin: .5rem 0; }
+.thread { border-top: 1px solid #e3e3e0; padding: .6rem 0; }
+.thread-resolved { opacity: .8; }
+.thread-head { display: flex; gap: .5rem; align-items: center; margin: 0 0 .3rem; font-weight: 600; }
+.pin-number { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; border-radius: 999px; border: 2px solid var(--brand-strong); font-size: .8rem; }
+.comments li { margin: .35rem 0; }
+.comments p { margin: .15rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.compose textarea, .new-comment textarea { width: 100%; font: inherit; }
+fieldset.mentions { border: 0; padding: 0; margin: .25rem 0 .5rem; }
+fieldset.mentions legend { font-weight: 600; font-size: .9rem; }
+.reviewers li { padding: .2rem 0; }
+.decision-approve::before { content: '✓ '; color: var(--ok); }
+.decision-request_changes::before { content: '! '; color: var(--warn); }
+.decision-pending::before { content: '… '; }

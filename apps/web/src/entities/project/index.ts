@@ -42,3 +42,12 @@ export function useCreateProject() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   });
 }
+
+export interface Member { userId: string; displayName: string | null; role: Role; joinedAt: string }
+/** Everyone on the project, to name comment authors and pick reviewers and mentions. */
+export function useMembers(projectId: string) {
+  return useQuery({
+    queryKey: ['members', projectId], enabled: projectId !== '', staleTime: 60_000,
+    queryFn: async () => (await api<{ items: Member[] }>(`/v1/projects/${projectId}/members`)).items,
+  });
+}

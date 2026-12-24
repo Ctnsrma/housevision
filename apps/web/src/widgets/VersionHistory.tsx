@@ -38,7 +38,7 @@ export function VersionHistory({ designId, session, layout, rights, level }: {
           {items.map(v => (
             <li key={v.id}>
               <div>
-                <strong>{title(v)}</strong>
+                <strong>{title(v)}</strong>{v.approvedAt && <> <span className="badge badge-ok">Approved</span></>}
                 <span className="hint"> · {dateTime(v.createdAt)} · {v.valid ? 'passes every hard rule' : `${v.hardViolations} ${v.hardViolations === 1 ? 'problem' : 'problems'}`}</span>
               </div>
               <div className="button-row">
