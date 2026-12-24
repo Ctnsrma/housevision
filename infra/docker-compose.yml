@@ -94,10 +94,12 @@ services:
       PROJECT_URL: http://project-svc:4002
       SITE_URL: http://site-svc:4003
       ESTIMATION_URL: http://estimation-svc:4006
+      REDIS_URL: redis://redis:6379
     ports: ["${HV_DESIGN_PORT:-4004}:4004"]
     depends_on:
       postgres: { condition: service_healthy }
       mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
       identity-svc: { condition: service_started }
       project-svc: { condition: service_started }
@@ -184,10 +186,27 @@ services:
       collab-svc: { condition: service_started }
       admin-bff: { condition: service_started }
       redis: { condition: service_healthy }
+  realtime-gateway:
+    build: { context: .., dockerfile: services/realtime-gateway/Dockerfile }
+    profiles: [services]
+    environment:
+      NODE_ENV: development
+      REDIS_URL: redis://redis:6379
+      AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
+      JWKS_URL: http://identity-svc:4001/.well-known/jwks.json
+      PROJECT_URL: http://project-svc:4002
+      DESIGN_URL: http://design-svc:4004
+    ports: ["${HV_REALTIME_PORT:-4009}:4009"]
+    depends_on:
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      identity-svc: { condition: service_started }
+      design-svc: { condition: service_started }
   web:
     build: { context: .., dockerfile: apps/web/Dockerfile }
     profiles: [services]
     ports: ["${HV_WEB_PORT:-8080}:8080"]
     depends_on:
       api-gateway: { condition: service_started }
+      realtime-gateway: { condition: service_started }
 volumes: { pgdata: {}, mongodata: {}, miniodata: {} }

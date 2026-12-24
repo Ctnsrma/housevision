@@ -133,6 +133,22 @@ describe.skipIf(!env)('Increment 1 flow across the services', () => {
     const edited = ok(await call('GET', `/v1/designs/${best.id}`, { token: at }));
     expect(edited.head.layout).toEqual({ ...layout, finishes: { roof: 'clay-roof-tile' } });
 
+    // Live collaboration (ADR-028): someone watching the design over realtime-gateway sees each saved command.
+    if (stack.realtimeUrl) {
+      const ws = new WebSocket(stack.realtimeUrl);
+      const frames: any[] = [];
+      ws.addEventListener('message', e => frames.push(JSON.parse(String(e.data))));
+      await new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', rej); });
+      const seen = async (test: (m: any) => boolean) => { await waitUntil(async () => frames.some(test), 5000); return frames.find(test); };
+      ws.send(JSON.stringify({ type: 'hello', token: at }));
+      await seen(m => m.type === 'ready');
+      ws.send(JSON.stringify({ type: 'join', designId: best.id }));
+      expect((await seen(m => m.type === 'presence')).viewers).toHaveLength(1);
+      const again = ok(await call('POST', `/v1/designs/${best.id}/commands`, { token: at, body: { baseRevision: edited.head.revision, command: { type: 'setFinish', surface: 'roof', material: 'clay-roof-tile' }, clientId: 'it-flow-tab' } }));
+      expect(await seen(m => m.type === 'change')).toMatchObject({ designId: best.id, projectId: P, revision: again.revision, clientId: 'it-flow-tab', command: { type: 'setFinish' } });
+      ws.close();
+    }
+
     // Price a saved version (FR-EST): estimation-svc reads the version from design-svc and the inputs from site-svc.
     const version = ok(await call('POST', `/v1/designs/${best.id}/versions`, { token: at, body: { label: 'Priced' }, key: randomUUID() }), 201);
     const ctx = ok(await call('GET', `/v1/projects/${P}/estimates/context?designId=${best.id}`, { token: at }));

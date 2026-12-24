@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import amqp from 'amqplib';
 import { MongoClient } from 'mongodb';
+import { Redis } from 'ioredis';
 import { SmtpSink } from './smtp.ts';
 
 export interface StackEnv { databaseUrl: string; amqpUrl: string; mongoUrl: string; redisUrl?: string }
@@ -29,13 +30,15 @@ interface Proc { name: string; child: ChildProcess; log: string[]; exited?: numb
 export class Stack {
   readonly smtp = new SmtpSink();
   gatewayUrl = '';
+  /** ws://…/realtime when TEST_REDIS_URL is set (realtime-gateway needs Redis), else ''. */
+  realtimeUrl = '';
   private readonly procs: Proc[] = [];
 
   constructor(private readonly env: StackEnv) {}
 
   async start(): Promise<void> {
-    await Promise.all([this.freshDatabases(), this.freshMongo(), this.resetQueues(), this.smtp.start()]);
-    const [identity, project, site, design, worker, estimation, admin, gateway, collab] = await Promise.all(Array.from({ length: 9 }, freePort));
+    await Promise.all([this.freshDatabases(), this.freshMongo(), this.resetQueues(), this.resetRateLimits(), this.smtp.start()]);
+    const [identity, project, site, design, worker, estimation, admin, gateway, collab, realtime] = await Promise.all(Array.from({ length: 10 }, freePort));
     const url = (p: number) => `http://127.0.0.1:${p}`;
     const jwks = `${url(identity)}/.well-known/jwks.json`;
     const common = { NODE_ENV: 'test', LOG_LEVEL: 'warn', AMQP_URL: this.env.amqpUrl };
@@ -50,13 +53,17 @@ export class Stack {
     this.spawn('site-svc', site, { ...common, DATABASE_URL: this.db('site'), JWKS_URL: jwks, PROJECT_URL: url(project) });
     this.spawn('design-svc', design, {
       ...common, DATABASE_URL: this.db('design'), MONGO_URL: this.env.mongoUrl, MONGO_DB, JWKS_URL: jwks,
-      PROJECT_URL: url(project), SITE_URL: url(site),
+      PROJECT_URL: url(project), SITE_URL: url(site), ...(this.env.redisUrl ? { REDIS_URL: this.env.redisUrl } : {}),
     });
     this.spawn('estimation-svc', estimation, {
       ...common, DATABASE_URL: this.db('estimation'), JWKS_URL: jwks, PROJECT_URL: url(project), SITE_URL: url(site), DESIGN_URL: url(design),
     });
     this.spawn('collab-svc', collab, { ...common, DATABASE_URL: this.db('collab'), JWKS_URL: jwks, PROJECT_URL: url(project), DESIGN_URL: url(design) });
     this.spawn('admin-bff', admin, { ...common, DATABASE_URL: this.db('admin'), JWKS_URL: jwks, SITE_URL: url(site), ESTIMATION_URL: url(estimation) });
+    const live = this.env.redisUrl ? [['realtime-gateway', realtime] as const] : [];
+    if (this.env.redisUrl) {
+      this.spawn('realtime-gateway', realtime, { ...common, REDIS_URL: this.env.redisUrl, JWKS_URL: jwks, PROJECT_URL: url(project), DESIGN_URL: url(design) });
+    }
     this.spawn('generation-worker', worker, { ...common, CONCURRENCY: '2', PROGRESS_INTERVAL_MS: '500' });
     this.spawn('api-gateway', gateway, {
       NODE_ENV: 'test', LOG_LEVEL: 'warn', IDENTITY_URL: url(identity), PROJECT_URL: url(project), SITE_URL: url(site),
@@ -65,9 +72,10 @@ export class Stack {
 
     await Promise.all([
       ['identity-svc', identity], ['project-svc', project], ['site-svc', site],
-      ['design-svc', design], ['estimation-svc', estimation], ['collab-svc', collab], ['admin-bff', admin], ['generation-worker', worker], ['api-gateway', gateway],
+      ['design-svc', design], ['estimation-svc', estimation], ['collab-svc', collab], ['admin-bff', admin], ['generation-worker', worker], ['api-gateway', gateway], ...live,
     ].map(([name, port]) => this.healthy(name as string, port as number)));
     this.gatewayUrl = url(gateway);
+    if (this.env.redisUrl) this.realtimeUrl = `ws://127.0.0.1:${realtime}/realtime`;
   }
 
   async stop(): Promise<void> {
@@ -136,6 +144,16 @@ export class Stack {
   private async freshMongo() {
     const client = await MongoClient.connect(this.env.mongoUrl);
     try { await client.db(MONGO_DB).dropDatabase(); } finally { await client.close(); }
+  }
+
+  /** Earlier runs' sign-ups count against the gateway's per-IP limits (NFR-SEC-09) in the shared test Redis. */
+  private async resetRateLimits() {
+    if (!this.env.redisUrl) return;
+    const r = new Redis(this.env.redisUrl);
+    try {
+      const keys = await r.keys('hv:rl:*');
+      if (keys.length) await r.del(...keys);
+    } finally { r.disconnect(); }
   }
 
   /** Leftover jobs or events from an earlier run must not reach this one, and the queues must not fill up between runs. */
