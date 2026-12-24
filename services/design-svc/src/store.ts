@@ -59,6 +59,9 @@ export class LayoutStore {
 
   getHead = (designId: string) => this.heads.findOne({ _id: designId }, { projection: { log: 0 } }) as Promise<Omit<HeadDoc, 'log'> | null>;
 
+  /** The head with its command log, to rebase a command made on an older revision (ADR-028). */
+  getHeadWithLog = (designId: string) => this.heads.findOne({ _id: designId }) as Promise<HeadDoc | null>;
+
   /** Compare-and-set on the revision. Returns false when someone else changed the layout first. */
   async updateHead(designId: string, baseRevision: number, layout: Layout, validation: ValidationResult, entry: Omit<LogEntry, 'revision' | 'at'>): Promise<boolean> {
     const revision = baseRevision + 1;

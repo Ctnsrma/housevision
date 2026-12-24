@@ -22,7 +22,7 @@ const S = {
   version: z.object({ designId: uuid, versionId: uuid }),
   page: z.object({ cursor: z.string().max(500).optional(), limit: z.coerce.number().int().min(1).max(100).default(20) }),
   generate: z.object({ reqVersionId: uuid.optional(), seed: z.number().int().min(0).max(4294967295).optional() }).strict(),
-  command: z.object({ baseRevision: z.number().int().min(0), command: z.unknown() }).strict(),
+  command: z.object({ baseRevision: z.number().int().min(0), command: z.unknown(), clientId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional() }).strict(),
   saveVersion: z.object({ label: z.string().trim().min(1).max(120).optional() }).strict(),
   select: z.object({ designId: uuid }).strict(),
 };
@@ -61,7 +61,7 @@ export function buildApp({ config, logger, verify, generation, designs, healthCh
     v1.get('/designs/:designId', auth, async req => designs.get(S.designId.parse(req.params).designId, bearer(req)));
     v1.post('/designs/:designId/commands', auth, async req => {
       const b = S.command.parse(req.body);
-      return designs.command(req.user!, bearer(req), S.designId.parse(req.params).designId, b.baseRevision, b.command);
+      return designs.command(req.user!, bearer(req), S.designId.parse(req.params).designId, b.baseRevision, b.command, b.clientId);
     });
     v1.get('/designs/:designId/versions', auth, async req => {
       const p = S.page.parse(req.query);

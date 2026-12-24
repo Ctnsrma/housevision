@@ -1,5 +1,5 @@
 # design-svc
-Designs: generation runs, candidate designs, the working layout, versions and the selected design (FR-GEN, FR-EDT). Contract: `packages/contracts/openapi/design-svc.yaml`. Decisions: ADR-013 (generator), ADR-014 (this service), ADR-021 (editor), ADR-025 (items, notes, restore), ADR-026 (budget by cost), ADR-027 (reviews).
+Designs: generation runs, candidate designs, the working layout, versions and the selected design (FR-GEN, FR-EDT). Contract: `packages/contracts/openapi/design-svc.yaml`. Decisions: ADR-013 (generator), ADR-014 (this service), ADR-021 (editor), ADR-025 (items, notes, restore), ADR-026 (budget by cost), ADR-027 (reviews), ADR-028 (live editing).
 
 | Area | Endpoints | Requirements |
 |---|---|---|
@@ -22,7 +22,9 @@ Rules worth knowing:
 - **One edit path:**
   - A command is checked against `command.v1.json`, then against the caller's layers (ROLES.md Matrix 2: rooms, stairs and openings belong to the Owner and Architect; materials also to the Designer; furniture to the Owner and Designer; electrical and plumbing to the Owner and Technician; notes to everyone but Viewers).
   - The layers are checked again on what the command changed once applied (`diffLayouts`), so an edit naming only an item id, a floor removal that takes someone else's items, and a restore are all judged by their effect.
-  - It is then applied and validated by the engine, and written with a compare-and-set on the revision (409 when someone else edited first).
+  - It is then applied and validated by the engine, and written with a compare-and-set on the revision.
+  - **Stale commands are rebased (FR-COL-17, ADR-028):** a command made on an older revision is applied to the head when it touches other elements than the commands saved since (rebuilt from the logged inverses); the answer says `rebased: true`. The same element changed by both, or a revision older than the log, is 409.
+  - Each saved command is published on Redis (`rt:design:<id>`, with the caller's `clientId`) for realtime-gateway. It is fire-and-forget and never fails the edit; without `REDIS_URL` nothing is published.
   - The answer carries the exact inverse, the validation result and the new scores.
   - `GET /v1/designs/{id}` returns `context`, the inputs the design is judged by, so the editor can run the same checks before saving.
   - Drafts may be invalid.
