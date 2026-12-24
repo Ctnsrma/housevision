@@ -115,10 +115,10 @@ describe.skipIf(!url)('admin-bff (PostgreSQL)', () => {
     await expect(pool.query('TRUNCATE audit_log')).rejects.toThrow(/append-only/);
   });
 
-  it('pages the log newest first', async () => {
-    const actor = crypto.randomUUID();
+  it('pages the log newest first, keeping the recorded order for actions in the same millisecond', async () => {
+    const actor = crypto.randomUUID(), at = new Date().toISOString();
     for (let i = 0; i < 5; i++)
-      await deliver(action(actor, { action: 'rule_set.published', target: { type: 'rule_set', id: `XP@${i + 1}` }, summary: `r${i + 1}` }));
+      await deliver({ ...action(actor, { action: 'rule_set.published', target: { type: 'rule_set', id: `XP@${i + 1}` }, summary: `r${i + 1}` }), occurredAt: at });
     const root = await token(['super_admin']);
     const p1 = (await get('/admin/audit?targetId=XP@1&limit=1', root)).json();
     expect(p1.items).toHaveLength(1);

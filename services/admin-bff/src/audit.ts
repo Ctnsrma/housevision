@@ -25,7 +25,7 @@ export interface AuditEntry {
 }
 
 interface Row {
-  event_id: string; occurred_at: Date; producer: string; actor_id: string; action: string; area: Area; target_type: string; target_id: string;
+  event_id: string; seq: string; occurred_at: Date; producer: string; actor_id: string; action: string; area: Area; target_type: string; target_id: string;
   target_label: string | null; summary: string; reason: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null;
   actor_name: string | null; actor_email: string | null;
 }
@@ -36,12 +36,13 @@ const toEntry = (r: Row): AuditEntry => ({
   summary: r.summary, reason: r.reason, before: r.before, after: r.after,
 });
 
-const encodeCursor = (at: Date, id: string) => Buffer.from(`${at.toISOString()}|${id}`).toString('base64url');
-function decodeCursor(c: string): { at: Date; id: string } {
-  const [iso, id] = Buffer.from(c, 'base64url').toString().split('|');
+/** Position in the log: time, then the order entries were recorded in, for actions in the same millisecond. */
+const encodeCursor = (at: Date, seq: string) => Buffer.from(`${at.toISOString()}|${seq}`).toString('base64url');
+function decodeCursor(c: string): { at: Date; seq: string } {
+  const [iso, seq] = Buffer.from(c, 'base64url').toString().split('|');
   const at = new Date(iso ?? '');
-  if (Number.isNaN(at.getTime()) || !/^[0-9a-f-]{36}$/.test(id ?? '')) throw badRequest('invalid cursor');
-  return { at, id };
+  if (Number.isNaN(at.getTime()) || !/^\d{1,19}$/.test(seq ?? '')) throw badRequest('invalid cursor');
+  return { at, seq };
 }
 
 export interface ListQuery { area?: Area; targetId?: string; cursor?: string; limit: number }
@@ -79,12 +80,12 @@ export class AuditLog {
     const { rows } = await this.db.query<Row>(
       `SELECT a.*, d.name AS actor_name, d.email AS actor_email FROM audit_log a LEFT JOIN user_directory d ON d.user_id = a.actor_id
        WHERE a.area = ANY($1) AND ($2::text IS NULL OR a.target_id = $2)
-         AND ($3::timestamptz IS NULL OR (a.occurred_at, a.event_id) < ($3, $4::uuid))
-       ORDER BY a.occurred_at DESC, a.event_id DESC LIMIT $5`,
-      [areas, q.targetId ?? null, c?.at ?? null, c?.id ?? null, q.limit + 1]);
+         AND ($3::timestamptz IS NULL OR (a.occurred_at, a.seq) < ($3, $4::bigint))
+       ORDER BY a.occurred_at DESC, a.seq DESC LIMIT $5`,
+      [areas, q.targetId ?? null, c?.at ?? null, c?.seq ?? null, q.limit + 1]);
     const more = rows.length > q.limit;
     const items = rows.slice(0, q.limit).map(toEntry);
     const last = rows[q.limit - 1];
-    return { items, nextCursor: more && last ? encodeCursor(last.occurred_at, last.event_id) : null };
+    return { items, nextCursor: more && last ? encodeCursor(last.occurred_at, last.seq) : null };
   }
 }
