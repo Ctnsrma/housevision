@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 
-export interface Mail { to: string; subject: string; text: string }
+/** headers: extra ones such as List-Unsubscribe (RFC 8058); never From, To or Subject. */
+export interface Mail { to: string; subject: string; text: string; headers?: Record<string, string> }
 export interface Mailer { send(mail: Mail): Promise<void> }
 
 export function createSmtpMailer(url: string, from: string): Mailer {

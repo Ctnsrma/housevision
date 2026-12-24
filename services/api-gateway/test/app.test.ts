@@ -93,6 +93,12 @@ describe('api-gateway', () => {
       expect((await g.inject({ url, headers: auth })).json().detail, url).toBe('estimation service is not available');
     for (const url of ['/v1/projects/p1/threads', '/v1/projects/p1/reviews', '/v1/threads/t1/comments', '/v1/reviews/r1/decisions'])
       expect((await g.inject({ url, headers: auth })).json().detail, url).toBe('collab service is not available');
+    for (const url of ['/v1/notifications', '/v1/notifications/unread-count', '/v1/notifications/preferences'])
+      expect((await g.inject({ url, headers: auth })).json().detail, url).toBe('notification service is not available');
+    // One-click unsubscribe needs no token, and a mail client sends it as a form.
+    expect((await g.inject({ method: 'POST', url: '/v1/notifications/unsubscribe?token=abc', payload: 'List-Unsubscribe=One-Click',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' } })).json().detail).toBe('notification service is not available');
+    expect((await g.inject({ method: 'POST', url: '/v1/notifications/read-all' })).statusCode).toBe(401);
     for (const url of ['/v1/admin/audit', '/v1/admin/overview'])
       expect((await g.inject({ url, headers: auth })).json().detail, url).toBe('admin service is not available');
     expect((await g.inject({ url: '/v1/admin/users?q=ab', headers: auth })).statusCode).toBe(200); // identity

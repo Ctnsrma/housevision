@@ -11,7 +11,9 @@ Edits never travel here. They are commands to design-svc, which orders them, reb
 | `select { designId, selection, floor }` | Shows the others what is selected here |
 | `ping` | `pong` |
 
-The gateway sends `ready`, `joined`, `presence` (viewers with role and selection), `change` (from design-svc), `event` (project events to refresh for) and `error`.
+The gateway sends `ready`, `joined`, `presence` (viewers with role and selection), `change` (from design-svc), `event` (project events to refresh for), `notification` (the user's unread count) and `error`.
+
+`notification { unread }` goes to every signed-in socket of that user, whether or not it watches a design. notification-svc publishes it on Redis `rt:user:<userId>` (ADR-029); the web app keeps one socket open while signed in for it.
 
 Rules worth knowing:
 - **Presence** is a Redis hash per design, shared by all instances. Each instance refreshes its own viewers every 10 s, and stale ones drop out after `PRESENCE_TTL_S` (30 s).

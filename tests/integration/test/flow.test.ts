@@ -103,6 +103,20 @@ describe.skipIf(!env)('Increment 1 flow across the services', () => {
     expect(list.items.filter((d: { bestMatch: boolean }) => d.bestMatch)).toHaveLength(1);
 
     const best = list.items.find((d: { bestMatch: boolean }) => d.bestMatch);
+
+    // The requester hears that the designs are ready, in the app and by email (FR-NOT-01, 07, 08), and one click in
+    // the email turns that email off without signing in (FR-NOT-16).
+    await waitUntil(async () => ok(await call('GET', '/v1/notifications/unread-count', { token: at })).unread > 0);
+    expect(ok(await call('GET', '/v1/notifications', { token: at })).items[0]).toMatchObject({
+      type: 'designs_ready', title: 'Your designs are ready', link: `/projects/${P}?tab=designs`, read: false,
+    });
+    const ready = await stack.smtp.waitFor(email, /Your designs are ready/);
+    expect(ready.raw).toMatch(/List-Unsubscribe-Post: List-Unsubscribe=One-Click/);
+    const unsub = /unsubscribe\?token=([\w.-]+)/.exec(ready.text)![1];
+    expect(ok(await call('POST', `/v1/notifications/unsubscribe?token=${unsub}`))).toMatchObject({ type: 'designs_ready', email: 'off' });
+    expect(ok(await call('GET', '/v1/notifications/preferences', { token: at })).types.find((t: { type: string }) => t.type === 'designs_ready').email).toBe('off');
+    ok(await call('POST', '/v1/notifications/read-all', { token: at }));
+
     const design = ok(await call('GET', `/v1/designs/${best.id}`, { token: at }));
     expect(design.head.validation).toMatchObject({ valid: true, violations: [] });
     const layout = design.head.layout as Layout;

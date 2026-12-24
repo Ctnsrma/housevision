@@ -13,6 +13,7 @@ import { EstimateComparePage } from '../pages/EstimateComparePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { AdminPage } from '../pages/AdminPage';
 import { AccountPage } from '../pages/AccountPage';
+import { NotificationsPage, UnsubscribePage } from '../pages/NotificationsPage';
 
 export function createQueryClient() {
   return new QueryClient({
@@ -48,6 +49,7 @@ export function AppRoutes() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/unsubscribe" element={<UnsubscribePage />} />
       <Route element={<RequireAuth />}>
         <Route path="/" element={<Navigate to="/projects" replace />} />
         <Route path="/projects" element={<ProjectsPage />} />
@@ -57,6 +59,7 @@ export function AppRoutes() {
         <Route path="/estimates/:estimateId" element={<EstimatePage />} />
         <Route path="/admin/*" element={<AdminPage />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

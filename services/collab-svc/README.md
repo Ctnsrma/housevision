@@ -23,7 +23,7 @@ Rules worth knowing:
 - **Membership** is checked with project-svc on every call. Member lists, versions and design heads are read with the caller's token (ADR-003). Fail closed (503).
 
 Events:
-- Out (outbox): `comment.added` (with mentions, for notification-svc), `review.requested`, `review.closed`, `design.version_approved`.
+- Out (outbox): `comment.added` (with the design, author, mentions, earlier writers in the thread and a 200-character excerpt, for notification-svc; ADR-029), `review.requested`, `review.closed`, `design.version_approved`.
 - In (queue `collab-svc.events`, idempotent):
   - `design.version_saved`: withdraws an open review of an older version (FR-COL-31);
   - `member.removed`: the member no longer blocks approval.

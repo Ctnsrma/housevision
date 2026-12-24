@@ -116,6 +116,20 @@ describe('realtime hub (FR-COL-14, 15, 16; ADR-028)', () => {
     expect(ravi.s.sent.some(m => m.type === 'change')).toBe(false);
   });
 
+  it('pushes the unread notification count to every socket of that user, in a room or not (FR-NOT-07)', async () => {
+    const h = hub(); await h.start();
+    const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const tab1 = await connect(h, A), tab2 = await connect(h, A);
+    const ravi = await connect(h, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+    await h.message(tab1.id, JSON.stringify({ type: 'join', designId: D }));
+    await bus.publishUser(A, { type: 'notification', userId: A, unread: 3 });
+    await bus.publishUser(A, { type: 'notification', userId: A, unread: -1 }); // invalid: dropped
+    await bus.publishUser(A, { type: 'notification', userId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', unread: 9 }); // wrong channel: dropped
+    await flush();
+    for (const t of [tab1, tab2]) expect(t.s.sent.filter(m => m.type === 'notification')).toEqual([{ type: 'notification', unread: 3 }]);
+    expect(ravi.s.sent.some(m => m.type === 'notification')).toBe(false);
+  });
+
   it('closes a removed member at once, refreshes roles and forwards project events (ADR-003)', async () => {
     const h = hub(); await h.start();
     const ana = await connect(h, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');

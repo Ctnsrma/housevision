@@ -65,7 +65,10 @@ export class Hub {
     this.now = d.now ?? Date.now;
   }
 
-  async start() { await this.d.bus.subscribe((designId, msg) => { void this.fromBus(designId, msg); }); }
+  async start() {
+    await this.d.bus.subscribe((designId, msg) => { void this.fromBus(designId, msg); });
+    await this.d.bus.subscribeUsers((userId, msg) => this.toUser(userId, msg));
+  }
 
   get size() { return this.conns.size; }
 
@@ -219,6 +222,13 @@ export class Hub {
     } else if (type === 'change' && validateRealtime('liveChange', msg).ok) {
       for (const c of set) this.send(c, msg as object);
     }
+  }
+
+  /** The unread count from notification-svc goes to every signed-in socket of that user, in a room or not (FR-NOT-07). */
+  private toUser(userId: string, msg: unknown) {
+    if (!validateRealtime('userNotice', msg).ok || (msg as { userId: string }).userId !== userId) return;
+    const unread = (msg as { unread: number }).unread;
+    for (const c of this.conns.values()) if (c.user?.userId === userId) this.send(c, { type: 'notification', unread });
   }
 
   private send(c: Conn, msg: object) {

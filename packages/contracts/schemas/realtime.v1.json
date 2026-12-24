@@ -65,8 +65,19 @@
           "properties": { "type": { "const": "event" }, "name": { "type": "string" }, "projectId": { "$ref": "#/$defs/uuid" }, "designId": { "$ref": "#/$defs/uuid" } }
         },
         { "type": "object", "additionalProperties": false, "required": ["type", "message"], "properties": { "type": { "const": "error" }, "message": { "type": "string" }, "designId": { "$ref": "#/$defs/uuid" } } },
-        { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "pong" } } }
+        { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "pong" } } },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "unread"],
+          "description": "A new in-app notification for this user (FR-NOT-07); the page refreshes its list. Sent to every socket of the user.",
+          "properties": { "type": { "const": "notification" }, "unread": { "type": "integer", "minimum": 0 } }
+        }
       ]
+    },
+
+    "userNotice": {
+      "type": "object", "additionalProperties": false, "required": ["type", "userId", "unread"],
+      "description": "Published by notification-svc on Redis channel rt:user:<userId> (ADR-029); realtime-gateway sends it to that user's sockets as a notification frame.",
+      "properties": { "type": { "const": "notification" }, "userId": { "$ref": "#/$defs/uuid" }, "unread": { "type": "integer", "minimum": 0 } }
     }
   }
 }

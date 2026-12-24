@@ -36,6 +36,7 @@ export function buildApp({ config, logger, verify, limiter, healthChecks }: Deps
   });
   const upstreams: Record<Upstream, string | undefined> = {
     identity: config.IDENTITY_URL, project: config.PROJECT_URL, site: config.SITE_URL, design: config.DESIGN_URL, estimation: config.ESTIMATION_URL, collab: config.COLLAB_URL, admin: config.ADMIN_URL,
+    notification: config.NOTIFICATION_URL,
   };
 
   app.register(cors, {
@@ -46,6 +47,8 @@ export function buildApp({ config, logger, verify, limiter, healthChecks }: Deps
     exposedHeaders: [CORRELATION_HEADER, 'retry-after', 'ratelimit-limit', 'ratelimit-remaining', 'ratelimit-reset'],
     maxAge: 600,
   });
+  // Mail clients send one-click unsubscribe as a form (RFC 8058); pass it through untouched.
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => done(null, body));
   app.register(replyFrom, {
     undici: { headersTimeout: config.UPSTREAM_TIMEOUT_MS, bodyTimeout: config.UPSTREAM_TIMEOUT_MS },
   });

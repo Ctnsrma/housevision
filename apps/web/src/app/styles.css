@@ -332,3 +332,14 @@ fieldset.mentions legend { font-weight: 600; font-size: .9rem; }
 .remote-outline { fill: none; stroke: currentColor; stroke-width: .35; stroke-dasharray: .8 .4; }
 line.remote-outline { stroke-width: .7; }
 .remote-label { fill: currentColor; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: .3; }
+/* Notifications (ADR-029) */
+.bell { display: inline-flex; align-items: center; gap: .35rem; }
+.bell .badge { background: var(--brand-strong); color: #fff; }
+.page .actions:has(> [aria-live]) { align-items: center; }
+.notification-list { list-style: none; padding: 0; margin: 0; }
+.notification-list li { display: flex; gap: .75rem; align-items: flex-start; padding: .75rem 0; border-bottom: 1px solid #e5e7eb; }
+.notification-list li.unread { font-weight: 600; }
+.notification-list li .body { font-weight: 400; color: var(--muted); margin: .15rem 0 0; }
+.notification-list li .when { margin-left: auto; white-space: nowrap; font-weight: 400; color: var(--muted); font-size: .85rem; }
+.prefs-table { width: 100%; border-collapse: collapse; }
+.prefs-table th, .prefs-table td { text-align: left; padding: .5rem; border-bottom: 1px solid #e5e7eb; vertical-align: middle; }

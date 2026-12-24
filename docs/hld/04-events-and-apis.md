@@ -4,25 +4,26 @@ Envelope (all events): `{ id (uuid), type, version, occurredAt (UTC ISO), produc
 | Event | Producer | Consumers | Key data |
 |---|---|---|---|
 | user.registered | identity | notification, billing, project | userId, email, displayName? |
-| user.updated | identity | project, collab | userId, displayName |
+| user.updated | identity | project, collab, notification | userId, displayName |
 | user.deletion.requested | identity | all | userId |
 | project.created | project | site, notification | projectId, ownerId, region |
-| member.added / member.removed / member.role_changed | project | design, collab, ai, estimation, realtime (pushes them; closes a removed member's sockets) | projectId, userId, role |
-| project.archived | project | design, export, realtime | projectId |
+| member.added / member.removed / member.role_changed | project | design, collab, ai, estimation, notification, realtime (pushes them; closes a removed member's sockets) | projectId, userId, role |
+| project.archived | project | design, export, notification, realtime | projectId |
 | project.deleted | project | design, export, collab, notification, realtime | projectId, purgeAt (in trash; purged after) |
 | project.restored | project | design, export, collab, realtime | projectId, from (archive/trash) |
 | requirement.version_saved | site | design | projectId, reqVersionId, version, complete, supersedes |
 | generation.requested (JOB) | design | generation-worker | designRequestId, reqVersionId, ruleSetVersion, priceSnapshotId, seed, input, cost (catalog + inputs + budget, ADR-026) |
 | generation.completed | generation-worker | design | designRequestId, candidates[] |
-| generation.failed | generation-worker | design, notification | designRequestId, reason |
+| generation.failed | generation-worker | design | designRequestId, reason |
 | generation.progress | generation-worker | design | designRequestId, generation, generations, feasible (ephemeral, ≤ 1/s per job) |
 | generation.cancelled | design | generation-worker (every instance) | designRequestId |
-| design.options_ready | design | notification | projectId, designIds |
+| design.options_ready | design | notification | projectId, designIds, requestedBy |
+| design.generation_failed | design | notification | projectId, designRequestId, requestedBy, reason (worker failure, every candidate rejected, or timeout; ADR-029) |
 | design.version_saved | design | estimation, collab, ai, export, realtime | designId, versionId |
 | design.version_approved | collab | design, project, notification, export, realtime | versionId, reviewerId (once, when every reviewer and the Owner approved; ADR-027) |
 | review.requested | collab | design, project, notification, realtime | versionId, reviewers (Owner included) |
 | review.closed | collab | design, project, notification, realtime | reviewId, versionId, outcome: changes_requested / superseded / cancelled (ADR-027) |
-| comment.added | collab | notification, realtime | threadId, mentions |
+| comment.added | collab | notification, realtime | threadId, designId, authorId, mentions, reply, participants (earlier authors), excerpt (ADR-029) |
 | estimate.ready | estimation | notification, design | versionId, low/likely/high paise |
 | subscription.changed | billing | project, collab, ai, export, notification | userId, planId, entitlements |
 | payment.failed | billing | notification | userId |
@@ -30,6 +31,7 @@ Envelope (all events): `{ id (uuid), type, version, occurredAt (UTC ISO), produc
 | export.ready | export-worker | notification | exportId, url (signed) |
 | share_link.revoked | project | realtime, export | linkId |
 | live change (Redis `rt:design:<id>`, not the broker) | design | realtime | designId, revision, command, actorId, clientId: ephemeral, one per saved command (ADR-028) |
+| unread count (Redis `rt:user:<id>`, not the broker) | notification | realtime | userId, unread: ephemeral, after each new or read notification (ADR-029) |
 | admin.action | identity, site, estimation | admin-bff (permanent audit log, FR-ADM-03) | action, target, summary, before, after; actor = the admin |
 
 Synchronous calls (REST): gateway → services; design → site (rules, cached); collab → design (version exists + hard constraints pass, at approval); sensitive actions → project (not the replica). Timeouts 2 s default, retries with jitter only on idempotent calls, circuit breaker around site/ai/billing.

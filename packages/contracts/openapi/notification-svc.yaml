@@ -1,0 +1,182 @@
+openapi: 3.1.0
+info:
+  title: notification-svc
+  version: 0.1.0
+  description: >
+    In-app notifications, email, the daily digest and each user's channel choices (FR-NOT-01..25). Notifications come
+    from events (HLD 4); the catalog of types, who receives each and the default channels is in ADR-029. Every call reads
+    or changes the caller's own notifications only. A notification's link opens the item in the web app, whose services
+    check access again (FR-NOT-03). The unread count is also pushed to open pages through realtime-gateway as a
+    `notification` frame (schemas/realtime.v1.json). Not built yet: push (FR-NOT-09), quiet hours (15), admin-editable
+    templates (05), Hindi (06) and bounce handling (24).
+servers: [{ url: / }]
+security: [{ bearer: [] }]
+paths:
+  /healthz:
+    get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
+
+  /v1/notifications:
+    get:
+      summary: The caller's notifications, newest activity first (FR-NOT-10)
+      parameters:
+        - { $ref: 'common.yaml#/components/parameters/Cursor' }
+        - { $ref: 'common.yaml#/components/parameters/Limit' }
+        - { name: unread, in: query, schema: { enum: ['true', 'false'] } }
+      responses:
+        '200':
+          description: One page, and the unread count
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: 'common.yaml#/components/schemas/PageInfo' }
+                  - type: object
+                    required: [items, unread]
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+                      unread: { type: integer, minimum: 0 }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/notifications/unread-count:
+    get:
+      summary: How many of the caller's notifications are unread (FR-NOT-10)
+      responses:
+        '200': { description: Count, content: { application/json: { schema: { $ref: '#/components/schemas/Unread' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/notifications/{notificationId}/read:
+    parameters: [{ name: notificationId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Mark one notification read (FR-NOT-11)
+      responses:
+        '200': { description: The notification, content: { application/json: { schema: { $ref: '#/components/schemas/Notification' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/notifications/read-all:
+    post:
+      summary: Mark all the caller's notifications read (FR-NOT-11)
+      responses:
+        '200': { description: Nothing unread, content: { application/json: { schema: { $ref: '#/components/schemas/Unread' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/notifications/preferences:
+    get:
+      summary: The caller's channels for every notification type (FR-NOT-13)
+      responses:
+        '200': { description: Preferences, content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+    put:
+      summary: Change channels for some types; a mandatory type cannot be turned off (FR-NOT-13, 14)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [types]
+              properties:
+                types:
+                  type: object
+                  propertyNames: { $ref: '#/components/schemas/Type' }
+                  additionalProperties: { $ref: '#/components/schemas/Channels' }
+      responses:
+        '200': { description: Preferences after the change, content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { description: Unknown type, or a mandatory type turned off, content: { application/problem+json: { schema: { $ref: 'common.yaml#/components/schemas/Problem' } } } }
+
+  /v1/notifications/unsubscribe:
+    post:
+      security: []
+      summary: One-click unsubscribe from an email link (FR-NOT-16, RFC 8058)
+      description: >
+        Turns that type's email off for the user the token was made for; in-app notifications stay. No sign-in: the
+        signed token is the permission. Mail clients send `List-Unsubscribe=One-Click` as a form body, which is ignored.
+      parameters: [{ name: token, in: query, required: true, schema: { type: string, maxLength: 300 } }]
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [type, label, email]
+                properties: { type: { $ref: '#/components/schemas/Type' }, label: { type: string }, email: { $ref: '#/components/schemas/EmailMode' } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/notifications/deliveries/failed:
+    get:
+      summary: Emails that failed after every retry, newest first (FR-NOT-22; support and super_admin)
+      responses:
+        '200':
+          description: Up to 100
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, userId, type, subject, attempts, lastError, createdAt]
+                      properties:
+                        id: { type: string }
+                        userId: { type: string, format: uuid }
+                        type: { type: string }
+                        subject: { type: string }
+                        attempts: { type: integer }
+                        lastError: { type: [string, 'null'] }
+                        createdAt: { type: string, format: date-time }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '403': { $ref: 'common.yaml#/components/responses/Problem' }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Type:
+      enum: [mention, reply, review_requested, review_outcome, designs_ready, generation_failed, project_archived, project_deleted]
+    EmailMode:
+      description: instant = one email each (at most EMAILS_PER_HOUR an hour, the rest go to the digest); digest = in the daily email
+      enum: [instant, digest, 'off']
+    Channels:
+      type: object
+      additionalProperties: false
+      properties: { inApp: { type: boolean }, email: { $ref: '#/components/schemas/EmailMode' } }
+    Unread:
+      type: object
+      required: [unread]
+      properties: { unread: { type: integer, minimum: 0 } }
+    Notification:
+      type: object
+      required: [id, type, projectId, title, body, link, count, read, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/Type' }
+        projectId: { type: string, format: uuid }
+        title: { type: string }
+        body: { type: string }
+        link: { type: string, description: 'A path in the web app (FR-NOT-02), e.g. /designs/{id}?thread={threadId}' }
+        count: { type: integer, minimum: 1, description: Notifications about the same thing combined while unread (FR-NOT-17) }
+        read: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Preferences:
+      type: object
+      required: [types]
+      properties:
+        types:
+          type: array
+          items:
+            type: object
+            required: [type, label, mandatory, inApp, email]
+            properties:
+              type: { $ref: '#/components/schemas/Type' }
+              label: { type: string }
+              mandatory: { type: boolean, description: Cannot be turned off (FR-NOT-14) }
+              inApp: { type: boolean }
+              email: { $ref: '#/components/schemas/EmailMode' }

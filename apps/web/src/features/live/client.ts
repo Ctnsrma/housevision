@@ -11,6 +11,7 @@ export type Frame =
   | LiveChange
   | { type: 'event'; name: string; projectId: string; designId?: string }
   | { type: 'error'; message: string; designId?: string }
+  | { type: 'notification'; unread: number }
   | { type: 'pong' };
 
 /** live: connected and watching; connecting: (re)connecting; offline: given up for now (signed out, removed). */
@@ -38,6 +39,8 @@ export interface LiveOptions {
 export class LiveClient {
   private ws: WebSocket | null = null;
   private watched = new Map<string, number>();
+  /** Holders that want the connection without watching a design: the unread notification count (FR-NOT-07). */
+  private holds = 0;
   private selections = new Map<string, { selection: string | null; floor?: number }>();
   private listeners = new Set<LiveListener>();
   private attempt = 0;
@@ -63,9 +66,24 @@ export class LiveClient {
       this.watched.delete(designId);
       this.selections.delete(designId);
       if (this.ready()) this.frame({ type: 'leave', designId });
-      if (!this.watched.size) this.close();
+      if (!this.wanted()) this.close();
     };
   }
+
+  /** Stay connected while signed in, for frames about the user rather than a design; the returned function lets go. */
+  hold(): () => void {
+    this.holds++;
+    if (!this.ready()) this.connect();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.holds--;
+      if (!this.wanted()) this.close();
+    };
+  }
+
+  private wanted() { return this.watched.size > 0 || this.holds > 0; }
 
   /** Show the others what is selected here (FR-COL-16). */
   select(designId: string, selection: string | null, floor?: number) {
@@ -130,7 +148,7 @@ export class LiveClient {
     this.ws = null;
     this.connId = null;
     clearInterval(this.tokenTimer);
-    if (this.stopped || !this.watched.size) { this.setStatus('offline'); return; }
+    if (this.stopped || !this.wanted()) { this.setStatus('offline'); return; }
     if (code === FORBIDDEN || code === PROTOCOL) { this.stop(reason || 'disconnected'); return; }
     // 4401: the token ran out or was refused; the next hello asks the session for a fresh one.
     if (code === UNAUTHORIZED) this.sentToken = null;

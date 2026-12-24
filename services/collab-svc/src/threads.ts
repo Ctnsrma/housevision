@@ -25,6 +25,9 @@ const SELECT = `
   FROM threads t`;
 const MAX_THREADS = 500;
 
+/** The start of a comment for notifications: one line, at most 200 characters. */
+const excerpt = (body: string) => { const one = body.replace(/\s+/g, ' ').trim(); return one.length > 200 ? one.slice(0, 199) + '…' : one; };
+
 export class ThreadService {
   constructor(private readonly d: Deps) {}
 
@@ -71,7 +74,9 @@ export class ThreadService {
       await tx.query('INSERT INTO threads (id, project_id, design_id, anchor, floor, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
         [id, projectId, b.designId, JSON.stringify(b.anchor), b.anchor.floor, user.userId]);
       await tx.query('INSERT INTO comments (id, thread_id, author_id, body, mentions) VALUES ($1, $2, $3, $4, $5)', [commentId, id, user.userId, b.body, mentions]);
-      await emit(tx, 'comment.added', { projectId, threadId: id, commentId, mentions }, user.userId);
+      await emit(tx, 'comment.added', {
+        projectId, designId: b.designId, threadId: id, commentId, authorId: user.userId, mentions, reply: false, participants: [], excerpt: excerpt(b.body),
+      }, user.userId);
       const out = view(await this.row(tx, id));
       await remember(tx, user.userId, key, out);
       return out;
@@ -88,7 +93,13 @@ export class ThreadService {
       const commentId = randomUUID();
       await tx.query('INSERT INTO comments (id, thread_id, author_id, body, mentions) VALUES ($1, $2, $3, $4, $5)', [commentId, threadId, user.userId, b.body, mentions]);
       await tx.query(`UPDATE threads SET last_activity_at = now(), status = 'open', resolved_by = NULL, resolved_at = NULL WHERE id = $1`, [threadId]);
-      await emit(tx, 'comment.added', { projectId: t.project_id, threadId, commentId, mentions }, user.userId);
+      // Everyone who wrote in the thread before, so they hear about the reply (ADR-029); the author is left out.
+      const { rows: earlier } = await tx.query<{ author_id: string }>(
+        'SELECT author_id FROM comments WHERE thread_id = $1 AND author_id <> $2 GROUP BY author_id ORDER BY min(created_at) LIMIT 200', [threadId, user.userId]);
+      await emit(tx, 'comment.added', {
+        projectId: t.project_id, designId: t.design_id, threadId, commentId, authorId: user.userId, mentions, reply: true,
+        participants: earlier.map(r => r.author_id), excerpt: excerpt(b.body),
+      }, user.userId);
       return view(await this.row(tx, threadId));
     });
   }
