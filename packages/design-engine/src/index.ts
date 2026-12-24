@@ -12,3 +12,4 @@ export * from './materials';
 export * from './components';
 export * from './diff';
 export * from './evaluate';
+export * from './rebase';
