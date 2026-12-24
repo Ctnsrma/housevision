@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { FOCUS_LABEL, FloorPlan, getDesign, itemNames, saveVersion, sendCommand, useDesign, type Design } from '../entities/design';
 import { useMembers, useProject, type Project } from '../entities/project';
@@ -121,6 +121,15 @@ function Workspace({ design: d, project, rights }: { design: Design; project: Pr
     setView('plan'); setLevel(t.anchor.floor); setFocus(t.id);
     plan.current?.scrollIntoView?.({ block: 'nearest' });
   };
+
+  // A notification link names a thread (FR-NOT-02): show it once the open comments are loaded.
+  const [params] = useSearchParams();
+  const linked = params.get('thread');
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    const t = linked && linked !== shown.current ? open.find(x => x.id === linked) : undefined;
+    if (t) { shown.current = linked; showThread(t); }
+  });
 
   /** Open the floor of a room or opening and select it. */
   const show = (id: string) => {
