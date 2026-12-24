@@ -1,5 +1,5 @@
 # design-svc
-Designs: generation runs, candidate designs, the working layout, versions and the selected design (FR-GEN, FR-EDT). Contract: `packages/contracts/openapi/design-svc.yaml`. Decisions: ADR-013 (generator), ADR-014 (this service), ADR-021 (editor), ADR-025 (items, notes, restore), ADR-026 (budget by cost).
+Designs: generation runs, candidate designs, the working layout, versions and the selected design (FR-GEN, FR-EDT). Contract: `packages/contracts/openapi/design-svc.yaml`. Decisions: ADR-013 (generator), ADR-014 (this service), ADR-021 (editor), ADR-025 (items, notes, restore), ADR-026 (budget by cost), ADR-027 (reviews).
 
 | Area | Endpoints | Requirements |
 |---|---|---|
@@ -26,7 +26,12 @@ Rules worth knowing:
   - The answer carries the exact inverse, the validation result and the new scores.
   - `GET /v1/designs/{id}` returns `context`, the inputs the design is judged by, so the editor can run the same checks before saving.
   - Drafts may be invalid.
-- **Versions are immutable snapshots.** A version's `valid` flag is what approval checks.
+- **Versions are immutable snapshots.** A version's `valid` flag is what approval checks. `approvedAt` is set once from `design.version_approved`.
+- **Edits during review (FR-COL-31, ADR-027):**
+  - while a review is open, the first command saves the new head as a version, "Edited during review";
+  - the command's answer carries `versionSaved`;
+  - collab-svc then withdraws the review.
+  - Open reviews are known from collab-svc's events (`review_watch`).
 - **Storage (ADR-004):**
   - MongoDB holds layout documents: `design_heads` (the working layout, its revision and the last 200 commands) and `layout_versions`.
   - PostgreSQL holds the index, the outbox and the dedupe table, and is the truth. A snapshot is written to MongoDB before its row. Ids of generated designs derive from the run, so a redelivered result rewrites the same documents.
@@ -34,7 +39,7 @@ Rules worth knowing:
 
 Events:
 - Out (outbox): `generation.requested`, `generation.cancelled`, `design.options_ready`, `design.version_saved`.
-- In (queue `design-svc.events`, idempotent): `generation.completed`, `generation.failed`, `requirement.version_saved`.
+- In (queue `design-svc.events`, idempotent): `generation.completed`, `generation.failed`, `requirement.version_saved`, `review.requested`, `review.closed`, `design.version_approved`.
 - Also in: `generation.progress`. It skips the dedupe table and only moves progress forward on a queued run, so the request shows `progress` (FR-GEN-03).
 
 Not yet:
