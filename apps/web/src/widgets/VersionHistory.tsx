@@ -88,7 +88,7 @@ function Comparison({ designId, from, to, current, level }: { designId: string; 
       <ul className="differences">
         {diff.map((d, k) => <li key={k} className={`diff-${d.change}`}>{d.text}{d.level !== null && d.level !== level ? ` (${d.level === 0 ? 'ground floor' : `floor ${d.level}`})` : ''}</li>)}
       </ul>
-      <div className="two-col compare-plans">
+      <div className="compare-plans">
         <figure><figcaption>Earlier</figcaption><FloorPlan layout={a.layout} level={show(a.layout)} names={itemNames(a.layout)} highlight={marks.from} title={`Earlier plan with ${marks.from.size} marked`} /></figure>
         <figure><figcaption>Later</figcaption><FloorPlan layout={b.layout} level={show(b.layout)} names={itemNames(b.layout)} highlight={marks.to} title={`Later plan with ${marks.to.size} marked`} /></figure>
       </div>
