@@ -112,9 +112,14 @@ describe.skipIf(!url)('collab-svc (PostgreSQL)', () => {
       expect(reply.json().comments.map((c: { authorId: string }) => c.authorId)).toEqual([viewer.id, architect.id]);
       const events = await outbox('comment.added');
       expect(events.map(e => e.data)).toEqual([
-        { projectId: p.projectId, threadId: t.id, commentId: t.comments[0].id, mentions: [architect.id] },
-        { projectId: p.projectId, threadId: t.id, commentId: reply.json().comments[1].id, mentions: [owner.id] },
+        { projectId: p.projectId, designId: p.designId, threadId: t.id, commentId: t.comments[0].id, authorId: viewer.id, mentions: [architect.id], reply: false, participants: [], excerpt: 'Can the window be wider?' },
+        { projectId: p.projectId, designId: p.designId, threadId: t.id, commentId: reply.json().comments[1].id, authorId: architect.id, mentions: [owner.id], reply: true, participants: [viewer.id], excerpt: 'Yes, by 1 ft.' },
       ]);
+      // A second reply from the starter names the architect as the earlier participant, not the starter.
+      await call('POST', `/threads/${t.id}/comments`, viewer, { body: 'x'.repeat(300) });
+      const third = (await outbox('comment.added'))[2].data as { participants: string[]; excerpt: string };
+      expect(third.participants).toEqual([architect.id]);
+      expect(third.excerpt).toHaveLength(200);
       for (const e of events) expect(validateEvent(e)).toEqual({ ok: true });
     });
 

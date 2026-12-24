@@ -248,6 +248,10 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     // a lost job stops blocking after the timeout
     await pool.query(`UPDATE design_requests SET created_at = now() - interval '1 hour'`);
     expect((await call('GET', `/v1/design-requests/${first.json().id}`, owner)).json()).toMatchObject({ status: 'failed', failureReason: 'generation timed out' });
+    await call('GET', `/v1/projects/${projectId}/design-requests`, owner); // already expired: announced once
+    const timedOut = await outbox('design.generation_failed');
+    expect(timedOut.map(e => e.data)).toEqual([{ projectId, designRequestId: first.json().id, requestedBy: owner.id, reason: 'generation timed out' }]);
+    expect(validateEvent(timedOut[0])).toEqual({ ok: true });
     const second = await start(projectId, owner);
     expect(second.statusCode).toBe(202);
     await call('POST', `/v1/design-requests/${second.json().id}/cancel`, owner);
@@ -279,7 +283,7 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     const ready = await outbox('design.options_ready');
     expect(ready).toHaveLength(1);
     expect(validateEvent(ready[0])).toEqual({ ok: true });
-    expect(ready[0].data).toEqual({ projectId, designRequestId: r.json().id, designIds: req.designs.map((d: { id: string }) => d.id) });
+    expect(ready[0].data).toEqual({ projectId, designRequestId: r.json().id, designIds: req.designs.map((d: { id: string }) => d.id), requestedBy: owner.id });
     expect(await outbox('design.version_saved')).toHaveLength(req.designs.length);
 
     const design = (await call('GET', `/v1/designs/${req.designs[0].id}`, owner)).json();
@@ -306,6 +310,19 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     expect(req.designs.every((d: { valid: boolean }) => d.valid)).toBe(true);
   });
 
+  it('fails the run and tells the requester when every candidate is rejected', async () => {
+    const owner = await user();
+    const projectId = project([[owner, 'owner']]);
+    requirement(projectId);
+    const r = await start(projectId, owner);
+    const [job] = await outbox('generation.requested');
+    await work(job, d => { for (const c of d.candidates) c.layout.floors[0].rooms[0].x = -50; });
+    expect((await call('GET', `/v1/design-requests/${r.json().id}`, owner)).json()).toMatchObject({ status: 'failed', failureReason: 'no valid design was produced' });
+    expect((await outbox('design.generation_failed')).map(e => e.data)).toEqual([
+      { projectId, designRequestId: r.json().id, requestedBy: owner.id, reason: 'no valid design was produced' }]);
+    expect(await outbox('design.options_ready')).toHaveLength(0);
+  });
+
   it('discards results after a cancel and records failures (FR-GEN-04, 33)', async () => {
     const owner = await user();
     const projectId = project([[owner, 'owner']]);
@@ -330,6 +347,9 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     expect((await call('GET', `/v1/design-requests/${again.json().id}`, owner)).json()).toMatchObject({
       status: 'failed', failureReason: 'no valid design was found', explanation: { reasons: [{ code: 'MIN_AREA' }] },
     });
+    // The cancelled run's failure is not announced; the real one is, once.
+    expect((await outbox('design.generation_failed')).map(e => e.data)).toEqual([
+      { projectId, designRequestId: again.json().id, requestedBy: owner.id, reason: 'no valid design was found' }]);
     const list = (await call('GET', `/v1/projects/${projectId}/design-requests?limit=1`, owner)).json();
     expect(list.items).toHaveLength(1);
     expect((await call('GET', `/v1/projects/${projectId}/design-requests?cursor=${list.nextCursor}`, owner)).json().items).toHaveLength(1);

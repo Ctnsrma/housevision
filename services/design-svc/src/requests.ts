@@ -10,6 +10,10 @@ import { emit, lockProject, stableUuid, encodeCursor, decodeCursor, idempotent, 
 import { CAN_GENERATE } from './permissions.js';
 import { listDesigns, type DesignSummary } from './designs.js';
 
+/** design.generation_failed: the run ended without designs, for whoever started it (ADR-029). */
+const failed = (tx: Queryable, r: { id: string; project_id: string; created_by: string }, reason: string) =>
+  emit(tx, 'design.generation_failed', { projectId: r.project_id, designRequestId: r.id, requestedBy: r.created_by, reason: reason.slice(0, 2000) });
+
 /** The job carries no cost model (estimation-svc unavailable): the nil id. */
 export const NO_PRICE_SNAPSHOT = '00000000-0000-0000-0000-000000000000';
 /** The id of a catalog version as generation.requested carries it (the catalog is immutable, so the id is stable). */
@@ -108,12 +112,24 @@ export class GenerationService {
     });
   }
 
-  /** A run the worker never answered stops blocking the project (FR-GEN-02 must not wedge on a lost job). */
-  private expireStale(db: Queryable, projectId: string) {
-    return db.query(
-      `UPDATE design_requests SET status = 'failed', failure_reason = 'generation timed out', finished_at = now()
-       WHERE project_id = $1 AND status = 'queued' AND created_at < now() - make_interval(secs => $2)`,
+  /**
+   * A run the worker never answered stops blocking the project (FR-GEN-02 must not wedge on a lost job). Each run that
+   * times out emits design.generation_failed in the same transaction, so the requester hears about it once (ADR-029).
+   */
+  private async expireStale(db: Queryable, projectId: string) {
+    const expire = async (tx: Queryable) => {
+      const { rows } = await tx.query<{ id: string; created_by: string }>(
+        `UPDATE design_requests SET status = 'failed', failure_reason = 'generation timed out', finished_at = now()
+         WHERE project_id = $1 AND status = 'queued' AND created_at < now() - make_interval(secs => $2) RETURNING id, created_by`,
+        [projectId, this.d.config.GENERATION_TIMEOUT_S]);
+      for (const r of rows) await failed(tx, { id: r.id, project_id: projectId, created_by: r.created_by }, 'generation timed out');
+    };
+    if (db !== this.d.pool) return expire(db);
+    // Reads check first without a transaction: almost always nothing is stale.
+    const { rows: [any] } = await db.query(
+      `SELECT 1 FROM design_requests WHERE project_id = $1 AND status = 'queued' AND created_at < now() - make_interval(secs => $2) LIMIT 1`,
       [projectId, this.d.config.GENERATION_TIMEOUT_S]);
+    if (any) await inTransaction(this.d.pool, expire);
   }
 
   private async row(id: string) {
@@ -186,6 +202,7 @@ export class GenerationService {
     if (!kept.length) {
       await tx.query(`UPDATE design_requests SET status = 'failed', failure_reason = $2, explanation = $3, generator_version = $4, finished_at = now() WHERE id = $1`,
         [r.id, 'no valid design was produced', data.explanation ? JSON.stringify(data.explanation) : null, data.generatorVersion ?? null]);
+      await failed(tx, r, 'no valid design was produced');
       return;
     }
 
@@ -215,7 +232,7 @@ export class GenerationService {
       [r.id, data.generatorVersion ?? null, data.settings ? JSON.stringify(data.settings) : null,
         data.weights ? JSON.stringify(data.weights) : null, explanation ? JSON.stringify(explanation) : null]);
     if (rejected) this.d.logger.error({ designRequestId: r.id, rejected }, 'some generated candidates failed validation');
-    await emit(tx, 'design.options_ready', { projectId: r.project_id, designRequestId: r.id, designIds: kept.map(k => k.designId) });
+    await emit(tx, 'design.options_ready', { projectId: r.project_id, designRequestId: r.id, designIds: kept.map(k => k.designId), requestedBy: r.created_by });
   }
 
   /**
@@ -231,9 +248,11 @@ export class GenerationService {
 
   /** generation.failed: the user sees the reason (FR-GEN-33); running again is safe. */
   async onFailed(evt: EventEnvelope<FailedData>, tx: Queryable): Promise<void> {
-    await tx.query(
-      `UPDATE design_requests SET status = 'failed', failure_reason = $2, explanation = $3, finished_at = now() WHERE id = $1 AND status = 'queued'`,
+    const { rows: [r] } = await tx.query<Pick<RequestRow, 'id' | 'project_id' | 'created_by'>>(
+      `UPDATE design_requests SET status = 'failed', failure_reason = $2, explanation = $3, finished_at = now() WHERE id = $1 AND status = 'queued'
+       RETURNING id, project_id, created_by`,
       [evt.data.designRequestId, evt.data.reason, evt.data.explanation ? JSON.stringify(evt.data.explanation) : null]);
+    if (r) await failed(tx, r, evt.data.reason);
   }
 
   /** requirement.version_saved: remember the newest version, so older designs show as outdated (FR-REQ-29). */
