@@ -1,6 +1,7 @@
-import type { Floor, Layout, Opening, Room, Side } from './types';
+import type { Floor, Item, Layout, Note, Opening, Room, Rotation, Side } from './types';
 import { SIDES } from './geometry';
 import { material, type Surface } from './materials';
+import { itemType, style } from './components';
 
 /**
  * The one edit path (CLAUDE.md, FR-EDT-18). Every change, from the mouse, the command line, the AI assistant or a
@@ -15,9 +16,10 @@ export type Command =
   | { type: 'removeRoom'; roomId: string }
   | { type: 'moveRoom'; roomId: string; x: number; y: number }
   | { type: 'resizeRoom'; roomId: string; x: number; y: number; w: number; d: number }
-  | { type: 'updateRoom'; roomId: string; roomType?: string; name?: string | null }
+  /** null clears the name or style. */
+  | { type: 'updateRoom'; roomId: string; roomType?: string; name?: string | null; style?: string | null }
   | { type: 'addOpening'; floor: number; opening: Opening; index?: number }
-  | { type: 'updateOpening'; openingId: string; room?: string; side?: Side; offset?: number; width?: number }
+  | { type: 'updateOpening'; openingId: string; room?: string; side?: Side; offset?: number; width?: number; style?: string | null }
   | { type: 'removeOpening'; openingId: string }
   | { type: 'addFloor'; level: number }
   | { type: 'removeFloor'; level: number }
@@ -25,6 +27,12 @@ export type Command =
   /** null clears the choice. */
   | { type: 'setFinish'; surface: 'floor'; roomId: string; material: string | null }
   | { type: 'setFinish'; surface: Exclude<Surface, 'floor'>; material: string | null }
+  | { type: 'addItem'; floor: number; item: Item; index?: number }
+  | { type: 'updateItem'; itemId: string; x?: number; y?: number; rotation?: Rotation }
+  | { type: 'removeItem'; itemId: string }
+  | { type: 'addNote'; floor: number; note: Note; index?: number }
+  | { type: 'updateNote'; noteId: string; x?: number; y?: number; text?: string }
+  | { type: 'removeNote'; noteId: string }
   | { type: 'batch'; commands: Command[]; label?: string };
 
 export type CommandType = Command['type'];
@@ -49,7 +57,12 @@ const checkId = (id: unknown, what: string) => (typeof id === 'string' && ID.tes
 
 function ids(layout: Layout): Set<string> {
   const s = new Set<string>();
-  for (const f of layout.floors) { for (const r of f.rooms) s.add(r.id); for (const o of f.openings) s.add(o.id); }
+  for (const f of layout.floors) {
+    for (const r of f.rooms) s.add(r.id);
+    for (const o of f.openings) s.add(o.id);
+    for (const i of f.items ?? []) s.add(i.id);
+    for (const n of f.notes ?? []) s.add(n.id);
+  }
   return s;
 }
 function findRoom(layout: Layout, id: string) {
@@ -66,12 +79,32 @@ function findOpening(layout: Layout, id: string) {
   }
   return fail('NOT_FOUND', `opening ${id} not found`);
 }
+function findItem(layout: Layout, id: string) {
+  for (let fi = 0; fi < layout.floors.length; fi++) {
+    const ii = (layout.floors[fi].items ?? []).findIndex(i => i.id === id);
+    if (ii >= 0) return { fi, ii, item: layout.floors[fi].items![ii] };
+  }
+  return fail('NOT_FOUND', `item ${id} not found`);
+}
+function findNote(layout: Layout, id: string) {
+  for (let fi = 0; fi < layout.floors.length; fi++) {
+    const ni = (layout.floors[fi].notes ?? []).findIndex(n => n.id === id);
+    if (ni >= 0) return { fi, ni, note: layout.floors[fi].notes![ni] };
+  }
+  return fail('NOT_FOUND', `note ${id} not found`);
+}
 function floorIndex(layout: Layout, level: number) {
   const fi = layout.floors.findIndex(f => f.level === level);
   return fi >= 0 ? fi : fail('NOT_FOUND', `floor ${level} not found`);
 }
 const withFloor = (layout: Layout, fi: number, f: (fl: Floor) => Floor): Layout =>
   ({ ...layout, floors: layout.floors.map((fl, i) => (i === fi ? f(fl) : fl)) });
+/** Items and notes are left out of a floor that has none, so documents without them stay as they were. */
+const withList = <K extends 'items' | 'notes'>(f: Floor, key: K, list: NonNullable<Floor[K]>): Floor => {
+  const next = { ...f, [key]: list };
+  if (!list.length) delete next[key];
+  return next;
+};
 const insertAt = <T>(arr: T[], item: T, index?: number) => {
   const i = index === undefined ? arr.length : Math.max(0, Math.min(arr.length, index));
   return [...arr.slice(0, i), item, ...arr.slice(i)];
@@ -81,7 +114,26 @@ function checkRoom(r: Room): Room {
   if (typeof r.type !== 'string' || !r.type) fail('INVALID', 'room type is required');
   finite(r.x, 'x'); finite(r.y, 'y'); positive(r.w, 'width'); positive(r.d, 'depth');
   if (r.attachedTo !== undefined) checkId(r.attachedTo, 'attachedTo');
+  if (r.style !== undefined) checkStyle(r.style, 'stair', r.type);
   return { ...r };
+}
+const ROTATIONS: readonly number[] = [0, 90, 180, 270];
+function checkStyle(id: unknown, kind: 'door' | 'window' | 'stair', roomType?: string) {
+  if (kind === 'stair' && roomType !== 'stair') fail('INVALID', 'only a stair room has a staircase type');
+  if (typeof id !== 'string' || style(id)?.for !== kind) fail('INVALID', `${String(id)} is not a ${kind === 'stair' ? 'staircase' : kind} type`);
+}
+function checkItem(i: Item): Item {
+  checkId(i.id, 'item id');
+  if (typeof i.kind !== 'string' || !itemType(i.kind)) fail('INVALID', `${String(i.kind)} is not in the component library`);
+  finite(i.x, 'x'); finite(i.y, 'y');
+  if (!ROTATIONS.includes(i.rotation)) fail('INVALID', 'rotation must be 0, 90, 180 or 270');
+  return { id: i.id, kind: i.kind, x: i.x, y: i.y, rotation: i.rotation };
+}
+function checkNote(n: Note): Note {
+  checkId(n.id, 'note id'); finite(n.x, 'x'); finite(n.y, 'y');
+  const text = typeof n.text === 'string' ? n.text.trim() : '';
+  if (!text || text.length > 200) fail('INVALID', 'a note needs 1-200 characters of text');
+  return { id: n.id, x: n.x, y: n.y, text };
 }
 function checkOpening(o: Opening): Opening {
   checkId(o.id, 'opening id'); checkId(o.room, 'opening room');
@@ -89,6 +141,7 @@ function checkOpening(o: Opening): Opening {
   if (!SIDES.includes(o.side)) fail('INVALID', 'opening side must be front, rear, left or right');
   if (finite(o.offset, 'offset') < 0) fail('INVALID', 'offset must not be negative');
   positive(o.width, 'opening width');
+  if (o.style !== undefined) checkStyle(o.style, o.kind);
   return { ...o };
 }
 
@@ -137,9 +190,12 @@ export function apply(layout: Layout, cmd: Command): Applied {
       if (cmd.name != null && (typeof cmd.name !== 'string' || cmd.name.length > 80)) fail('INVALID', 'room name must be at most 80 characters');
       const next: Room = { ...room, ...(cmd.roomType !== undefined ? { type: cmd.roomType } : {}) };
       if (cmd.name === null) delete next.name; else if (cmd.name !== undefined) next.name = cmd.name;
+      if (cmd.style === null) delete next.style; else if (cmd.style !== undefined) next.style = cmd.style;
+      if (next.type !== 'stair' && cmd.style === undefined) delete next.style; // a stair that becomes another room loses its staircase type
+      if (next.style !== undefined) checkStyle(next.style, 'stair', next.type);
       return {
         layout: withFloor(layout, fi, f => ({ ...f, rooms: f.rooms.map(r => (r.id === room.id ? next : r)) })),
-        inverse: { type: 'updateRoom', roomId: room.id, roomType: room.type, name: room.name ?? null },
+        inverse: { type: 'updateRoom', roomId: room.id, roomType: room.type, name: room.name ?? null, style: room.style ?? null },
       };
     }
     case 'addOpening': {
@@ -154,14 +210,16 @@ export function apply(layout: Layout, cmd: Command): Applied {
     }
     case 'updateOpening': {
       const { fi, opening } = findOpening(layout, cmd.openingId);
-      const next = checkOpening({
+      const merged: Opening = {
         ...opening, ...(cmd.room !== undefined ? { room: cmd.room } : {}), ...(cmd.side !== undefined ? { side: cmd.side } : {}),
         ...(cmd.offset !== undefined ? { offset: cmd.offset } : {}), ...(cmd.width !== undefined ? { width: cmd.width } : {}),
-      });
+      };
+      if (cmd.style === null) delete merged.style; else if (cmd.style !== undefined) merged.style = cmd.style;
+      const next = checkOpening(merged);
       if (!layout.floors[fi].rooms.some(r => r.id === next.room)) fail('NOT_FOUND', `room ${next.room} is not on floor ${layout.floors[fi].level}`);
       return {
         layout: withFloor(layout, fi, f => ({ ...f, openings: f.openings.map(o => (o.id === opening.id ? next : o)) })),
-        inverse: { type: 'updateOpening', openingId: opening.id, room: opening.room, side: opening.side, offset: opening.offset, width: opening.width },
+        inverse: { type: 'updateOpening', openingId: opening.id, room: opening.room, side: opening.side, offset: opening.offset, width: opening.width, style: opening.style ?? null },
       };
     }
     case 'removeOpening': {
@@ -182,7 +240,9 @@ export function apply(layout: Layout, cmd: Command): Applied {
       const f = layout.floors[fi];
       const restore: Command[] = [{ type: 'addFloor', level: f.level },
         ...f.rooms.map((room): Command => ({ type: 'addRoom', floor: f.level, room })),
-        ...f.openings.map((opening): Command => ({ type: 'addOpening', floor: f.level, opening }))];
+        ...f.openings.map((opening): Command => ({ type: 'addOpening', floor: f.level, opening })),
+        ...(f.items ?? []).map((item): Command => ({ type: 'addItem', floor: f.level, item })),
+        ...(f.notes ?? []).map((note): Command => ({ type: 'addNote', floor: f.level, note }))];
       return {
         layout: { ...layout, floors: layout.floors.filter((_, i) => i !== fi) },
         inverse: restore.length === 1 ? restore[0] : { type: 'batch', commands: restore },
@@ -209,6 +269,54 @@ export function apply(layout: Layout, cmd: Command): Applied {
       const next: Layout = { ...layout, finishes };
       if (!Object.keys(finishes).length) delete next.finishes; // no choices left: same document as before the first one
       return { layout: next, inverse: { type: 'setFinish', surface: cmd.surface, material: layout.finishes?.[cmd.surface] ?? null } };
+    }
+    case 'addItem': {
+      const item = checkItem(cmd.item);
+      if (ids(layout).has(item.id)) fail('DUPLICATE_ID', `id ${item.id} is already used`);
+      const fi = floorIndex(layout, cmd.floor);
+      return {
+        layout: withFloor(layout, fi, f => withList(f, 'items', insertAt(f.items ?? [], item, cmd.index))),
+        inverse: { type: 'removeItem', itemId: item.id },
+      };
+    }
+    case 'updateItem': {
+      const { fi, item } = findItem(layout, cmd.itemId);
+      const next = checkItem({ ...item, ...(cmd.x !== undefined ? { x: cmd.x } : {}), ...(cmd.y !== undefined ? { y: cmd.y } : {}), ...(cmd.rotation !== undefined ? { rotation: cmd.rotation } : {}) });
+      return {
+        layout: withFloor(layout, fi, f => ({ ...f, items: f.items!.map(i => (i.id === item.id ? next : i)) })),
+        inverse: { type: 'updateItem', itemId: item.id, x: item.x, y: item.y, rotation: item.rotation },
+      };
+    }
+    case 'removeItem': {
+      const { fi, ii, item } = findItem(layout, cmd.itemId);
+      return {
+        layout: withFloor(layout, fi, f => withList(f, 'items', f.items!.filter(i => i.id !== item.id))),
+        inverse: { type: 'addItem', floor: layout.floors[fi].level, item, index: ii },
+      };
+    }
+    case 'addNote': {
+      const note = checkNote(cmd.note);
+      if (ids(layout).has(note.id)) fail('DUPLICATE_ID', `id ${note.id} is already used`);
+      const fi = floorIndex(layout, cmd.floor);
+      return {
+        layout: withFloor(layout, fi, f => withList(f, 'notes', insertAt(f.notes ?? [], note, cmd.index))),
+        inverse: { type: 'removeNote', noteId: note.id },
+      };
+    }
+    case 'updateNote': {
+      const { fi, note } = findNote(layout, cmd.noteId);
+      const next = checkNote({ ...note, ...(cmd.x !== undefined ? { x: cmd.x } : {}), ...(cmd.y !== undefined ? { y: cmd.y } : {}), ...(cmd.text !== undefined ? { text: cmd.text } : {}) });
+      return {
+        layout: withFloor(layout, fi, f => ({ ...f, notes: f.notes!.map(n => (n.id === note.id ? next : n)) })),
+        inverse: { type: 'updateNote', noteId: note.id, x: note.x, y: note.y, text: note.text },
+      };
+    }
+    case 'removeNote': {
+      const { fi, ni, note } = findNote(layout, cmd.noteId);
+      return {
+        layout: withFloor(layout, fi, f => withList(f, 'notes', f.notes!.filter(n => n.id !== note.id))),
+        inverse: { type: 'addNote', floor: layout.floors[fi].level, note, index: ni },
+      };
     }
     case 'batch': {
       if (!Array.isArray(cmd.commands) || cmd.commands.length === 0) fail('INVALID', 'batch needs at least one command');
@@ -239,6 +347,12 @@ export function describeCommand(cmd: Command): string {
     case 'removeFloor': return `Remove floor ${cmd.level}`;
     case 'setEntrance': return `Set entrance to ${cmd.roomId}`;
     case 'setFinish': return `Change ${cmd.surface === 'floor' ? `floor of ${cmd.roomId}` : cmd.surface === 'roof' ? 'roof' : cmd.surface === 'exteriorWall' ? 'outside walls' : 'inside walls'}`;
+    case 'addItem': return `Place ${itemType(cmd.item.kind)?.name.toLowerCase() ?? cmd.item.kind}`;
+    case 'updateItem': return cmd.rotation !== undefined && cmd.x === undefined && cmd.y === undefined ? `Turn item ${cmd.itemId}` : `Move item ${cmd.itemId}`;
+    case 'removeItem': return `Remove item ${cmd.itemId}`;
+    case 'addNote': return 'Add note';
+    case 'updateNote': return cmd.text !== undefined ? 'Edit note' : 'Move note';
+    case 'removeNote': return 'Remove note';
     case 'batch': return cmd.label ?? `${cmd.commands.length} changes`;
   }
 }

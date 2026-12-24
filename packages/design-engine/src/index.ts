@@ -9,4 +9,6 @@ export * from './nsga2';
 export * from './vastu';
 export * from './generator';
 export * from './materials';
+export * from './components';
+export * from './diff';
 export * from './evaluate';

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { stableUuid, encodeCursor, decodeCursor } from '../src/core.js';
-import { layersOf, authorizeCommand } from '../src/permissions.js';
+import { layersOf, authorizeChange, authorizeCommand } from '../src/permissions.js';
 import { createHttpSiteClient } from '../src/site-client.js';
 import { readConfig } from '../src/config.js';
 
@@ -28,6 +28,16 @@ describe('layer permissions (ROLES.md Matrix 2)', () => {
     expect([...layersOf({ type: 'moveRoom', roomId: 'a', x: 0, y: 0 })]).toEqual(['structure']);
     expect([...layersOf({ type: 'removeOpening', openingId: 'd' })]).toEqual(['openings']);
     expect([...layersOf({ type: 'batch', commands: [{ type: 'setEntrance', roomId: 'a' }, { type: 'addFloor', level: 1 }] })].sort()).toEqual(['openings', 'structure']);
+  });
+  it('names the layer of placed items and notes; edits to existing items are judged after applying', () => {
+    expect([...layersOf({ type: 'addItem', floor: 0, item: { id: 'i', kind: 'wc', x: 0, y: 0, rotation: 0 } })]).toEqual(['plumbing']);
+    expect([...layersOf({ type: 'updateItem', itemId: 'i', x: 1 })]).toEqual([]);
+    expect([...layersOf({ type: 'addNote', floor: 0, note: { id: 'n', x: 0, y: 0, text: 't' } })]).toEqual(['annotations']);
+    const before = { schemaVersion: 1, plot: { width: 30, depth: 40, northDeg: 0 }, entranceRoomId: 'a', floors: [{ level: 0, rooms: [], openings: [], items: [{ id: 'i', kind: 'fan', x: 1, y: 1, rotation: 0 }] }] } as const;
+    const after = { ...before, floors: [{ ...before.floors[0], items: [{ id: 'i', kind: 'fan', x: 2, y: 1, rotation: 0 }] }] } as const;
+    expect(() => authorizeChange('technician', before as never, after as never)).not.toThrow();
+    expect(() => authorizeChange('designer', before as never, after as never)).toThrow(/electrical/);
+    expect(() => authorizeChange('viewer', before as never, before as never)).not.toThrow(); // nothing changed
   });
   it('lets a Designer change finishes, alone but not mixed with structure', () => {
     const finish = { type: 'setFinish', surface: 'roof', material: 'clay-roof-tile' } as const;

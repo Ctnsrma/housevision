@@ -13,6 +13,7 @@ import { useEstimateContext } from '../entities/estimate';
 import { CostPanel } from '../widgets/CostPanel';
 import { MaterialSuggestions } from '../widgets/MaterialSuggestions';
 import { PlanEditor } from '../widgets/PlanEditor';
+import { VersionHistory } from '../widgets/VersionHistory';
 
 // three.js is large: load the viewer only when the 3D tab opens.
 const Viewer3D = lazy(() => import('../widgets/Viewer3D'));
@@ -67,7 +68,7 @@ function Workspace({ design: d, rights }: { design: Design; rights: EditRights }
 
   /** Open the floor of a room or opening and select it. */
   const show = (id: string) => {
-    const f = layout.floors.find(x => x.rooms.some(r => r.id === id) || x.openings.some(o => o.id === id));
+    const f = layout.floors.find(x => [x.rooms, x.openings, x.items ?? [], x.notes ?? []].some(list => list.some(e => e.id === id)));
     if (f) { setLevel(f.level); setSelected(id); }
   };
 
@@ -140,6 +141,7 @@ function Workspace({ design: d, rights }: { design: Design; rights: EditRights }
             <CostPanel projectId={d.projectId} designId={d.id} layout={layout} revision={state.revision} settled={() => session.settled()}
               canEstimate={rights.estimate} canSaveVersion={rights.saveVersion} />
             {active && rights.saveVersion && <SaveVersion designId={d.id} session={session} />}
+            <VersionHistory designId={d.id} session={session} layout={layout} rights={rights} level={level} />
           </div>
         </div>
         {active && cost.data && (
@@ -152,6 +154,7 @@ function Workspace({ design: d, rights }: { design: Design; rights: EditRights }
 
 /** FR-EDT-43. Edits save themselves; a version is a copy that never changes. Drafts with problems may be saved (FR-EDT-40). */
 function SaveVersion({ designId, session }: { designId: string; session: EditSession }) {
+  const qc = useQueryClient();
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ tone: 'success' | 'error'; text: string }>();
@@ -166,6 +169,7 @@ function SaveVersion({ designId, session }: { designId: string; session: EditSes
       if (attempt.current.of !== of) attempt.current = { of, key: newIdempotencyKey() };
       const v = await saveVersion(designId, name, attempt.current.key);
       attempt.current = { of: '', key: '' };
+      void qc.invalidateQueries({ queryKey: ['versions', designId] });
       setLabel('');
       setResult({ tone: 'success', text: `Saved as version ${v.number}${v.label ? `, “${v.label}”` : ''}.` });
     } catch (e) { setResult({ tone: 'error', text: describeError(e) }); }
