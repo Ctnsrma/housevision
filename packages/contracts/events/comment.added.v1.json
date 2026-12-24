@@ -28,6 +28,34 @@
         "format": "uuid"
       },
       "uniqueItems": true
+    },
+    "designId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "authorId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reply": {
+      "type": "boolean",
+      "description": "False for the comment that started the thread"
+    },
+    "participants": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "uniqueItems": true,
+      "maxItems": 200,
+      "description": "Everyone who commented in the thread before, the author excluded"
+    },
+    "excerpt": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The start of the comment, for the notification text"
     }
-  }
+  },
+  "description": "A comment was posted; the first comment of a thread or a reply. Mentions and the thread's earlier participants are who notification-svc tells (ADR-029)."
 }

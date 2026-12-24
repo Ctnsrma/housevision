@@ -7,7 +7,7 @@ const HLD4 = [
   'user.registered', 'user.updated', 'user.deletion.requested', 'project.created',
   'member.added', 'member.removed', 'member.role_changed', 'project.archived', 'project.deleted', 'project.restored',
   'requirement.version_saved', 'generation.requested', 'generation.completed', 'generation.failed', 'generation.progress', 'generation.cancelled',
-  'design.options_ready', 'design.version_saved', 'design.version_approved', 'review.requested', 'review.closed',
+  'design.options_ready', 'design.generation_failed', 'design.version_saved', 'design.version_approved', 'review.requested', 'review.closed',
   'comment.added', 'estimate.ready', 'subscription.changed', 'payment.failed',
   'export.requested', 'export.ready', 'share_link.revoked', 'admin.action',
 ];

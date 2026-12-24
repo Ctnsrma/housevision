@@ -25,6 +25,11 @@
       },
       "uniqueItems": true,
       "minItems": 1
+    },
+    "requestedBy": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Who started the run; notified when the options are ready"
     }
   }
 }

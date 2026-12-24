@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/design.generation_failed.v1.json",
+  "title": "design.generation_failed v1 data",
+  "description": "design-svc recorded a run as failed: the worker failed it, every candidate was rejected, or it timed out. Unlike generation.failed (the worker's job result), it names the project and who asked (ADR-029).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "projectId",
+    "designRequestId",
+    "requestedBy",
+    "reason"
+  ],
+  "properties": {
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "designRequestId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "requestedBy": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 2000
+    }
+  }
+}
