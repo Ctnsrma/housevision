@@ -6,7 +6,9 @@ The one definition of "valid" (ADR-002). It is used by the browser editor, desig
 | `types.ts` | Layout document v1, in feet, using the plot frame (front = y 0). Schema: `packages/contracts/schemas/layout.v1.json` | — |
 | `geometry.ts` | Wall segments, derived door/window targets, wall list for rendering, compass bearing of a wall, door graph | FR-EDT-07, 09 |
 | `validate.ts` | Hard and soft checks: envelope, overlap, FAR, minimum area, opening geometry, reachability, entrance door, exterior windows, stacking, pass-throughs, stair alignment, attached baths, road access, parking, placements, load-bearing walls (`ValidateOptions`) | FR-GEN-07..17, FR-EDT-38, 39 |
-| `commands.ts` | `apply(layout, command)` returns `{ layout, inverse }`. Pure, with exact inverses and atomic `batch`. Schema: `contracts/schemas/command.v1.json` | FR-EDT-13..18 |
+| `commands.ts` | `apply(layout, command)` returns `{ layout, inverse }`. Pure, with exact inverses and atomic `batch`. Rooms, openings, floors, finishes, items, notes and component types. Schema: `contracts/schemas/command.v1.json` | FR-EDT-13..18, 28, 31, 32, 36 |
+| `diff.ts` | `diffLayouts(a, b)` element by element with the layer each change belongs to; `changedLayers`; `commandsBetween(a, b)`, the commands that turn one layout into the other (restore) | FR-EDT-44, 45; ROLES.md Matrix 2 |
+| `components.ts` | Component library: furniture, electrical and plumbing items with footprints, and door, window and staircase types. Placeholder sizes, no prices; ids are stored in layouts | FR-EDT-29..33, 36; ADR-025 |
 | `history.ts` | Per-actor undo/redo (at least 100 actions). Conflicts are reported, never guessed | FR-EDT-19 |
 | `metrics.ts` | Compactness, circulation, adjacency and summer/winter daylight scores, each 0..1 | FR-GEN-18, FR-EDT-41, FR-SITE-23 |
 | `requirements.ts` | Requirement feasibility (`checkRequirement`); `toFeet` converts a requirement entered in metres | FR-REQ-21..25 |

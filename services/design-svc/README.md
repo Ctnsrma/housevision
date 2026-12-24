@@ -1,5 +1,5 @@
 # design-svc
-Designs: generation runs, candidate designs, the working layout, versions and the selected design (FR-GEN, FR-EDT). Contract: `packages/contracts/openapi/design-svc.yaml`. Decisions: ADR-013 (generator), ADR-014 (this service), ADR-021 (editor).
+Designs: generation runs, candidate designs, the working layout, versions and the selected design (FR-GEN, FR-EDT). Contract: `packages/contracts/openapi/design-svc.yaml`. Decisions: ADR-013 (generator), ADR-014 (this service), ADR-021 (editor), ADR-025 (items, notes, restore).
 
 | Area | Endpoints | Requirements |
 |---|---|---|
@@ -19,7 +19,8 @@ Rules worth knowing:
   - at most `GENERATION_DAILY_LIMIT` runs per project per day (a placeholder for plan quotas);
   - a run with no answer after `GENERATION_TIMEOUT_S` is marked failed.
 - **One edit path:**
-  - A command is checked against `command.v1.json`, then against the caller's layers (ROLES.md Matrix 2: rooms, stairs and openings belong to the Owner and Architect; materials also to the Designer).
+  - A command is checked against `command.v1.json`, then against the caller's layers (ROLES.md Matrix 2: rooms, stairs and openings belong to the Owner and Architect; materials also to the Designer; furniture to the Owner and Designer; electrical and plumbing to the Owner and Technician; notes to everyone but Viewers).
+  - The layers are checked again on what the command changed once applied (`diffLayouts`), so an edit naming only an item id, a floor removal that takes someone else's items, and a restore are all judged by their effect.
   - It is then applied and validated by the engine, and written with a compare-and-set on the revision (409 when someone else edited first).
   - The answer carries the exact inverse, the validation result and the new scores.
   - `GET /v1/designs/{id}` returns `context`, the inputs the design is judged by, so the editor can run the same checks before saving.
