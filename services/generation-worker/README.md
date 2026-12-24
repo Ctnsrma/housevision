@@ -1,5 +1,5 @@
 # generation-worker
-Runs design generation off the request path (FR-GEN-02..04, 31; NFR-PERF-07, NFR-SCAL-03, NFR-REL-04). It is stateless: it uses a queue and no database. Decisions: ADR-013 (generator), ADR-015 (this worker).
+Runs design generation off the request path (FR-GEN-02..04, 31; NFR-PERF-07, NFR-SCAL-03, NFR-REL-04). It is stateless: it uses a queue and no database. Decisions: ADR-013 (generator), ADR-015 (this worker), ADR-026 (budget by cost).
 
 ```
 generation.requested ──► [jobs queue] ──► engine thread (design-engine generate) ──► generation.completed | generation.failed
@@ -9,6 +9,7 @@ generation.cancelled ──► [per-instance broadcast queue] ──► stop the
 
 How it works:
 - **The job is self-contained.** `generation.requested.input` carries the engine request, so the worker calls no other service.
+- **Budget is scored by cost** (FR-EST-28) when the job carries `cost` (a price catalog, the project's own prices, the inputs and the budget). The engine thread builds `costScorer` from `@housevision/estimation` and passes it to `generate()`. Without it, budget is scored by wall length.
 - **Engine threads.** The engine is CPU-bound, so it runs in `CONCURRENCY` worker threads (default: cores − 1). The main thread keeps the broker connection and `/healthz` responsive. Prefetch equals the number of threads, so extra jobs wait in RabbitMQ rather than being refused.
 - **Jobs are never lost silently.**
   - A job is acknowledged only after its outcome is confirmed by the broker. If the instance dies, the job returns to the queue.

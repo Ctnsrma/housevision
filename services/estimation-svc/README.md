@@ -1,10 +1,11 @@
 # estimation-svc
-Cost estimates and price catalogs (FR-EST). Contract: `packages/contracts/openapi/estimation-svc.yaml`. Decision: ADR-022. Port 4006.
+Cost estimates and price catalogs (FR-EST). Contract: `packages/contracts/openapi/estimation-svc.yaml`. Decisions: ADR-022, ADR-026. Port 4006.
 
 | Area | Endpoints | Requirements |
 |---|---|---|
 | Price catalogs | `GET/POST /v1/price-catalogs`, `GET /v1/price-catalogs/current?region=`, `GET /v1/price-catalogs/{version}` | FR-EST-06..08, 11; admin matrix |
 | Estimates | `GET /v1/projects/{id}/estimates/context?designId=`, `GET/POST /v1/projects/{id}/estimates`, `GET /v1/estimates/{id}` | FR-EST-01..05, 12..25, 27 |
+| Generation | `GET /v1/projects/{id}/cost-model?reqVersionId=&floors=` | FR-EST-28 |
 | Own prices | `GET /v1/projects/{id}/prices`, `PUT/DELETE /v1/projects/{id}/prices/{itemId}` | FR-EST-10 |
 
 Rules worth knowing:
@@ -28,9 +29,10 @@ Rules worth knowing:
 
 Events: out (outbox) `estimate.ready` with the range and price date; `admin.action` for each catalog revision, with the previous one as before (ADR-023). No consumers yet.
 
+- **Cost model for generation** (FR-EST-28): the catalog, the project's own prices, the construction and foundation inputs for that number of floors, the budget and the default contingency (10%). design-svc asks for it when a generation starts and puts it in the job, so every candidate is priced with the same `estimate()` as a saved estimate. Every member may read it, like the editor's context.
+- **Comparing two estimates** (FR-EST-26) needs no endpoint: both snapshots hold every priced line, and the web app runs `compareEstimates` from the package.
+
 Not yet:
-- a fast approximate cost for generation scoring (FR-EST-28);
-- comparing two estimates (FR-EST-26);
 
 ```
 npm test -w @housevision/estimation-svc      # needs TEST_DATABASE_URL (see tools/test-all.sh)

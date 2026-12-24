@@ -390,15 +390,15 @@ const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /**
- * Scores 0..1 (FR-GEN-18). budget: wall length per sq ft (outside walls count 1.5x), a proxy for cost once the area
- * is fixed; space: room proportions, sizes against comfortable targets, circulation and adjacency, less any
+ * Scores 0..1 (FR-GEN-18). budget: from the priced cost against the budget when a cost hook is given (FR-EST-28),
+ * otherwise wall length per sq ft (outside walls count 1.5x), a proxy for cost once the area is fixed; space: room proportions, sizes against comfortable targets, circulation and adjacency, less any
  * unrequested area; light: mean of summer and winter daylight; vastu: share of Vastu rules met.
  */
-export function score(layout: Layout, weights: Partial<Record<Priority, number>>, opts: { parkingArea?: number } = {}) {
+export function score(layout: Layout, weights: Partial<Record<Priority, number>>, opts: { parkingArea?: number; cost?: CostHook } = {}) {
   const m = metrics(layout);
-  const wallLen = layout.floors.reduce((s, f) => s + walls(f).reduce((a, w) => a + Math.hypot(w.x2 - w.x1, w.y2 - w.y1) * (w.kind === 'exterior' ? 1.5 : 1), 0), 0);
+  const wallLen = () => layout.floors.reduce((s, f) => s + walls(f).reduce((a, w) => a + Math.hypot(w.x2 - w.x1, w.y2 - w.y1) * (w.kind === 'exterior' ? 1.5 : 1), 0), 0);
   // Wall length per sq ft runs ~0.27 (large, compact) to ~0.41 (small) for these layouts.
-  const budget = clamp((0.55 - wallLen / Math.max(m.totalArea, 1)) / 0.35);
+  const budget = opts.cost ? clamp(opts.cost(layout).score) : clamp((0.55 - wallLen() / Math.max(m.totalArea, 1)) / 0.35);
   const rooms = layout.floors.flatMap(f => f.rooms).filter(r => !['corridor', 'stair', 'parking'].includes(r.type));
   const roomArea = rooms.reduce((a, r) => a + area(r), 0) || 1;
   const aspect = rooms.reduce((a, r) => a + area(r) * clamp(Math.min(r.w, r.d) / Math.max(r.w, r.d) / 0.5), 0) / roomArea;
@@ -440,7 +440,15 @@ const EXPLAIN: Record<string, string> = {
   STACKING: 'Upper-floor rooms lack support below.',
 };
 
+/**
+ * Prices a layout: the likely total in paise and a budget score 0..1. @housevision/estimation provides it (costScorer);
+ * the engine takes it as a function so it does not depend on prices (FR-EST-28).
+ */
+export type CostHook = (layout: Layout) => { likelyPaise: number; score: number };
+
 export interface GenerationHooks {
+  /** FR-EST-28: score budget by priced cost. Without it, budget is scored by wall length. */
+  cost?: CostHook;
   /** FR-GEN-03: called after every generation. */
   onProgress?: (p: { generation: number; generations: number; feasible: number }) => void;
   /** FR-GEN-04: return true to stop; the best designs found so far are still returned. */
@@ -466,7 +474,7 @@ export function generate(req: GenerationRequest, hooks: GenerationHooks = {}): G
   // Every feasible genome seen, with its scores: NSGA-II converges, so diverse picks come from the whole run.
   const archive = new Map<string, { genes: number[]; scores: Scores }>();
   const objectiveKeys = Object.keys(weights) as Priority[];
-  const scoreOpts = { parkingArea: R.rooms.parkingSlots * req.rules.parkingSlotArea };
+  const scoreOpts = { parkingArea: R.rooms.parkingSlots * req.rules.parkingSlotArea, cost: hooks.cost };
 
   const evaluate = (genes: number[]): Evaluation => {
     const layout = decode(genes, req, settings);

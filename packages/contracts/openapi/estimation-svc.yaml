@@ -46,6 +46,17 @@ paths:
         the live cost (FR-EST-27); saving an estimate builds the same context on the server.
       parameters: [{ name: designId, in: query, required: true, schema: { type: string, format: uuid } }]
       responses: { '200': { description: Context, content: { application/json: { schema: { $ref: '#/components/schemas/EstimateContext' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
+  /v1/projects/{projectId}/cost-model:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    get:
+      summary: >
+        What the generator needs to price candidate layouts of one requirement version (FR-EST-28; all members):
+        catalog, the project's own prices, construction and site inputs for that number of floors, and the budget.
+        design-svc puts it in the generation job.
+      parameters:
+        - { name: reqVersionId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: floors, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 4 } }
+      responses: { '200': { description: Cost model, content: { application/json: { schema: { $ref: '#/components/schemas/CostModel' } } } }, default: { $ref: 'common.yaml#/components/responses/Problem' } }
   /v1/projects/{projectId}/estimates:
     parameters: [{ $ref: '#/components/parameters/ProjectId' }]
     get:
@@ -178,6 +189,16 @@ components:
       type: object
       required: [budgetPaise, includesInteriors]
       properties: { budgetPaise: { type: integer, minimum: 0 }, includesInteriors: { type: boolean } }
+    CostModel:
+      type: object
+      required: [catalog, userPrices, inputs, budget, reqVersionId, contingencyPct]
+      properties:
+        catalog: { $ref: '#/components/schemas/PriceCatalog' }
+        userPrices: { type: object, additionalProperties: { type: integer }, description: Paise per unit by item id }
+        inputs: { $ref: '#/components/schemas/EstimateInputs' }
+        budget: { oneOf: [{ $ref: '#/components/schemas/Budget' }, { type: 'null' }] }
+        reqVersionId: { type: string, format: uuid }
+        contingencyPct: { type: number, minimum: 0, maximum: 30, description: The default contingency, so generated costs compare with the editor's live figure }
     EstimateContext:
       type: object
       required: [catalog, userPrices, inputs, budget, reqVersionId, suggestions, asOf]

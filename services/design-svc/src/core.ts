@@ -5,6 +5,7 @@ import {
 } from '@housevision/shared';
 import type { LayoutStore } from './store.js';
 import type { SiteClient } from './site-client.js';
+import type { EstimationClient } from './estimation-client.js';
 import type { Config } from './config.js';
 
 export interface Deps {
@@ -12,6 +13,8 @@ export interface Deps {
   logger: Logger;
   membership: MembershipClient;
   site: SiteClient;
+  /** Optional: without it, generation scores budget by wall length. */
+  estimation?: EstimationClient;
   store: LayoutStore;
   config: Pick<Config, 'GENERATION_DAILY_LIMIT' | 'GENERATION_TIMEOUT_S'>;
 }

@@ -15,6 +15,9 @@ import { GenerationService, type CompletedData, type GenerationInput } from '../
 import { DesignService } from '../src/designs.js';
 import { eventHandler } from '../src/consumers.js';
 import type { SiteClient, RequirementVersion, SiteProfile, RuleSetData } from '../src/site-client.js';
+import type { CostModel, EstimationClient } from '../src/estimation-client.js';
+import { costScorer, PLACEHOLDER_CATALOG } from '@housevision/estimation';
+import { priceSnapshotId } from '../src/requests.js';
 
 const url = process.env.TEST_DATABASE_URL;
 const mongoUrl = process.env.TEST_MONGO_URL;
@@ -53,6 +56,19 @@ class FakeSite implements SiteClient {
   async ruleSet() { return RULES; }
 }
 
+/** estimation-svc: a cost model per project, or null when it is "down" (the real client answers null on any failure). */
+class FakeEstimation implements EstimationClient {
+  down = false;
+  budget: CostModel['budget'] = { budgetPaise: 14_00_000_00, includesInteriors: false };
+  calls: string[] = [];
+  async costModel(projectId: string, reqVersionId: string, floors: number) {
+    this.calls.push(`${reqVersionId} ${floors}`);
+    if (this.down) return null;
+    return { catalog: PLACEHOLDER_CATALOG as unknown as CostModel['catalog'], userPrices: {}, reqVersionId, contingencyPct: 10, budget: this.budget,
+      inputs: { constructionType: 'rcc_frame', foundation: 'isolated', seismicZone: 'III', soilAssumed: true } };
+  }
+}
+
 const doc = () => ({
   unit: 'ft' as const, plot: { width: 30, depth: 40 }, builtUpArea: 700, floors: 1, budgetPaise: 50_00_000_00,
   budgetIncludesInteriors: false, constructionType: 'rcc_frame',
@@ -68,6 +84,7 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
   let handle: ReturnType<typeof eventHandler>;
   const membership = new FakeMembership();
   const site = new FakeSite();
+  const estimation = new FakeEstimation();
 
   beforeAll(async () => {
     const admin = new pg.Pool({ connectionString: url });
@@ -78,7 +95,7 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     store = await LayoutStore.connect(mongoUrl!, 'design_svc_test');
     const logger = createLogger({ service: 'design-svc', level: 'silent' });
     const config = readConfig({ DATABASE_URL: url, MONGO_URL: mongoUrl, GENERATION_DAILY_LIMIT: '3' });
-    const deps = { pool, logger, store, membership, site, config };
+    const deps = { pool, logger, store, membership, site, estimation, config };
     generation = new GenerationService(deps);
     handle = eventHandler(pool, generation);
     app = buildApp({ config, logger, generation, designs: new DesignService(deps), verify: createTokenVerifier({ key: publicKey }) });
@@ -88,6 +105,7 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     await pool.query('TRUNCATE design_requests, designs, design_versions, selected_designs, latest_requirements, idempotency_keys, outbox, processed_events');
     await store.clear();
     site.versions.clear(); site.sites.clear();
+    estimation.down = false; estimation.calls = []; estimation.budget = { budgetPaise: 14_00_000_00, includesInteriors: false };
   });
 
   // ---------- helpers
@@ -151,12 +169,47 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     const r = await start(projectId, owner, { seed: 42 });
     expect(r.statusCode).toBe(202);
     expect(r.json()).toMatchObject({ projectId, reqVersionId: v.id, ruleSetVersion: 'IN@1', seed: 42, status: 'queued', designs: [] });
-    expect(r.json().assumptions).toEqual([expect.stringContaining('placeholder')]);
+    expect(r.json().assumptions).toEqual([expect.stringMatching(/^Rule set IN@1 holds placeholder/), expect.stringMatching(/^Budget scores use price catalog IN@1, which holds placeholder prices/)]);
     const [job] = await outbox('generation.requested');
     expect(validateEvent(job)).toEqual({ ok: true });
     expect(job.actor).toEqual({ userId: owner.id });
     expect(job.data).toMatchObject({ designRequestId: r.json().id, seed: 42, input: { site: { northDeg: 30, roadSides: ['left'] }, preferences: { vastu: true } } });
     expect((job.data as { input: GenerationInput }).input.rules).not.toHaveProperty('version');
+  });
+
+  it('puts the cost model in the job, so budget is scored by cost (FR-EST-28)', async () => {
+    const owner = await user();
+    const projectId = project([[owner, 'owner']]);
+    const v = requirement(projectId);
+    await start(projectId, owner, { seed: 9 });
+    expect(estimation.calls).toEqual([`${v.id} 1`]);
+    const [job] = await outbox('generation.requested');
+    expect(validateEvent(job)).toEqual({ ok: true });
+    const data = job.data as { priceSnapshotId: string; cost: CostModel & { catalogVersion: string } };
+    expect(data.priceSnapshotId).toBe(priceSnapshotId('IN@1'));
+    expect(data.cost).toMatchObject({ catalogVersion: 'IN@1', contingencyPct: 10, budget: { budgetPaise: 14_00_000_00 } });
+    expect(data.cost).not.toHaveProperty('reqVersionId');
+    // What the worker will do with it: the same estimate as estimation-svc.
+    expect(costScorer(data.cost as never)).not.toBeNull();
+  });
+
+  it('still generates when prices are unavailable or there is no budget, and says how budget is scored', async () => {
+    const owner = await user();
+    estimation.down = true;
+    const a = project([[owner, 'owner']]);
+    requirement(a);
+    const r = await start(a, owner);
+    expect(r.statusCode).toBe(202);
+    expect(r.json().assumptions).toContain('Prices were not available, so the budget score compares wall length instead of cost.');
+    const [job] = await outbox('generation.requested');
+    expect(validateEvent(job)).toEqual({ ok: true });
+    expect(job.data).toMatchObject({ priceSnapshotId: '00000000-0000-0000-0000-000000000000' });
+    expect(job.data).not.toHaveProperty('cost');
+
+    estimation.down = false; estimation.budget = null;
+    const b = project([[owner, 'owner']]);
+    requirement(b);
+    expect((await start(b, owner)).json().assumptions).toContain('No budget was given, so the budget score compares wall length instead of cost.');
   });
 
   it('assumes a front road when no site profile exists, and says so', async () => {

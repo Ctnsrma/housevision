@@ -1,5 +1,5 @@
 # design-svc
-Designs: generation runs, candidate designs, the working layout, versions and the selected design (FR-GEN, FR-EDT). Contract: `packages/contracts/openapi/design-svc.yaml`. Decisions: ADR-013 (generator), ADR-014 (this service), ADR-021 (editor), ADR-025 (items, notes, restore).
+Designs: generation runs, candidate designs, the working layout, versions and the selected design (FR-GEN, FR-EDT). Contract: `packages/contracts/openapi/design-svc.yaml`. Decisions: ADR-013 (generator), ADR-014 (this service), ADR-021 (editor), ADR-025 (items, notes, restore), ADR-026 (budget by cost).
 
 | Area | Endpoints | Requirements |
 |---|---|---|
@@ -11,6 +11,7 @@ Designs: generation runs, candidate designs, the working layout, versions and th
 Rules worth knowing:
 - **Generation is asynchronous.**
   - The service reads the complete requirement version, the site profile and the rule set from site-svc, using the caller's token. It then publishes `generation.requested` carrying the whole engine input.
+  - It also asks estimation-svc for the cost model (FR-EST-28) and adds it to the job as `cost`, with `priceSnapshotId` derived from the catalog version. If estimation-svc does not answer, the run still starts, budget is scored by wall length, and the request's assumptions say so.
   - generation-worker runs the engine and answers with `generation.completed` or `generation.failed`.
   - The same requirement version and seed give the same designs.
 - **Every candidate is re-checked** with the design-engine before it is stored. An invalid one is dropped and logged, never shown.
@@ -51,6 +52,7 @@ Not yet:
 | `AMQP_URL` | — | publish events and receive results |
 | `JWKS_URL` | http://localhost:4001/.well-known/jwks.json | identity-svc keys |
 | `PROJECT_URL` / `SITE_URL` / `UPSTREAM_TIMEOUT_MS` | http://localhost:4002 / http://localhost:4003 / 2000 | membership; requirements, site and rules |
+| `ESTIMATION_URL` | http://localhost:4006 | cost model for generation; optional at run time |
 | `GENERATION_DAILY_LIMIT` / `GENERATION_TIMEOUT_S` | 20 / 900 | placeholders until billing-svc entitlements |
 
     docker run -d --name hv-test-mongo -p 57017:27017 mongo:7

@@ -6,7 +6,8 @@ import { jobHandler, cancelHandler, type JobDeps } from '../src/jobs.js';
 import { Cancellations } from '../src/cancellations.js';
 import { ThreadError, type RunOptions } from '../src/pool.js';
 import { readConfig } from '../src/config.js';
-import { job, RecordingPublisher, logger } from './fixtures.js';
+import { costScorer } from '@housevision/estimation';
+import { costModel, job, RecordingPublisher, logger } from './fixtures.js';
 
 /** Runs the engine in-process; `behave` replaces it for failure cases. */
 function fakePool(behave?: (req: GenerationRequest, opts: RunOptions) => Promise<GenerationResult>) {
@@ -16,7 +17,8 @@ function fakePool(behave?: (req: GenerationRequest, opts: RunOptions) => Promise
     run: async (req: GenerationRequest, opts: RunOptions = {}) => {
       calls.push(req);
       if (behave) return behave(req, opts);
-      return generate(req, { onProgress: opts.onProgress, shouldCancel: () => !!opts.signal?.aborted });
+      const cost = opts.cost ? costScorer(opts.cost) : null;
+      return generate(req, { onProgress: opts.onProgress, shouldCancel: () => !!opts.signal?.aborted, ...(cost ? { cost } : {}) });
     },
   };
 }
@@ -46,6 +48,22 @@ describe('job handler', () => {
     const [, again] = publisher.of('generation.completed');
     expect(again.id).toBe(done.id);
     expect(again.data).toEqual(done.data);
+  });
+
+  it('scores budget with the cost model the job carries (FR-EST-28)', async () => {
+    const { handle, publisher } = setup();
+    const j = job({ cost: costModel(), priceSnapshotId: crypto.randomUUID() });
+    expect(validateEvent(j)).toEqual({ ok: true });
+    expect(await handle(j)).toBe('completed');
+    const score = costScorer(costModel())!;
+    const { candidates } = publisher.of('generation.completed')[0].data as { candidates: { layout: Parameters<typeof score>[0]; scores: { budget: number } }[] };
+    for (const c of candidates) expect(c.scores.budget).toBeCloseTo(score(c.layout).score, 2); // scores keep 3 decimals
+
+    // Without a cost model the score is the wall-length one, which differs.
+    const plain = setup();
+    await plain.handle(job());
+    const before = (plain.publisher.of('generation.completed')[0].data as { candidates: { scores: { budget: number } }[] }).candidates.map(c => c.scores.budget);
+    expect(before).not.toEqual(candidates.map(c => c.scores.budget));
   });
 
   it('reports progress at most once per interval, and always the last generation (NFR-PERF-07)', async () => {

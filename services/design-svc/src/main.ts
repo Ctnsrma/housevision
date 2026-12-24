@@ -9,6 +9,7 @@ import { buildApp } from './app.js';
 import type { Deps } from './core.js';
 import { LayoutStore } from './store.js';
 import { createHttpSiteClient } from './site-client.js';
+import { createHttpEstimationClient } from './estimation-client.js';
 import { GenerationService } from './requests.js';
 import { DesignService } from './designs.js';
 import { eventHandler, BINDINGS } from './consumers.js';
@@ -24,6 +25,7 @@ const deps: Deps = {
   pool, logger, store, config,
   membership: createHttpMembershipClient(config.PROJECT_URL, config.UPSTREAM_TIMEOUT_MS),
   site: createHttpSiteClient(config.SITE_URL, config.UPSTREAM_TIMEOUT_MS),
+  estimation: createHttpEstimationClient(config.ESTIMATION_URL, config.UPSTREAM_TIMEOUT_MS, logger),
 };
 const generation = new GenerationService(deps);
 const designs = new DesignService(deps);

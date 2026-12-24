@@ -31,7 +31,8 @@
     },
     "priceSnapshotId": {
       "type": "string",
-      "format": "uuid"
+      "format": "uuid",
+      "description": "The price catalog behind the cost model: a UUID derived from its version (stableUuid(catalogVersion, \"catalog\")), or the nil UUID when the job carries no cost model."
     },
     "seed": {
       "type": "integer",
@@ -105,6 +106,114 @@
         },
         "settings": {
           "type": "object"
+        }
+      }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "FR-EST-28: the cost model the generator scores budget with. Catalogs are immutable and small, so the job carries one whole and the worker needs no other service. Absent when estimation-svc could not be reached; the generator then scores budget by wall length.",
+      "required": [
+        "catalogVersion",
+        "catalog",
+        "userPrices",
+        "inputs",
+        "budget",
+        "contingencyPct"
+      ],
+      "properties": {
+        "catalogVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "catalog": {
+          "type": "object",
+          "description": "@housevision/estimation PriceCatalog",
+          "required": [
+            "version",
+            "items",
+            "labour",
+            "factors"
+          ],
+          "properties": {
+            "version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "items": {
+              "type": "array"
+            },
+            "labour": {
+              "type": "object"
+            },
+            "factors": {
+              "type": "object"
+            }
+          }
+        },
+        "userPrices": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "The project's own prices, paise per unit by item id"
+        },
+        "inputs": {
+          "type": "object",
+          "required": [
+            "constructionType",
+            "foundation",
+            "seismicZone",
+            "soilAssumed"
+          ],
+          "properties": {
+            "constructionType": {
+              "type": "string"
+            },
+            "foundation": {
+              "type": "string"
+            },
+            "seismicZone": {
+              "enum": [
+                "II",
+                "III",
+                "IV",
+                "V"
+              ]
+            },
+            "soilAssumed": {
+              "type": "boolean"
+            }
+          }
+        },
+        "budget": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "budgetPaise",
+                "includesInteriors"
+              ],
+              "properties": {
+                "budgetPaise": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "includesInteriors": {
+                  "type": "boolean"
+                }
+              }
+            }
+          ]
+        },
+        "contingencyPct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30
         }
       }
     }

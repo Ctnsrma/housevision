@@ -8,7 +8,14 @@ import type { EstimateInputs, Factors, FinishSurface, Mix, QuantityLine, Stage, 
 export const FT = 0.3048;
 const M2_PER_SQFT = FT * FT;
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const f = (n: number, dp = 2) => (Math.round(n * 10 ** dp) / 10 ** dp).toLocaleString('en-IN', { maximumFractionDigits: dp });
+// One formatter per precision: toLocaleString builds a new one on every call, which made the takeoff too slow to run
+// on every candidate the generator scores (FR-EST-28).
+const formats = new Map<number, Intl.NumberFormat>();
+const f = (n: number, dp = 2) => {
+  let fmt = formats.get(dp);
+  if (!fmt) formats.set(dp, (fmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: dp })));
+  return fmt.format(Math.round(n * 10 ** dp) / 10 ** dp);
+};
 
 export interface Geometry {
   builtUpSqft: number;
