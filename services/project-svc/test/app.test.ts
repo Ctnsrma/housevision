@@ -355,5 +355,32 @@ describe.skipIf(!url)('project-svc (PostgreSQL)', () => {
       expect(await handle(evt)).toBe('duplicate');
       expect((await pool.query('SELECT display_name, account_type FROM user_directory WHERE user_id = $1', [u.id])).rows[0]).toEqual({ display_name: 'New', account_type: 'homeowner' });
     });
+    it('follows review events from collab-svc and ignores stale ones (ADR-027)', async () => {
+      const owner = await user();
+      const p = await createProject(owner);
+      const handle = idempotentHandler({ pool, consumer: 'project-svc.status', handle: (e, tx) => projects.applyReviewEvent(tx, e.type, e.actor?.userId ?? null, e.data as never) });
+      const status = async () => (await pool.query('SELECT status, review_id FROM projects WHERE id = $1', [p.id])).rows[0];
+      const designId = crypto.randomUUID(), versionId = crypto.randomUUID();
+      const r1 = crypto.randomUUID(), r2 = crypto.randomUUID();
+      const ev = (type: string, data: object) => createEvent({ type, producer: 'collab-svc', correlationId: 'c', actor: { userId: owner.id }, data: { projectId: p.id, designId, versionId, ...data } as never });
+      const req1 = ev('review.requested', { reviewId: r1, reviewers: [owner.id] });
+      expect(await handle(req1)).toBe('processed');
+      expect(await handle(req1)).toBe('duplicate');
+      expect(await status()).toEqual({ status: 'in_review', review_id: r1 });
+      // r2 replaces r1; a late close of r1 must not take the project out of review
+      await handle(ev('review.requested', { reviewId: r2, reviewers: [owner.id] }));
+      await handle(ev('review.closed', { reviewId: r1, outcome: 'superseded' }));
+      expect(await status()).toEqual({ status: 'in_review', review_id: r2 });
+      await handle(ev('review.closed', { reviewId: r2, outcome: 'changes_requested' }));
+      expect(await status()).toEqual({ status: 'design_selected', review_id: null });
+      const r3 = crypto.randomUUID();
+      await handle(ev('review.requested', { reviewId: r3, reviewers: [owner.id] }));
+      await handle(ev('design.version_approved', { reviewId: r3, reviewerId: owner.id, approvers: [owner.id] }));
+      expect(await status()).toEqual({ status: 'approved', review_id: null });
+      await handle(ev('review.requested', { reviewId: crypto.randomUUID(), reviewers: [owner.id] }));
+      expect((await status()).status).toBe('approved');
+      const actions = (await call('GET', `/projects/${p.id}/activity?limit=10`, owner)).json().items.map((a: any) => a.action);
+      expect(actions.filter((a: string) => a === 'status.changed').length).toBe(4);
+    });
   });
 });

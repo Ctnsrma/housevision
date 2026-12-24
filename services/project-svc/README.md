@@ -20,7 +20,9 @@ Rules worth knowing:
 Events out (outbox): `project.created`, `project.archived`, `project.deleted`, `project.restored`, `member.added|removed|role_changed`, `share_link.revoked`.
 Events in: `user.registered`, `user.updated` → `user_directory` read model (names, emails, account types).
 
-Not yet: preview images (FR-PRJ-07), duplicate project (FR-PRJ-15, needs site-svc requirements), member notifications on archive/delete (FR-PRJ-20, notification-svc), share-link password (FR-EXP-06), status updates from design/collab events (FR-PRJ-12; `setStatus` is ready for those consumers).
+Project status from reviews (FR-PRJ-12, ADR-027): queue `project-svc.status` takes `review.requested` → In Review, `review.closed` → Design Selected and `design.version_approved` → Approved. Only the latest review counts (`projects.review_id`), and an Approved project changes only by reopening.
+
+Not yet: preview images (FR-PRJ-07), duplicate project (FR-PRJ-15, needs site-svc requirements), member notifications on archive/delete (FR-PRJ-20, notification-svc), share-link password (FR-EXP-06).
 
 | Env | Default | |
 |---|---|---|
