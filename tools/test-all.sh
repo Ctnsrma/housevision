@@ -12,7 +12,7 @@ export TEST_DATABASE_URL TEST_AMQP_URL TEST_MONGO_URL TEST_REDIS_URL NO_COLOR=1
 # instead of one per core: oversubscribed, timing-sensitive tests (timeouts, the generator) fail for no real reason.
 suites() { local rc=0 out; for w in "$@"; do out=$(npm test -w "@housevision/$w" -- --maxWorkers=4 2>&1) || { rc=1; echo "$out" | tail -80; }; echo "$w: $(echo "$out" | grep -E '^ +Tests ' | xargs)"; done; return $rc; }
 
-suites shared identity-svc api-gateway project-svc site-svc design-svc estimation-svc collab-svc realtime-gateway admin-bff generation-worker integration-tests & a=$!
+suites shared identity-svc api-gateway project-svc site-svc design-svc estimation-svc collab-svc realtime-gateway notification-svc admin-bff generation-worker integration-tests & a=$!
 { r=0; suites contracts web design-engine estimation || r=1
   out=$(node --test tools/test/*.test.mjs 2>&1) && echo "tools: ok" || { r=1; echo "$out" | tail -40; }; exit $r; } & b=$!
 { out=$(npm run build 2>&1) && echo "build: ok" || { echo "$out" | grep -E "error|Error" | head -40; false; }; } & c=$!
