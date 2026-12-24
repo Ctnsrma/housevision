@@ -5,7 +5,7 @@ import WebSocket from 'ws';
 import { generateKeyPair, SignJWT } from 'jose';
 import { createLogger, createTokenVerifier, TOKEN_AUDIENCE, TOKEN_ISSUER } from '@housevision/shared';
 import { Hub } from '../src/hub.js';
-import { RedisBus, designChannel } from '../src/bus.js';
+import { RedisBus, designChannel, userChannel } from '../src/bus.js';
 import { RedisPresence } from '../src/presence.js';
 import { buildServer, PATH } from '../src/server.js';
 import type { AccessClient } from '../src/access.js';
@@ -85,6 +85,10 @@ describe.skipIf(!url)('realtime-gateway over WebSocket and Redis (ADR-028)', () 
     const got = await Promise.all([ana.next(m => m.type === 'change'), ravi.next(m => m.type === 'change')]);
     expect(performance.now() - start).toBeLessThan(500); // NFR-PERF-08, on one machine
     expect(got).toEqual([change, change]);
+
+    // notification-svc publishes a user's unread count (services/notification-svc/src/main.ts).
+    await redis[0].publish(userChannel(RAVI), JSON.stringify({ type: 'notification', userId: RAVI, unread: 2 }));
+    expect(await ravi.next(m => m.type === 'notification')).toEqual({ type: 'notification', unread: 2 });
 
     ravi.ws.close();
     expect((await ana.next(m => m.type === 'presence' && m.viewers.length === 1)).viewers[0].userId).toBe(ANA);

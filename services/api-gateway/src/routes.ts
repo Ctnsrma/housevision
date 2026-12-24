@@ -1,4 +1,4 @@
-export type Upstream = 'identity' | 'project' | 'site' | 'design' | 'estimation' | 'collab' | 'admin';
+export type Upstream = 'identity' | 'project' | 'site' | 'design' | 'estimation' | 'collab' | 'admin' | 'notification';
 
 /**
  * Path -> owning service (HLD 2). Ordered: the first match wins, so nested project resources
@@ -15,6 +15,7 @@ export const ROUTES: { pattern: RegExp; upstream: Upstream }[] = [
   { pattern: /^\/v1\/(estimates|price-catalogs)(\/|$)/, upstream: 'estimation' },
   { pattern: /^\/v1\/projects\/[^/]+\/(threads|reviews)(\/|$)/, upstream: 'collab' },
   { pattern: /^\/v1\/(threads|reviews)(\/|$)/, upstream: 'collab' },
+  { pattern: /^\/v1\/notifications(\/|$)/, upstream: 'notification' },
   { pattern: /^\/v1\/(projects|invitations|share-links|shared)(\/|$)/, upstream: 'project' },
 ];
 
@@ -26,6 +27,7 @@ export function matchRoute(path: string): Upstream | undefined {
 const PUBLIC = new Set([
   'POST /v1/auth/register', 'POST /v1/auth/login', 'POST /v1/auth/login/two-factor', 'POST /v1/auth/refresh', 'POST /v1/auth/verify-email',
   'POST /v1/auth/password-reset', 'POST /v1/auth/password-reset/confirm',
+  'POST /v1/notifications/unsubscribe', // the signed token in the query is the permission (FR-NOT-16)
 ]);
 /** Token-in-path public endpoints (guest share view, invitation preview/decline). */
 const PUBLIC_PATTERNS: RegExp[] = [
