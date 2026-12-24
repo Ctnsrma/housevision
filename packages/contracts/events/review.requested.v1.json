@@ -9,6 +9,18 @@
     "reviewers"
   ],
   "properties": {
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "designId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reviewId": {
+      "type": "string",
+      "format": "uuid"
+    },
     "versionId": {
       "type": "string",
       "format": "uuid"
@@ -22,5 +34,6 @@
       "uniqueItems": true,
       "minItems": 1
     }
-  }
+  },
+  "description": "collab-svc: the Owner submitted a design version for review (FR-COL-28). reviewers lists everyone whose approval is needed, the Owner included (FR-COL-30)."
 }

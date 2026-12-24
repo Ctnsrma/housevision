@@ -125,6 +125,7 @@ paths:
                   validation: { $ref: '#/components/schemas/Validation' }
                   scores: { $ref: '#/components/schemas/Scores' }
                   totalArea: { type: number, description: sq ft }
+                  versionSaved: { type: object, required: [id, number], properties: { id: { type: string, format: uuid }, number: { type: integer } }, description: 'The first edit to a design under review saves a new version, which resets the review (FR-COL-31, ADR-027)' }
         '409': { $ref: 'common.yaml#/components/responses/Problem' }
         '422': { $ref: 'common.yaml#/components/responses/Problem' }
         default: { $ref: 'common.yaml#/components/responses/Problem' }
@@ -265,6 +266,7 @@ components:
         revision: { type: integer, description: Working-layout revision the snapshot was taken at }
         createdBy: { type: [string, 'null'], format: uuid }
         createdAt: { type: string, format: date-time }
+        approvedAt: { type: [string, 'null'], format: date-time, description: When every reviewer and the Owner approved this version (collab-svc, FR-COL-30) }
     Version:
       allOf:
         - { $ref: '#/components/schemas/VersionSummary' }

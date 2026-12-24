@@ -24,6 +24,20 @@
     "reviewerId": {
       "type": "string",
       "format": "uuid"
+    },
+    "reviewId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "approvers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "uniqueItems": true,
+      "minItems": 1
     }
-  }
+  },
+  "description": "collab-svc: emitted once, when every reviewer and the Owner have approved the same version (FR-COL-30). reviewerId is the approval that completed it."
 }

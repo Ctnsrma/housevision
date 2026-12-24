@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/review.closed.v1.json",
+  "title": "review.closed v1 data",
+  "description": "collab-svc: a review ended without approval (ADR-027). changes_requested: a reviewer asked for changes (FR-COL-29); superseded: the design was edited or another version was submitted (FR-COL-31); cancelled: the Owner withdrew it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "projectId",
+    "reviewId",
+    "designId",
+    "versionId",
+    "outcome"
+  ],
+  "properties": {
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reviewId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "designId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "versionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "outcome": {
+      "enum": [
+        "changes_requested",
+        "superseded",
+        "cancelled"
+      ]
+    }
+  }
+}
