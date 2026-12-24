@@ -33,3 +33,26 @@ describe('document schemas', () => {
     expect(validateCommand({ type: 'batch', commands: [] }).ok).toBe(false);
   });
 });
+
+describe('realtime.v1 (ADR-028)', () => {
+  const D = '22222222-2222-4222-8222-222222222222', P = '11111111-1111-4111-8111-111111111111';
+  it('accepts the frames a browser sends and refuses anything else', async () => {
+    const { validateRealtime } = await import('../src');
+    const ok = [
+      { type: 'hello', token: 'x'.repeat(40) }, { type: 'auth', token: 'x'.repeat(40) }, { type: 'join', designId: D }, { type: 'leave', designId: D },
+      { type: 'select', designId: D, selection: 'room-1', floor: 0 }, { type: 'select', designId: D, selection: null }, { type: 'ping' },
+    ];
+    for (const m of ok) expect(validateRealtime('client', m), JSON.stringify(m)).toEqual({ ok: true });
+    for (const m of [{ type: 'join' }, { type: 'select', designId: D, selection: 'has space' }, { type: 'change', designId: D }, { type: 'hello', token: 'x'.repeat(40), extra: 1 }])
+      expect(validateRealtime('client', m).ok, JSON.stringify(m)).toBe(false);
+  });
+  it('describes live changes and the frames the gateway sends', async () => {
+    const { validateRealtime } = await import('../src');
+    const change = { type: 'change', projectId: P, designId: D, revision: 4, command: { type: 'moveRoom', roomId: 'k', x: 1, y: 2 }, actorId: P, clientId: 'tab-12345678' };
+    expect(validateRealtime('liveChange', change)).toEqual({ ok: true });
+    expect(validateRealtime('liveChange', { ...change, command: { type: 'explode' } }).ok).toBe(false);
+    for (const m of [change, { type: 'ready', connId: 'c1' }, { type: 'presence', designId: D, viewers: [{ connId: 'c1', userId: P, role: 'owner', selection: null }] },
+      { type: 'event', name: 'design.version_saved', projectId: P, designId: D }, { type: 'error', message: 'x' }, { type: 'pong' }, { type: 'joined', designId: D, projectId: P }])
+      expect(validateRealtime('server', m), JSON.stringify(m)).toEqual({ ok: true });
+  });
+});

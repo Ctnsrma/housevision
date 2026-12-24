@@ -97,7 +97,10 @@ paths:
         finishes are Owner, Architect and Designer; furniture Owner and Designer; electrical and plumbing Owner and
         Technician; notes everyone but Viewers). Layers are checked on what the command changes once applied, so an
         edit that would also remove someone else's items, such as removing a floor, is 403.
-        baseRevision must be the current revision, else 409 with the current one. A command the engine refuses is 422.
+        baseRevision is the revision the client made the command on. If others have saved since, the command is
+        rebased onto the current head when it touches different elements than their changes (FR-COL-17, ADR-028);
+        if it touches the same ones, or baseRevision is older than the kept command log, the answer is 409 with the
+        current revision. A command the engine refuses is 422.
         The answer carries the exact inverse, which the client sends back as a command to undo (FR-EDT-19).
         Drafts may be invalid; the validation result is returned with every change.
       requestBody:
@@ -111,6 +114,7 @@ paths:
               properties:
                 baseRevision: { type: integer, minimum: 0 }
                 command: { $ref: '../schemas/command.v1.json' }
+                clientId: { type: string, pattern: '^[A-Za-z0-9_-]{8,64}$', description: 'The editing session; carried on the live change so it can ignore its own echo (ADR-028)' }
       responses:
         '200':
           description: Applied
@@ -125,6 +129,7 @@ paths:
                   validation: { $ref: '#/components/schemas/Validation' }
                   scores: { $ref: '#/components/schemas/Scores' }
                   totalArea: { type: number, description: sq ft }
+                  rebased: { type: boolean, description: 'True when others had saved since baseRevision: the head now holds their changes too, so the client reloads it (ADR-028)' }
                   versionSaved: { type: object, required: [id, number], properties: { id: { type: string, format: uuid }, number: { type: integer } }, description: 'The first edit to a design under review saves a new version, which resets the review (FR-COL-31, ADR-027)' }
         '409': { $ref: 'common.yaml#/components/responses/Problem' }
         '422': { $ref: 'common.yaml#/components/responses/Problem' }
