@@ -4,9 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { apply, evaluate, type Command, type EvaluationContext, type Layout } from '@housevision/design-engine';
-import { estimate, PLACEHOLDER_CATALOG, suggestMaterials, type EstimateInputs } from '@housevision/estimation';
+import { compareEstimates, estimate, PLACEHOLDER_CATALOG, suggestMaterials, type EstimateInputs } from '@housevision/estimation';
 import { DesignPage } from '../src/pages/DesignPage';
 import { EstimatePage } from '../src/pages/EstimatePage';
+import { EstimateComparePage, signed } from '../src/pages/EstimateComparePage';
 import { useSession } from '../src/shared/api';
 import { lakh } from '../src/shared/lib/format';
 import { fakeGateway, tokens } from './fake-gateway';
@@ -57,6 +58,7 @@ function renderAt(path: string, routes: Record<string, () => { status?: number; 
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/designs/:designId" element={<DesignPage />} /><Route path="/estimates/:estimateId" element={<EstimatePage />} />
+    <Route path="/estimates/compare" element={<EstimateComparePage />} />
   </Routes></MemoryRouter></QueryClientProvider>);
 }
 
@@ -164,5 +166,56 @@ describe('estimate page (FR-EST-05, 10, 25)', () => {
     expect(await screen.findByText(/more than 90 days old/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Use my price/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByText('How')[0]);
+  });
+});
+
+describe('compare two estimates (FR-EST-26)', () => {
+  it('opens from an estimate and puts each difference down to the design, prices or contingency', async () => {
+    const { s, saved } = backend();
+    const first = { ...saved(start, 10), createdAt: '2026-12-23T10:00:00Z' };
+    const bigger = apply(start, { type: 'resizeRoom', roomId: 'hall', x: 5, y: 5, w: 14, d: 16 }).layout;
+    s.prices.cement = 60000;
+    const second = { ...saved(bigger, 15), createdAt: '2026-12-24T09:00:00Z' };
+    s.estimates.push(first, second);
+    renderAt(`/estimates/${second.id}`, {
+      [`GET /v1/estimates/${first.id}`]: () => ({ body: first }),
+      [`GET /v1/estimates/${second.id}`]: () => ({ body: second }),
+      [`GET /v1/projects/${P}`]: () => ({ body: { id: P, name: 'House', myRole: 'viewer', state: 'active', status: 'designs_generated' } }),
+      [`GET /v1/projects/${P}/estimates`]: () => ({ body: { items: [second, first], nextCursor: null } }),
+    });
+    const user = userEvent.setup();
+    const pick = await screen.findByLabelText('Compare with');
+    expect(within(pick).getAllByRole('option')).toHaveLength(1); // not itself
+    await user.click(screen.getByRole('button', { name: 'Compare' }));
+
+    expect(await screen.findByRole('heading', { name: 'Compare estimates' })).toBeInTheDocument();
+    const c = compareEstimates({ result: first.result, inputs }, { result: second.result, inputs });
+    expect(c.design).toBeGreaterThan(0);
+    expect(c.price).toBeGreaterThan(0);
+    const why = screen.getByRole('heading', { name: 'Why it changed' }).closest('section, div.card, .card')!;
+    expect(within(why as HTMLElement).getByText(`${signed(c.change)} likely cost`)).toBeInTheDocument();
+    expect(within(why as HTMLElement).getByText('Design and site changes').nextElementSibling).toHaveTextContent(signed(c.design));
+    expect(within(why as HTMLElement).getByText('Price changes').nextElementSibling).toHaveTextContent(signed(c.price));
+    expect(within(why as HTMLElement).getByText('Contingency setting').nextElementSibling).toHaveTextContent(signed(c.contingency));
+    expect(screen.getByText(/^Contingency: 10%, then 15%/)).toBeInTheDocument();
+    expect(screen.getByText('Your own prices differ between the two, which counts as a price change.')).toBeInTheDocument();
+    const cement = screen.getAllByRole('row').find(r => /^Cement/.test(r.querySelector('th')?.textContent ?? '') && /→/.test(r.textContent ?? ''))!;
+    expect(cement).toBeDefined();
+    // Swapping the order in the address still shows the earlier one as "before".
+  });
+
+  it('keeps the earlier estimate as "before" whichever way round the link is, and says when designs differ', async () => {
+    const { saved } = backend('viewer');
+    const a = { ...saved(start, 10), createdAt: '2026-12-20T10:00:00Z' };
+    const b = { ...saved(start, 10), designId: '44444444-4444-4444-8444-444444444444', createdAt: '2026-12-22T10:00:00Z' };
+    renderAt(`/estimates/compare?from=${b.id}&to=${a.id}`, {
+      [`GET /v1/estimates/${a.id}`]: () => ({ body: a }),
+      [`GET /v1/estimates/${b.id}`]: () => ({ body: b }),
+    });
+    expect(await screen.findByText(/two different designs/)).toBeInTheDocument();
+    const before = screen.getByRole('heading', { name: 'Before' }).parentElement!;
+    expect(within(before).getByRole('link', { name: 'open' })).toHaveAttribute('href', `/estimates/${a.id}`);
+    expect(screen.getByText('No change in the likely cost')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'What changed, line by line' })).not.toBeInTheDocument();
   });
 });

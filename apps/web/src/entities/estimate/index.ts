@@ -37,7 +37,16 @@ export function useEstimates(projectId: string, designId: string) {
   });
 }
 
-export const useEstimate = (id: string) => useQuery({ queryKey: ['estimate', id], queryFn: () => api<Estimate>(`/v1/estimates/${id}`) });
+/** Every saved estimate of the project, newest first, to compare with (FR-EST-26). */
+export function useProjectEstimates(projectId: string) {
+  return useQuery({
+    queryKey: ['estimates', projectId, 'all'],
+    queryFn: () => api<Page<EstimateSummary>>(`/v1/projects/${projectId}/estimates?limit=50`),
+    enabled: projectId !== '',
+  });
+}
+
+export const useEstimate = (id: string) => useQuery({ queryKey: ['estimate', id], queryFn: () => api<Estimate>(`/v1/estimates/${id}`), enabled: id !== '' });
 
 export const createEstimate = (projectId: string, body: { designId: string; versionId: string; contingencyPct: number }, key: string) =>
   api<Estimate>(`/v1/projects/${projectId}/estimates`, { method: 'POST', body, idempotencyKey: key });
