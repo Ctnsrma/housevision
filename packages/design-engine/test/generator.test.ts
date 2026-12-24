@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { validateLayoutDocument } from '@housevision/contracts';
 import {
   generate, decode, genomeLength, generationRules, priorityWeights, layoutDistance, validate, createRng, sharedWallLength,
-  type GenerationRequest, type RequirementRules, type RequirementInput, type Side,
+  type CostHook, type GenerationRequest, type RequirementRules, type RequirementInput, type Side,
 } from '../src';
 
 const rules: RequirementRules = {
@@ -103,6 +103,21 @@ describe('generate (FR-GEN)', () => {
     expect(r.candidates).toEqual([]);
     expect(r.explanation!.message).toMatch(/No valid design/);
     expect(r.explanation!.reasons.map(x => x.code)).toContain('PARKING_FLOOR');
+  });
+
+  it('scores budget with a cost hook when given one, and by wall length otherwise (FR-EST-28)', () => {
+    const r = request({ req: { plot: { width: 30, depth: 40 }, builtUpArea: 700, floors: 1, rooms: rooms({ bedrooms: 2, bathrooms: 1, attachedBathrooms: 0, livingDining: 'combined', parkingSlots: 0, extras: [] }) } });
+    // A stand-in price: cost grows with floor area.
+    let calls = 0;
+    const cost: CostHook = l => {
+      calls++;
+      const area = l.floors.flatMap(f => f.rooms).reduce((a, x) => a + x.w * x.d, 0);
+      return { likelyPaise: area * 2000_00, score: Math.max(0, Math.min(1, 1 - area / 2000)) };
+    };
+    const withCost = generate(r, { cost }), plain = generate(r);
+    expect(calls).toBeGreaterThanOrEqual(withCost.stats.evaluations); // every evaluation is priced
+    for (const c of withCost.candidates) expect(c.scores.budget).toBeCloseTo(cost(c.layout).score, 2); // scores keep 3 decimals
+    expect(withCost.candidates.map(c => c.scores.budget)).not.toEqual(plain.candidates.map(c => c.scores.budget));
   });
 
   it('reports progress and can be cancelled (FR-GEN-03, 04)', () => {

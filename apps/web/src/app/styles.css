@@ -284,3 +284,18 @@ ul.plain { list-style: none; padding: 0; margin: .25rem 0; }
 .section-pick .cut-line line { stroke: #7c2d92; stroke-width: .5; stroke-dasharray: 1.2 .6; }
 .section-pick .cut-line circle { fill: #7c2d92; }
 .viewer-canvas.walking:focus-visible { outline: 3px solid #b07f00; }
+/* Estimate comparison (FR-EST-26): sign and words carry the meaning; the bars only help (WCAG 1.4.1). */
+.compare-heads { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--gap); }
+.cost-change { font-size: 1.15rem; margin: 0 0 .5rem; }
+.why { display: grid; gap: .6rem; margin: 0 0 .75rem; }
+.why > div { display: grid; grid-template-columns: minmax(10rem, 14rem) 1fr; gap: .25rem 1rem; align-items: start; }
+.why dt { font-weight: 600; }
+.why dd { margin: 0; display: grid; grid-template-columns: 7rem minmax(4rem, 1fr); gap: .25rem .75rem; align-items: center; }
+.why dd .hint { grid-column: 1 / -1; }
+.why .amount { font-variant-numeric: tabular-nums; font-weight: 700; }
+.why .bar { display: block; height: .6rem; background: var(--line); border-radius: 999px; overflow: hidden; }
+.why .bar > span { display: block; height: 100%; }
+.why .bar .up { background: var(--danger); }
+.why .bar .down { background: var(--ok); }
+@media (max-width: 600px) { .why > div { grid-template-columns: 1fr; } }
+.table-wrap td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }

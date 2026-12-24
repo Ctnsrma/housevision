@@ -1,7 +1,8 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { validate, designChecks } from '@housevision/design-engine';
 import { ThreadPool } from '../src/pool.js';
-import { input } from './fixtures.js';
+import { costScorer } from '@housevision/estimation';
+import { costModel, input } from './fixtures.js';
 
 describe('engine thread pool', () => {
   const pool = new ThreadPool(2, 2000);
@@ -17,6 +18,12 @@ describe('engine thread pool', () => {
     for (const c of a.candidates) expect(validate(c.layout, rules, options).valid).toBe(true);
     expect(progress.length).toBeGreaterThan(1);
     expect(progress[progress.length - 1]).toBe(24);
+  }, 30_000);
+
+  it('prices candidates in the thread when given a cost model (FR-EST-28)', async () => {
+    const r = await pool.run({ ...input(), seed: 12 }, { cost: costModel() });
+    const score = costScorer(costModel())!;
+    for (const c of r.candidates) expect(c.scores.budget).toBeCloseTo(score(c.layout).score, 2); // scores keep 3 decimals
   }, 30_000);
 
   it('queues work beyond its threads and stops a run on abort', async () => {

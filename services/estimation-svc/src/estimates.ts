@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Layout } from '@housevision/design-engine';
 import {
-  CONSTRUCTION_TYPES, estimate, STALE_AFTER_DAYS, suggestMaterials, type Budget, type ConstructionType, type EstimateInputs,
+  CONSTRUCTION_TYPES, estimate, type CostModel, STALE_AFTER_DAYS, suggestMaterials, type Budget, type ConstructionType, type EstimateInputs,
   type EstimateResult, type PriceCatalog, type Range, type Suggestions,
 } from '@housevision/estimation';
 import { authorize, conflict, inTransaction, notFound, ProblemError, type AuthUser, type Membership } from '@housevision/shared';
@@ -23,6 +23,8 @@ interface Row {
   low_paise: string; likely_paise: string; high_paise: string; inputs: EstimateInputs; result: EstimateResult; created_by: string; created_at: Date;
 }
 const COLUMNS = 'id, project_id, design_id, version_id, catalog_version, price_date::text AS price_date, contingency_pct, low_paise, likely_paise, high_paise, created_by, created_at';
+/** FR-EST-13 default; the same as the editor's starting value. */
+export const DEFAULT_CONTINGENCY_PCT = 10;
 const daysBetween = (from: string, to: string) => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
 
 export class EstimateService {
@@ -44,22 +46,38 @@ export class EstimateService {
   private async build(m: Membership, token: string, designId: string, floors: number | undefined): Promise<Omit<EstimateContext, 'asOf'> & { head: Layout }> {
     const design = await this.d.upstream.design(designId, token);
     if (design.projectId !== m.projectId) throw notFound('design not found in this project');
-    const req = await this.d.upstream.requirement(m.projectId, design.reqVersionId, token);
+    const { site, ...base } = await this.forRequirement(m, token, design.reqVersionId, floors ?? design.head.layout.floors.length);
+    const soil = site.inputs.soil;
+    return {
+      ...base, head: design.head.layout,
+      suggestions: suggestMaterials(base.catalog, { soilType: soil.soilType.assumed ? undefined : soil.soilType.value, groundwaterDepthM: soil.groundwaterDepthM.assumed ? undefined : soil.groundwaterDepthM.value, seismicZone: site.seismicZone }),
+    };
+  }
+
+  /** The inputs that depend on the requirement and the number of floors, not on any one design. */
+  private async forRequirement(m: Membership, token: string, reqVersionId: string, floors: number) {
+    const req = await this.d.upstream.requirement(m.projectId, reqVersionId, token);
     const ct = req.document.constructionType;
     if (!(CONSTRUCTION_TYPES as readonly string[]).includes(ct)) throw conflict(`construction type ${ct} cannot be estimated yet`);
-    const layoutFloors = floors ?? design.head.layout.floors.length;
     const [site, catalog, userPrices] = await Promise.all([
-      this.d.upstream.foundation(m.projectId, Math.min(4, Math.max(1, layoutFloors)), ct, token),
+      this.d.upstream.foundation(m.projectId, Math.min(4, Math.max(1, floors)), ct, token),
       this.d.catalogs.forRegion(m.region),
       this.prices.map(m.projectId),
     ]);
     const soil = site.inputs.soil;
-    return {
-      catalog, userPrices, reqVersionId: req.id, head: design.head.layout,
-      inputs: { constructionType: ct as ConstructionType, foundation: site.foundation, seismicZone: site.seismicZone, soilAssumed: soil.soilType.assumed || soil.sbcKnPerM2.assumed },
-      budget: req.document.budgetPaise > 0 ? { budgetPaise: req.document.budgetPaise, includesInteriors: req.document.budgetIncludesInteriors } : null,
-      suggestions: suggestMaterials(catalog, { soilType: soil.soilType.assumed ? undefined : soil.soilType.value, groundwaterDepthM: soil.groundwaterDepthM.assumed ? undefined : soil.groundwaterDepthM.value, seismicZone: site.seismicZone }),
-    };
+    const inputs: EstimateInputs = { constructionType: ct as ConstructionType, foundation: site.foundation, seismicZone: site.seismicZone, soilAssumed: soil.soilType.assumed || soil.sbcKnPerM2.assumed };
+    const budget: Budget | null = req.document.budgetPaise > 0 ? { budgetPaise: req.document.budgetPaise, includesInteriors: req.document.budgetIncludesInteriors } : null;
+    return { catalog, userPrices, reqVersionId: req.id, inputs, budget, site };
+  }
+
+  /**
+   * FR-EST-28: what the generator needs to price candidates of one requirement version. design-svc asks for it when a
+   * generation starts and puts it in the job. Contingency is the default, so generated costs match the editor's figure.
+   */
+  async costModel(projectId: string, reqVersionId: string, floors: number, token: string): Promise<CostModel & { reqVersionId: string }> {
+    const m = await this.d.membership.get(projectId, token);
+    const { site: _site, ...base } = await this.forRequirement(m, token, reqVersionId, floors);
+    return { ...base, contingencyPct: DEFAULT_CONTINGENCY_PCT };
   }
 
   async context(projectId: string, designId: string, token: string): Promise<EstimateContext> {

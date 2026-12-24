@@ -1,11 +1,11 @@
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { STAGES } from '@housevision/estimation';
-import { createEstimate, STAGE_LABEL, useEstimate, useEstimateContext, useSetPrice, type Estimate } from '../entities/estimate';
+import { createEstimate, STAGE_LABEL, useEstimate, useEstimateContext, useProjectEstimates, useSetPrice, type Estimate } from '../entities/estimate';
 import { useProject } from '../entities/project';
 import { editRights } from '../features/edit-design/permissions';
 import { describeError, newIdempotencyKey } from '../shared/api';
-import { Alert, Button, Card, Spinner, TextField } from '../shared/ui';
+import { Alert, Button, Card, SelectField, Spinner, TextField } from '../shared/ui';
 import { dateTime, humanize, lakh } from '../shared/lib/format';
 import { BudgetLine, StageBars } from '../widgets/CostPanel';
 
@@ -71,6 +71,7 @@ function EstimateView({ e }: { e: Estimate }) {
             <h2>By material</h2>
             <ul className="by-item">{r.byItem.slice(0, 12).map(i => <li key={i.item}><span>{i.name}{r.userPricedItems.includes(i.item) ? ' (your price)' : ''}</span><span>{lakh(i.amount.likely)}</span></li>)}</ul>
           </Card>
+          <CompareWith e={e} />
           <Card>
             <h2>Based on</h2>
             <dl className="totals">
@@ -83,6 +84,29 @@ function EstimateView({ e }: { e: Estimate }) {
         </div>
       </div>
     </main>
+  );
+}
+
+/** FR-EST-26: pick another saved estimate of the project to compare with this one. */
+function CompareWith({ e }: { e: Estimate }) {
+  const list = useProjectEstimates(e.projectId);
+  const others = (list.data?.items ?? []).filter(o => o.id !== e.id);
+  const [other, setOther] = useState('');
+  const navigate = useNavigate();
+  const chosen = other || others[0]?.id || '';
+  return (
+    <Card>
+      <h2>Compare</h2>
+      {list.isPending ? <Spinner label="Loading estimates" />
+        : others.length === 0 ? <p className="hint">Save another estimate, for example after changing the design or when prices change, to see what made the difference.</p>
+          : (
+            <>
+              <SelectField label="Compare with" value={chosen} onChange={x => setOther(x.target.value)}
+                options={others.map(o => ({ value: o.id, label: `${dateTime(o.createdAt)} · ${lakh(o.total.likely)}${o.designId === e.designId ? '' : ' · another design'}` }))} />
+              <Button variant="secondary" onClick={() => void navigate(`/estimates/compare?from=${chosen}&to=${e.id}`)}>Compare</Button>
+            </>
+          )}
+    </Card>
   );
 }
 

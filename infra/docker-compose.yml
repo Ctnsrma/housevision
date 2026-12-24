@@ -93,6 +93,7 @@ services:
       JWKS_URL: http://identity-svc:4001/.well-known/jwks.json
       PROJECT_URL: http://project-svc:4002
       SITE_URL: http://site-svc:4003
+      ESTIMATION_URL: http://estimation-svc:4006
     ports: ["${HV_DESIGN_PORT:-4004}:4004"]
     depends_on:
       postgres: { condition: service_healthy }

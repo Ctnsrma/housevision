@@ -1,5 +1,6 @@
 import { createEvent, type EventEnvelope } from '@housevision/contracts';
 import type { GenerationRequest } from '@housevision/design-engine';
+import { PLACEHOLDER_CATALOG, type CostModel } from '@housevision/estimation';
 import { createLogger, type Publisher } from '@housevision/shared';
 import type { JobData } from '../src/jobs.js';
 
@@ -18,6 +19,13 @@ export const input = (): Omit<GenerationRequest, 'seed'> => ({
   site: { northDeg: 0, roadSides: ['front'] },
   preferences: { priorities: ['space', 'light', 'budget', 'vastu'], vastu: true },
   settings: { populationSize: 24, generations: 24, islands: 2 },
+});
+
+/** The cost model design-svc puts in a job (FR-EST-28): ₹14 lakh for 700 sq ft is close to the likely cost. */
+export const costModel = (): CostModel & { catalogVersion: string } => ({
+  catalogVersion: PLACEHOLDER_CATALOG.version, catalog: PLACEHOLDER_CATALOG, userPrices: {},
+  inputs: { constructionType: 'rcc_frame', foundation: 'isolated', seismicZone: 'III', soilAssumed: true },
+  budget: { budgetPaise: 14_00_000_00, includesInteriors: false }, contingencyPct: 10,
 });
 
 export const job = (over: Partial<JobData> = {}): EventEnvelope<JobData> => createEvent({

@@ -9,6 +9,7 @@ import { ProjectsPage } from '../pages/ProjectsPage';
 import { ProjectPage } from '../pages/ProjectPage';
 import { DesignPage } from '../pages/DesignPage';
 import { EstimatePage } from '../pages/EstimatePage';
+import { EstimateComparePage } from '../pages/EstimateComparePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { AdminPage } from '../pages/AdminPage';
 import { AccountPage } from '../pages/AccountPage';
@@ -52,6 +53,7 @@ export function AppRoutes() {
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/projects/:projectId" element={<ProjectPage />} />
         <Route path="/designs/:designId" element={<DesignPage />} />
+        <Route path="/estimates/compare" element={<EstimateComparePage />} />
         <Route path="/estimates/:estimateId" element={<EstimatePage />} />
         <Route path="/admin/*" element={<AdminPage />} />
         <Route path="/account" element={<AccountPage />} />

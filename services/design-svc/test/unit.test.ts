@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { stableUuid, encodeCursor, decodeCursor } from '../src/core.js';
 import { layersOf, authorizeChange, authorizeCommand } from '../src/permissions.js';
 import { createHttpSiteClient } from '../src/site-client.js';
+import { createHttpEstimationClient } from '../src/estimation-client.js';
+import { createLogger } from '@housevision/shared';
 import { readConfig } from '../src/config.js';
 
 describe('stableUuid', () => {
@@ -74,10 +76,32 @@ describe('site client', () => {
   });
 });
 
+describe('estimation client (FR-EST-28)', () => {
+  const logger = createLogger({ service: 'design-svc', level: 'silent' });
+  const model = { catalog: { version: 'IN@1' }, userPrices: {}, inputs: {}, budget: null, reqVersionId: 'r', contingencyPct: 10 };
+  it('asks for the cost model of a requirement version with the caller\'s token', async () => {
+    const seen: { url: string; auth: string | null }[] = [];
+    const c = createHttpEstimationClient('http://est/', 500, logger, async (u, init) => {
+      seen.push({ url: String(u), auth: new Headers(init?.headers).get('authorization') });
+      return new Response(JSON.stringify(model), { status: 200 });
+    });
+    expect(await c.costModel('p 1', 'r', 9, 'tok')).toEqual(model);
+    expect(seen).toEqual([{ url: 'http://est/v1/projects/p%201/cost-model?reqVersionId=r&floors=4', auth: 'Bearer tok' }]);
+  });
+  it('answers null instead of failing: down, refused, or malformed', async () => {
+    const down = createHttpEstimationClient('http://est', 500, logger, async () => { throw new Error('ECONNREFUSED'); });
+    expect(await down.costModel('p', 'r', 1, 't')).toBeNull();
+    const refused = createHttpEstimationClient('http://est', 500, logger, async () => new Response('{}', { status: 409 }));
+    expect(await refused.costModel('p', 'r', 1, 't')).toBeNull();
+    const odd = createHttpEstimationClient('http://est', 500, logger, async () => new Response('{"catalog":{}}', { status: 200 }));
+    expect(await odd.costModel('p', 'r', 1, 't')).toBeNull();
+  });
+});
+
 describe('config', () => {
   it('needs PostgreSQL and MongoDB, defaults the rest', () => {
     const c = readConfig({ DATABASE_URL: 'postgres://x/y', MONGO_URL: 'mongodb://localhost:27017' });
-    expect(c).toMatchObject({ PORT: 4004, GENERATION_DAILY_LIMIT: 20, SITE_URL: 'http://localhost:4003' });
+    expect(c).toMatchObject({ PORT: 4004, GENERATION_DAILY_LIMIT: 20, SITE_URL: 'http://localhost:4003', ESTIMATION_URL: 'http://localhost:4006' });
     expect(() => readConfig({ DATABASE_URL: 'postgres://x/y' })).toThrow();
   });
 });

@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import type { GenerationRequest, GenerationResult } from '@housevision/design-engine';
+import type { CostModel } from '@housevision/estimation';
 import type { RunMessage, ThreadMessage } from './runner.js';
 
 export interface Progress { generation: number; generations: number; feasible: number }
@@ -7,6 +8,8 @@ export interface RunOptions {
   /** Abort asks the engine to stop; it returns the designs found so far. */
   signal?: AbortSignal;
   onProgress?: (p: Progress) => void;
+  /** FR-EST-28: price candidates to score budget; plain data, so it crosses to the thread. */
+  cost?: CostModel;
 }
 
 /** The thread ignored a stop request and was terminated, or died. */
@@ -82,7 +85,7 @@ export class ThreadPool {
 
     w.on('message', onMessage); w.on('error', onError); w.on('exit', onExit);
     if (task.opts.signal?.aborted) onAbort(); else task.opts.signal?.addEventListener('abort', onAbort, { once: true });
-    w.postMessage({ request: task.request, stop } satisfies RunMessage);
+    w.postMessage({ request: task.request, stop, ...(task.opts.cost ? { cost: task.opts.cost } : {}) } satisfies RunMessage);
   }
 
   async close() {

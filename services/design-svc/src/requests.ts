@@ -10,8 +10,10 @@ import { emit, lockProject, stableUuid, encodeCursor, decodeCursor, idempotent, 
 import { CAN_GENERATE } from './permissions.js';
 import { listDesigns, type DesignSummary } from './designs.js';
 
-/** No price catalog yet (estimation-svc, Increment 2): the job carries the nil id until then. */
+/** The job carries no cost model (estimation-svc unavailable): the nil id. */
 export const NO_PRICE_SNAPSHOT = '00000000-0000-0000-0000-000000000000';
+/** The id of a catalog version as generation.requested carries it (the catalog is immutable, so the id is stable). */
+export const priceSnapshotId = (catalogVersion: string) => stableUuid(catalogVersion, 'catalog');
 /** Engine fields of a rule set; region, source and soil data stay in site-svc. */
 const RULE_KEYS = ['setbacks', 'maxFar', 'minRoomArea', 'circulationFactor', 'parkingSlotArea', 'minCostPerSqftPaise', 'interiorsFactor'] as const;
 export const DEFAULT_SITE = { northDeg: 0, roadSides: ['front' as const] };
@@ -59,10 +61,17 @@ export class GenerationService {
 
     const req = await this.d.site.requirement(projectId, body.reqVersionId, token);
     if (!req.complete) throw conflict('this requirement version is not complete; complete it before generating designs');
-    const [site, rules] = await Promise.all([this.d.site.site(projectId, token), this.d.site.ruleSet(req.check.ruleSetVersion, token)]);
+    const [site, rules, cost] = await Promise.all([
+      this.d.site.site(projectId, token), this.d.site.ruleSet(req.check.ruleSetVersion, token),
+      // FR-EST-28. Never fails the request: without it, budget is scored by wall length.
+      this.d.estimation ? this.d.estimation.costModel(projectId, req.id, req.document.floors, token) : Promise.resolve(null),
+    ]);
     const assumptions: string[] = [];
     if (!site) assumptions.push('No site profile: north is taken along the plot depth and the road at the front. Enter the site details for better designs.');
     if (rules.placeholder) assumptions.push(`Rule set ${rules.version} holds placeholder values, not sourced bye-laws.`);
+    if (!cost) assumptions.push('Prices were not available, so the budget score compares wall length instead of cost.');
+    else if (!cost.budget) assumptions.push('No budget was given, so the budget score compares wall length instead of cost.');
+    else if (cost.catalog.placeholder) assumptions.push(`Budget scores use price catalog ${cost.catalog.version}, which holds placeholder prices, not market rates.`);
     const input: GenerationInput = {
       requirement: toFeet(req.document),
       rules: Object.fromEntries(RULE_KEYS.map(k => [k, rules[k]])) as unknown as RequirementRules,
@@ -90,7 +99,8 @@ export class GenerationService {
         [id, projectId, req.id, rules.version, seed, JSON.stringify(input), JSON.stringify(assumptions), user.userId]);
       await emit(tx, 'generation.requested', {
         designRequestId: id, projectId, reqVersionId: req.id, ruleSetVersion: rules.version,
-        priceSnapshotId: NO_PRICE_SNAPSHOT, seed, input,
+        priceSnapshotId: cost ? priceSnapshotId(cost.catalog.version) : NO_PRICE_SNAPSHOT, seed, input,
+        ...(cost ? { cost: { catalogVersion: cost.catalog.version, catalog: cost.catalog, userPrices: cost.userPrices, inputs: cost.inputs, budget: cost.budget, contingencyPct: cost.contingencyPct } } : {}),
       }, user.userId);
       const out = view(rows[0], []);
       await remember(tx, user.userId, idempotencyKey, out);

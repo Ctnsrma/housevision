@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createEvent, validateEvent, type EventEnvelope } from '@housevision/contracts';
 import type { GenerationRequest, GenerationResult } from '@housevision/design-engine';
+import type { CostModel } from '@housevision/estimation';
 import { NonRetryableError, stableUuid, withCorrelation, type Logger, type Publisher } from '@housevision/shared';
 import { ThreadError, type ThreadPool } from './pool.js';
 import type { Cancellations } from './cancellations.js';
@@ -11,6 +12,8 @@ export const PRODUCER = 'generation-worker';
 export type JobData = {
   designRequestId: string; projectId: string; reqVersionId: string; ruleSetVersion: string; priceSnapshotId: string;
   seed: number; input?: Omit<GenerationRequest, 'seed'>;
+  /** FR-EST-28: absent when estimation-svc was unavailable; budget is then scored by wall length. */
+  cost?: CostModel & { catalogVersion: string };
 };
 export type Outcome = 'completed' | 'failed' | 'cancelled' | 'skipped';
 
@@ -39,7 +42,7 @@ export function jobHandler(d: JobDeps) {
 }
 
 async function run(d: JobDeps, job: EventEnvelope<JobData>): Promise<Outcome> {
-  const { designRequestId, seed, input } = job.data;
+  const { designRequestId, seed, input, cost } = job.data;
   const log = d.logger.child({ designRequestId, jobId: job.id });
   const publish = (type: string, data: Record<string, unknown>, id: string = randomUUID()) =>
     d.publisher.publish({ ...createEvent({ type, producer: PRODUCER, correlationId: job.correlationId, data }), id });
@@ -60,6 +63,7 @@ async function run(d: JobDeps, job: EventEnvelope<JobData>): Promise<Outcome> {
   try {
     const result = await d.pool.run({ ...input, seed }, {
       signal: controller.signal,
+      ...(cost ? { cost: { catalog: cost.catalog, userPrices: cost.userPrices, inputs: cost.inputs, budget: cost.budget, contingencyPct: cost.contingencyPct } } : {}),
       onProgress: p => {
         const now = Date.now();
         if (now - lastProgress < d.progressIntervalMs && p.generation < p.generations) return;

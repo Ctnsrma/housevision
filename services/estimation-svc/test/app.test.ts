@@ -4,7 +4,7 @@ import pg from 'pg';
 import { generateKeyPair, SignJWT } from 'jose';
 import { validateEvent } from '@housevision/contracts';
 import { apply, type Layout } from '@housevision/design-engine';
-import { PLACEHOLDER_CATALOG } from '@housevision/estimation';
+import { costScorer, PLACEHOLDER_CATALOG } from '@housevision/estimation';
 import {
   createLogger, runMigrations, createTokenVerifier, notFound, ProblemError, TOKEN_AUDIENCE, TOKEN_ISSUER,
   type Membership, type MembershipClient, type PlatformRole, type Role,
@@ -164,6 +164,29 @@ describe.skipIf(!url)('estimation-svc (PostgreSQL)', () => {
       const other = project([[viewer, 'viewer']]);
       expect((await call('GET', `/projects/${other.projectId}/estimates/context?designId=${p.designId}`, viewer)).statusCode).toBe(404);
       expect((await call('GET', `/projects/${p.projectId}/estimates/context?designId=${p.designId}`, await user())).statusCode).toBe(404);
+    });
+
+    it('gives generation a cost model for a requirement version and number of floors (FR-EST-28)', async () => {
+      const architect = await user(), owner = await user();
+      const p = project([[architect, 'architect'], [owner, 'owner']]);
+      const reqVersionId = crypto.randomUUID();
+      expect((await call('PUT', `/projects/${p.projectId}/prices/cement`, owner, { pricePaise: 45000 })).statusCode).toBe(200);
+      upstream.calls = [];
+      const r = await call('GET', `/projects/${p.projectId}/cost-model?reqVersionId=${reqVersionId}&floors=2`, architect);
+      expect(r.statusCode, r.body).toBe(200);
+      const m = r.json();
+      expect(Object.keys(m).sort()).toEqual(['budget', 'catalog', 'contingencyPct', 'inputs', 'reqVersionId', 'userPrices']);
+      expect(m).toMatchObject({ reqVersionId, contingencyPct: 10, userPrices: { cement: 45000 }, budget: { budgetPaise: 30_00_000_00, includesInteriors: true },
+        inputs: { constructionType: 'rcc_frame', foundation: 'raft', seismicZone: 'IV', soilAssumed: true } });
+      expect(upstream.calls).toEqual(['foundation 2 rcc_frame']); // no design is read
+      // It prices a layout to the paisa of a saved estimate with the same inputs.
+      const saved = (await estimate(architect, p)).json();
+      const cost = costScorer(m)!;
+      expect(cost(layout).likelyPaise).toBe(saved.total.likely);
+
+      expect((await call('GET', `/projects/${p.projectId}/cost-model?reqVersionId=${reqVersionId}&floors=5`, architect)).statusCode).toBe(422);
+      expect((await call('GET', `/projects/${p.projectId}/cost-model?floors=1`, architect)).statusCode).toBe(422);
+      expect((await call('GET', `/projects/${p.projectId}/cost-model?reqVersionId=${reqVersionId}&floors=1`, await user())).statusCode).toBe(404);
     });
 
     it('saves a snapshot of one version, emits estimate.ready, and is idempotent (FR-EST-12, 18, 24)', async () => {

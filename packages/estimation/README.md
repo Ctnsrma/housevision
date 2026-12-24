@@ -1,11 +1,13 @@
 # @housevision/estimation
-Cost estimation as pure functions (FR-EST). It is used by estimation-svc for saved estimates and by the web app for the live cost in the editor. Deterministic, no I/O. Decision: ADR-022.
+Cost estimation as pure functions (FR-EST). It is used by estimation-svc for saved estimates and by the web app for the live cost in the editor. Deterministic, no I/O. Decisions: ADR-022, ADR-026.
 
 | Module | What | Requirements |
 |---|---|---|
 | `takeoff.ts` | `measure(layout)` gives areas, wall lengths and openings. `takeoff(layout, inputs, factors)` gives quantity lines, each with the arithmetic behind it (`basis`) | FR-EST-01..05 |
 | `price.ts` | `estimate(layout, inputs, catalog, options)` returns low/likely/high paise with wastage, GST, labour, contingency, stage and item breakdowns, a budget comparison, staleness and the disclaimer. `catalogProblems(catalog)` checks a catalog before it is published | FR-EST-06..18 |
 | `suggest.ts` | `suggestMaterials(catalog, site)` gives three tiers per finish with reasons, and advice from soil, groundwater and seismic zone | FR-EST-19..22 |
+| `generation.ts` | `costScorer(model)` prices a candidate layout for the generator and gives a budget score 0..1 (`budgetScore`: 0.5 at the budget, a smooth curve either side). The same `estimate()`, so a design's generation score matches its later estimate | FR-EST-28 |
+| `compare.ts` | `compareEstimates(a, b)` splits the change between two estimates into design (quantities), prices (rates) and the contingency setting, by stage and by line; the parts add up exactly | FR-EST-26 |
 | `placeholder-catalog.ts` | `PLACEHOLDER_CATALOG` (`IN@1`): **placeholder** prices and takeoff factors, seeded by estimation-svc | — |
 
 ```ts
@@ -25,4 +27,5 @@ How it works:
 - **The range** comes from each item's low/likely/high price and a quantity uncertainty per stage. The uncertainty is wider for the foundation when the soil was not tested.
 - **Factors are data in the catalog,** not code, so a new catalog revision can correct them.
 
-Not yet: the fast approximate cost for generation scoring (FR-EST-28), and comparing two estimates (FR-EST-26).
+- **Speed:** an estimate takes about 0.1 ms, cheap enough for the generator to price every candidate it scores. Number formatting for the `basis` text reuses one `Intl.NumberFormat`; building a new one per call was 20 times slower.
+- **Comparing:** a line's likely cost is quantity × unit cost. The design part is the change in quantity at the old unit cost, the price part the change in unit cost at the new quantity. A line on one side only (another finish, a new room type) is all design. Changed construction or foundation inputs count as design and are named in the notes.

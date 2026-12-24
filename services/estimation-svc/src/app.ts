@@ -25,6 +25,7 @@ const S = {
   region: z.object({ region: z.string().regex(/^[A-Za-z]{2}(-[A-Za-z0-9]+)*$/) }),
   optionalRegion: z.object({ region: z.string().regex(/^[A-Za-z]{2}(-[A-Za-z0-9]+)*$/).optional() }),
   context: z.object({ designId: uuid }),
+  costModel: z.object({ reqVersionId: uuid, floors: z.coerce.number().int().min(1).max(4) }),
   list: z.object({ designId: uuid.optional(), cursor: z.string().max(500).optional(), limit: z.coerce.number().int().min(1).max(100).default(20) }),
   create: z.object({ designId: uuid, versionId: uuid, contingencyPct: z.number().min(0).max(30).default(10) }).strict(),
   setPrice: z.object({ pricePaise: z.number().int().min(1).max(1e11), note: z.string().max(200).nullish() }).strict(),
@@ -52,6 +53,10 @@ export function buildApp({ config, logger, verify, catalogs, estimates, prices, 
     // ---- estimates (FR-EST)
     v1.get('/projects/:projectId/estimates/context', auth, async req =>
       estimates.context(S.projectId.parse(req.params).projectId, S.context.parse(req.query).designId, bearer(req)));
+    v1.get('/projects/:projectId/cost-model', auth, async req => {
+      const q = S.costModel.parse(req.query);
+      return estimates.costModel(S.projectId.parse(req.params).projectId, q.reqVersionId, q.floors, bearer(req));
+    });
     v1.get('/projects/:projectId/estimates', auth, async req =>
       estimates.list(S.projectId.parse(req.params).projectId, bearer(req), S.list.parse(req.query)));
     v1.post('/projects/:projectId/estimates', auth, async (req, reply) => {

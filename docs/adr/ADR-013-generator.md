@@ -1,5 +1,5 @@
 # ADR-013 — Seeded NSGA-II layout generator
-Status: accepted (2026-12-21)
+Status: accepted (2026-12-21); the budget objective is superseded by ADR-026 when a cost model is available
 
 ## Context
 FR-GEN-07..34 ask for 3–5 valid, meaningfully different candidate layouts. The candidates are scored on space, cost, light and (optionally) Vastu, weighted by the user's priority ranking. Generation must be reproducible from a seed (FR-GEN-31), explain itself when it fails (FR-GEN-33/34), and finish within 60 s at p95 (NFR-PERF-07).
