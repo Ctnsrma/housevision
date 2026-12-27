@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://housevision.dev/contracts/events/subscription.renewal_upcoming.v1.json",
+  "title": "subscription.renewal_upcoming v1 data",
+  "description": "A paid plan renews soon and will be charged (FR-BIL-20). Sent once per period.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "userId",
+    "planId",
+    "amountPaise",
+    "chargeAt"
+  ],
+  "properties": {
+    "userId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "planId": {
+      "type": "string",
+      "enum": [
+        "free",
+        "pro",
+        "professional"
+      ]
+    },
+    "period": {
+      "enum": [
+        "monthly",
+        "annual"
+      ]
+    },
+    "amountPaise": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "chargeAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

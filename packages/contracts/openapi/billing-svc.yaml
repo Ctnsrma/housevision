@@ -1,0 +1,410 @@
+openapi: 3.1.0
+info:
+  title: billing-svc
+  version: 0.1.0
+  description: >
+    Plans, subscriptions, payments, invoices and the billing ledger (FR-BIL-01..27, ADR-031). Money is integer paise and
+    prices include GST. A plan becomes paid only when the payment provider's signed webhook confirms the payment
+    (FR-BIL-09); card, UPI and bank details never reach HouseVision. The provider is a local sandbox in Razorpay's
+    webhook format until the team has a provider account. Plan limits reach other services as `plan.updated` and
+    `subscription.changed` events. Not built yet: discount codes (FR-BIL-12) and reconciliation (FR-BIL-25).
+servers: [{ url: / }]
+security: [{ bearer: [] }]
+paths:
+  /healthz:
+    get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
+
+  /v1/billing/plans:
+    get:
+      security: []
+      summary: The plans, their prices and limits, for comparison (FR-BIL-01, 05)
+      responses:
+        '200': { description: Plans by rank, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/Plan' } } } } } } }
+
+  /v1/billing/plans/{planId}:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    put:
+      summary: Change a plan's prices and limits (super_admin; FR-BIL-02). Paid periods keep their price; renewals use the new one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [monthlyPaise, annualPaise, limits]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+                monthlyPaise: { type: integer, minimum: 0 }
+                annualPaise: { type: integer, minimum: 0 }
+                limits: { $ref: '#/components/schemas/Entitlements' }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: The plan, version increased, content: { application/json: { schema: { $ref: '#/components/schemas/Plan' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '403': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/me:
+    get:
+      summary: The caller's plan, subscription and billing details (FR-BIL-04)
+      responses:
+        '200': { description: Current state, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/me/billing-details:
+    put:
+      summary: Name and GSTIN for later invoices (FR-BIL-14)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                billingName: { type: [string, 'null'], minLength: 1, maxLength: 120 }
+                gstin: { type: [string, 'null'], pattern: '^\d{2}[A-Za-z]{5}\d{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]$' }
+      responses:
+        '200': { description: Current state, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/checkout:
+    post:
+      summary: Start paying for a plan, or upgrade now for the difference over the time left (FR-BIL-06, 16)
+      description: >
+        Returns the order and the provider's checkout page. The plan changes when the provider's webhook confirms the
+        payment. When less than ₹1 is left to pay the upgrade applies at once (`applied: true`). A downgrade is refused
+        (409): schedule it with /v1/billing/subscription/downgrade.
+      parameters: [{ $ref: 'common.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [planId, period]
+              properties:
+                planId: { enum: [pro, professional] }
+                period: { $ref: '#/components/schemas/Period' }
+      responses:
+        '201':
+          description: An order to pay, or the change applied without payment
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - { $ref: '#/components/schemas/Order' }
+                      - type: object
+                        required: [applied, taxablePaise, gstPaise]
+                        properties: { applied: { const: false }, taxablePaise: { type: integer }, gstPaise: { type: integer } }
+                  - { type: object, required: [applied, amountPaise], properties: { applied: { const: true }, amountPaise: { const: 0 } } }
+        '400': { $ref: 'common.yaml#/components/responses/Problem' }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '409': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/orders/{orderId}:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: One of the caller's orders, to follow a payment
+      responses:
+        '200': { description: The order, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/subscription/downgrade:
+    post:
+      summary: A cheaper plan, or monthly instead of annual, from the end of the paid period (FR-BIL-17). Free cancels.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [planId]
+              properties: { planId: { $ref: '#/components/schemas/PlanIdValue' }, period: { $ref: '#/components/schemas/Period' } }
+      responses:
+        '200': { description: Current state, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '409': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/subscription/cancel:
+    post:
+      summary: Paid features stay until the period end, then Free (FR-BIL-19)
+      responses:
+        '200': { description: Current state, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '409': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/subscription/resume:
+    post:
+      summary: Undo a cancellation or a scheduled downgrade
+      responses:
+        '200': { description: Current state, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '409': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/trial:
+    post:
+      summary: One free Pro trial per user, without payment details (FR-BIL-11)
+      responses:
+        '200': { description: Current state, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '409': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/invoices:
+    get:
+      summary: The caller's invoices, newest first (FR-BIL-15)
+      responses:
+        '200': { description: Invoices, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/Invoice' } } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/invoices/{invoiceId}:
+    parameters: [{ $ref: '#/components/parameters/InvoiceId' }]
+    get:
+      summary: One invoice
+      responses:
+        '200': { description: The invoice, content: { application/json: { schema: { $ref: '#/components/schemas/Invoice' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/invoices/{invoiceId}/document:
+    parameters: [{ $ref: '#/components/parameters/InvoiceId' }]
+    get:
+      summary: The printable tax invoice (FR-BIL-13, 14); save as PDF from the browser
+      responses:
+        '200': { description: HTML, content: { text/html: { schema: { type: string } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/webhooks/provider:
+    post:
+      security: []
+      summary: The payment provider's webhook (FR-BIL-09, 10)
+      description: >
+        Razorpay format. `X-Razorpay-Signature` is the hex HMAC-SHA256 of the exact body with the shared webhook secret;
+        `X-Razorpay-Event-Id` makes delivery exactly-once. Acts on payment.captured and payment.failed; other events are
+        acknowledged. 503 when the order is not recorded yet, so the provider retries.
+      parameters:
+        - { name: x-razorpay-signature, in: header, required: true, schema: { type: string, pattern: '^[0-9a-f]{64}$' } }
+        - { name: x-razorpay-event-id, in: header, required: true, schema: { type: string, maxLength: 200 } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: Outcome, content: { application/json: { schema: { type: object, required: [status], properties: { status: { enum: [processed, duplicate, ignored] } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '503': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/admin/users/{userId}:
+    parameters: [{ $ref: '#/components/parameters/UserId' }]
+    get:
+      summary: One account's subscription, orders, invoices and ledger (support, finance, super_admin)
+      responses:
+        '200': { description: Account, content: { application/json: { schema: { $ref: '#/components/schemas/Account' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '403': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/admin/users/{userId}/grant:
+    parameters: [{ $ref: '#/components/parameters/UserId' }]
+    post:
+      summary: A complimentary plan until a date (super_admin; FR-BIL-27). Refused while the user has a paid plan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [planId, until]
+              properties:
+                planId: { enum: [pro, professional] }
+                until: { type: string, format: date-time }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Account, content: { application/json: { schema: { $ref: '#/components/schemas/Account' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '403': { $ref: 'common.yaml#/components/responses/Problem' }
+        '409': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/admin/invoices/{number}/refund:
+    parameters: [{ name: number, in: path, required: true, schema: { type: string, pattern: '^HV-\d{4}-\d{6}$' } }]
+    post:
+      summary: A full or partial refund through the provider (finance, super_admin; FR-BIL-26)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amountPaise, reason]
+              properties: { amountPaise: { type: integer, minimum: 1 }, reason: { type: string, minLength: 1, maxLength: 500 } }
+      responses:
+        '200': { description: The invoice, content: { application/json: { schema: { $ref: '#/components/schemas/Invoice' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '403': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/sandbox/orders/{providerOrderId}:
+    parameters: [{ $ref: '#/components/parameters/ProviderOrderId' }]
+    get:
+      summary: The sandbox checkout page's order (development and demo only)
+      responses:
+        '200': { description: Order, content: { application/json: { schema: { $ref: '#/components/schemas/SandboxOrder' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/sandbox/orders/{providerOrderId}/pay:
+    parameters: [{ $ref: '#/components/parameters/ProviderOrderId' }]
+    post:
+      summary: Pay or decline on the sandbox page; the sandbox then sends the signed webhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [outcome]
+              properties: { outcome: { enum: [success, failure] }, method: { enum: [card, upi, netbanking] } }
+      responses:
+        '200': { description: Order, content: { application/json: { schema: { $ref: '#/components/schemas/SandboxOrder' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/billing/sandbox/settings:
+    put:
+      summary: Make the caller's automatic renewals fail, to try the grace period (sandbox only)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [failRenewals], properties: { failRenewals: { type: boolean } } } } }
+      responses:
+        '200': { description: Settings, content: { application/json: { schema: { type: object, properties: { failRenewals: { type: boolean } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+
+components:
+  securitySchemes:
+    bearer: { $ref: 'common.yaml#/components/securitySchemes/bearer' }
+  parameters:
+    PlanId: { name: planId, in: path, required: true, schema: { $ref: '#/components/schemas/PlanIdValue' } }
+    InvoiceId: { name: invoiceId, in: path, required: true, schema: { type: string, format: uuid } }
+    UserId: { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    ProviderOrderId: { name: providerOrderId, in: path, required: true, schema: { type: string, pattern: '^order_[0-9a-f]{14}$' } }
+  schemas:
+    PlanIdValue: { enum: [free, pro, professional] }
+    Period: { enum: [monthly, annual] }
+    Entitlements:
+      description: A plan's limits; the same shape as in the plan.updated and subscription.changed events
+      type: object
+      additionalProperties: false
+      required: [maxActiveProjects, maxCollaborators, generationsPerDay, aiMessagesPerMonth, exportFormats]
+      properties:
+        maxActiveProjects: { type: integer, minimum: 1, maximum: 10000 }
+        maxCollaborators: { type: integer, minimum: 0, maximum: 1000 }
+        generationsPerDay: { type: integer, minimum: 1, maximum: 10000 }
+        aiMessagesPerMonth: { type: integer, minimum: 0, maximum: 1000000 }
+        exportFormats: { type: array, uniqueItems: true, items: { enum: [png, pdf_plan, pdf_report, xlsx, dxf, gltf, json] } }
+    Plan:
+      type: object
+      required: [id, name, rank, monthlyPaise, annualPaise, limits, version, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/PlanIdValue' }
+        name: { type: string }
+        rank: { type: integer }
+        monthlyPaise: { type: integer, description: Including GST }
+        annualPaise: { type: integer, description: Including GST }
+        limits: { $ref: '#/components/schemas/Entitlements' }
+        version: { type: integer, minimum: 1 }
+        updatedAt: { type: string, format: date-time }
+    Subscription:
+      type: object
+      required: [planId, source, status, period, currentPeriodStart, currentPeriodEnd, cancelAtPeriodEnd, scheduledPlanId, scheduledPeriod, graceUntil]
+      properties:
+        planId: { $ref: '#/components/schemas/PlanIdValue' }
+        source: { enum: [free, paid, trial, complimentary] }
+        status: { enum: [active, grace], description: 'grace: the renewal failed; paid features stay until graceUntil (FR-BIL-21)' }
+        period: { oneOf: [{ $ref: '#/components/schemas/Period' }, { type: 'null' }] }
+        currentPeriodStart: { type: [string, 'null'], format: date-time }
+        currentPeriodEnd: { type: [string, 'null'], format: date-time }
+        cancelAtPeriodEnd: { type: boolean }
+        scheduledPlanId: { oneOf: [{ $ref: '#/components/schemas/PlanIdValue' }, { type: 'null' }] }
+        scheduledPeriod: { oneOf: [{ $ref: '#/components/schemas/Period' }, { type: 'null' }] }
+        graceUntil: { type: [string, 'null'], format: date-time }
+    Me:
+      type: object
+      required: [plan, subscription, trialAvailable, billingDetails]
+      properties:
+        plan: { $ref: '#/components/schemas/Plan' }
+        subscription: { $ref: '#/components/schemas/Subscription' }
+        trialAvailable: { type: boolean }
+        billingDetails: { type: object, properties: { billingName: { type: [string, 'null'] }, gstin: { type: [string, 'null'] } } }
+    Order:
+      type: object
+      required: [id, kind, planId, period, amountPaise, status, periodStart, periodEnd, checkoutUrl, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { enum: [new, upgrade, renewal] }
+        planId: { $ref: '#/components/schemas/PlanIdValue' }
+        period: { $ref: '#/components/schemas/Period' }
+        amountPaise: { type: integer, minimum: 100 }
+        status: { enum: [created, paid, failed, superseded] }
+        periodStart: { type: string, format: date-time }
+        periodEnd: { type: string, format: date-time }
+        checkoutUrl: { type: [string, 'null'], description: The provider's payment page, while the order can be paid }
+        method: { type: [string, 'null'] }
+        failureReason: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        paidAt: { type: [string, 'null'], format: date-time }
+    Invoice:
+      type: object
+      required: [id, number, orderId, issuedAt, billedTo, description, taxablePaise, gstPaise, gstRateBp, totalPaise, refundedPaise]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, pattern: '^HV-\d{4}-\d{6}$', description: Gap-free per calendar year (UTC) }
+        orderId: { type: string, format: uuid }
+        issuedAt: { type: string, format: date-time }
+        billedTo: { type: object, properties: { name: { type: [string, 'null'] }, email: { type: [string, 'null'] }, gstin: { type: [string, 'null'] } } }
+        description: { type: string }
+        taxablePaise: { type: integer }
+        gstPaise: { type: integer }
+        gstRateBp: { type: integer, description: Basis points; 1800 is 18% }
+        totalPaise: { type: integer }
+        refundedPaise: { type: integer }
+    Account:
+      type: object
+      required: [userId, subscription, orders, invoices, ledger]
+      properties:
+        userId: { type: string, format: uuid }
+        subscription: { $ref: '#/components/schemas/Subscription' }
+        orders: { type: array, items: { $ref: '#/components/schemas/Order' } }
+        invoices: { type: array, items: { $ref: '#/components/schemas/Invoice' } }
+        ledger:
+          type: array
+          items:
+            type: object
+            required: [seq, kind, amountPaise, at]
+            properties:
+              seq: { type: integer }
+              kind: { enum: [payment, payment_failed, refund, plan_changed, trial_started, complimentary_granted, cancel_requested, downgrade_scheduled] }
+              amountPaise: { type: integer, description: Negative for refunds }
+              details: { type: object }
+              actorId: { type: [string, 'null'], format: uuid }
+              orderId: { type: [string, 'null'], format: uuid }
+              at: { type: string, format: date-time }
+    SandboxOrder:
+      type: object
+      required: [providerOrderId, orderId, amountPaise, status, planName, period, kind]
+      properties:
+        providerOrderId: { type: string }
+        orderId: { type: string, format: uuid }
+        amountPaise: { type: integer }
+        status: { enum: [created, paid, failed, superseded] }
+        planName: { type: string }
+        period: { $ref: '#/components/schemas/Period' }
+        kind: { enum: [new, upgrade, renewal] }

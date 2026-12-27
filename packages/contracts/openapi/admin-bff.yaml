@@ -16,9 +16,9 @@ paths:
     get:
       summary: >
         Admin actions, newest first. Super Admin sees every area; Content Admin sees content (rules, prices); Support
-        sees users. Asking for another area, or having no area (Finance, for now), is 403.
+        sees users; Finance sees billing (plans, complimentary plans, refunds). Asking for another area is 403.
       parameters:
-        - { name: area, in: query, schema: { type: string, enum: [content, users] } }
+        - { name: area, in: query, schema: { type: string, enum: [content, users, billing] } }
         - { name: targetId, in: query, schema: { type: string, maxLength: 200 }, description: 'e.g. IN-PB@2 or a user id' }
         - { $ref: 'common.yaml#/components/parameters/Cursor' }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
@@ -40,7 +40,7 @@ paths:
                 required: [roles, areas]
                 properties:
                   roles: { type: array, items: { type: string } }
-                  areas: { type: array, items: { type: string, enum: [content, users] } }
+                  areas: { type: array, items: { type: string, enum: [content, users, billing] } }
                   ruleSets: { $ref: '#/components/schemas/Section', description: Newest rule-set revision per region }
                   catalogs: { $ref: '#/components/schemas/Section', description: Newest price catalog per region }
                   recent: { $ref: '#/components/schemas/Section', description: The last five entries of the admin's audit areas }
@@ -61,7 +61,7 @@ components:
         at: { type: string, format: date-time }
         producer: { type: string }
         action: { type: string, enum: [rule_set.published, price_catalog.published, user.deactivated, user.reactivated, user.roles_changed, user.two_factor_reset] }
-        area: { type: string, enum: [content, users] }
+        area: { type: string, enum: [content, users, billing] }
         actor:
           type: object
           required: [id, name, email]

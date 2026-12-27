@@ -183,6 +183,7 @@ components:
             description: { type: [string, 'null'] }
             location: { oneOf: [{ $ref: '#/components/schemas/Location' }, { type: 'null' }] }
             purgeAt: { type: [string, 'null'], format: date-time }
+            limited: { type: boolean, description: "Read-only: the Owner's plan allows fewer active projects (FR-BIL-18)" }
     Membership:
       type: object
       required: [projectId, userId, role, state, status, region]
@@ -193,6 +194,8 @@ components:
         state: { $ref: '#/components/schemas/State' }
         status: { $ref: '#/components/schemas/Status' }
         region: { type: string, description: 'Project region; site-svc picks the rule set from it' }
+        ownerId: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        limited: { type: boolean, description: "Read-only: the Owner's plan allows fewer active projects; changes are refused (FR-BIL-18)" }
     Member:
       type: object
       required: [userId, role, joinedAt]
@@ -201,6 +204,7 @@ components:
         displayName: { type: [string, 'null'] }
         role: { $ref: '#/components/schemas/Role' }
         joinedAt: { type: string, format: date-time }
+        paused: { type: boolean, description: "No access while the Owner's plan allows fewer collaborators (FR-BIL-18)" }
     Invitation:
       type: object
       required: [id, email, role, expiresAt, createdAt]

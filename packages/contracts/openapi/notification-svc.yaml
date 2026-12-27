@@ -139,7 +139,7 @@ components:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
   schemas:
     Type:
-      enum: [mention, reply, review_requested, review_outcome, designs_ready, generation_failed, project_archived, project_deleted]
+      enum: [mention, reply, review_requested, review_outcome, designs_ready, generation_failed, project_archived, project_deleted, access_paused, billing]
     EmailMode:
       description: instant = one email each (at most EMAILS_PER_HOUR an hour, the rest go to the digest); digest = in the daily email
       enum: [instant, digest, 'off']
@@ -157,7 +157,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         type: { $ref: '#/components/schemas/Type' }
-        projectId: { type: string, format: uuid }
+        projectId: { type: [string, 'null'], format: uuid, description: 'null for notices about the account (billing)' }
         title: { type: string }
         body: { type: string }
         link: { type: string, description: 'A path in the web app (FR-NOT-02), e.g. /designs/{id}?thread={threadId}' }

@@ -8,7 +8,7 @@ const HLD4 = [
   'member.added', 'member.removed', 'member.role_changed', 'project.archived', 'project.deleted', 'project.restored',
   'requirement.version_saved', 'generation.requested', 'generation.completed', 'generation.failed', 'generation.progress', 'generation.cancelled',
   'design.options_ready', 'design.generation_failed', 'design.version_saved', 'design.version_approved', 'review.requested', 'review.closed',
-  'comment.added', 'estimate.ready', 'subscription.changed', 'payment.failed',
+  'comment.added', 'estimate.ready', 'subscription.changed', 'plan.updated', 'subscription.renewal_upcoming', 'payment.failed',
   'export.requested', 'export.ready', 'share_link.revoked', 'admin.action',
 ];
 const u = () => randomUUID();

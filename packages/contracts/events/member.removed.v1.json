@@ -27,6 +27,14 @@
         "technician",
         "viewer"
       ]
+    },
+    "reason": {
+      "enum": [
+        "removed",
+        "left",
+        "paused"
+      ],
+      "description": "paused/resumed: collaboration above the Owner's plan limit is paused and later resumed (FR-BIL-18, ADR-031); consumers treat paused as removed"
     }
   }
 }
