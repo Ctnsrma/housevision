@@ -355,3 +355,5 @@ line.remote-outline { stroke-width: .7; }
 .segmented { border: 0; padding: 0; display: flex; gap: 1rem; }
 details.sandbox summary { cursor: pointer; font-weight: 600; }
 .plan-form { border-top: 1px solid var(--line); padding-top: .75rem; margin-top: .75rem; }
+.invoice-table { width: 100%; border-collapse: collapse; }
+.invoice-table th, .invoice-table td { text-align: left; padding: .5rem; border-bottom: 1px solid #e5e7eb; vertical-align: top; }

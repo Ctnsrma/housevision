@@ -173,7 +173,7 @@ function Invoices() {
       {(invoices.error || error) && <Alert>{error ?? describeError(invoices.error)}</Alert>}
       {invoices.data && !invoices.data.length && <p className="hint">No invoices yet. Each payment gets a GST invoice here.</p>}
       {!!invoices.data?.length && (
-        <table aria-labelledby="invoices">
+        <table className="invoice-table" aria-labelledby="invoices">
           <thead><tr><th scope="col">Number</th><th scope="col">Date</th><th scope="col">For</th><th scope="col">Total</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
           <tbody>
             {invoices.data.map(i => (
