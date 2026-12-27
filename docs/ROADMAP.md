@@ -37,7 +37,7 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 - [x] membership read models + ADR-003 revocation behaviour (ADR-030: the copy for viewing, project-svc for every change)
 
 ## Increment 4 — Billing, AI, export, hardening
-- [ ] billing-svc: plans, checkout, signed webhooks, ledger, entitlements
+- [x] billing-svc: plans, checkout, signed webhooks, ledger, entitlements (ADR-031; sandbox provider until there is an account; prices are TBD-2 placeholders)
 - [ ] ai-svc: NL requirement parser (schema output), RAG over pgvector with citations, design assistant via commands, guardrails, MCP adapter
 - [ ] export-worker: drawing (SVG/PDF), model (glTF), report (PDF), share links
 - [ ] Observability, load tests, security review (OWASP/IDOR), accessibility audit
