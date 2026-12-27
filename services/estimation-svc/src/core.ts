@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { createEvent } from '@housevision/contracts';
-import { enqueueEvent, getCorrelationId, badRequest, type Queryable, type TxPool, type Logger, type MembershipClient, type Role } from '@housevision/shared';
+import { enqueueEvent, getCorrelationId, badRequest, type Queryable, type TxPool, type Logger, type MembershipAccess, type Role } from '@housevision/shared';
 import type { Catalogs } from './catalogs.js';
 import type { Upstream } from './upstream.js';
 
 export interface Deps {
   pool: TxPool & Queryable;
   logger: Logger;
-  membership: MembershipClient;
+  /** Viewing reads the local copy (`read`); changes ask project-svc (`get`). ADR-030. */
+  membership: MembershipAccess;
   upstream: Upstream;
   catalogs: Catalogs;
   /** Injected so tests can move the clock; prices go stale after 90 days (FR-EST-09). */

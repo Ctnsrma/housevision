@@ -4,7 +4,8 @@ import {
   inTransaction, notFound, forbidden, validationFailed, badRequest, z, type AuthUser, type Queryable,
 } from '@housevision/shared';
 import { emit, lockProject, encodeCursor, decodeCursor, type Deps } from './core.js';
-import { authorize, CAN_EDIT_REQUIREMENTS, type Membership } from './membership.js';
+import type { MemberView } from '@housevision/shared';
+import { authorize, CAN_EDIT_REQUIREMENTS } from './membership.js';
 import type { RuleSet } from './rules.js';
 
 export const CONSTRUCTION_TYPES = ['rcc_frame', 'load_bearing', 'steel_frame', 'prefab'] as const;
@@ -79,7 +80,10 @@ const sameOverride = (a: RequirementDocument['setbackOverride'], b: RequirementD
 export class RequirementsService {
   constructor(private readonly d: Deps) {}
 
-  private membership = (projectId: string, token: string) => this.d.membership.get(projectId, token);
+  /** Viewing: the local copy (ADR-030). */
+  private membership = (projectId: string, token: string) => this.d.membership.read(projectId, token);
+  /** A change: project-svc. */
+  private current = (projectId: string, token: string) => this.d.membership.get(projectId, token);
 
   async list(projectId: string, token: string, cursor: string | undefined, limit: number) {
     await this.membership(projectId, token); // all members may view
@@ -119,7 +123,7 @@ export class RequirementsService {
 
   /** FR-REQ-28..32. A new immutable version; emits requirement.version_saved. Idempotent per Idempotency-Key. */
   async save(user: AuthUser, token: string, projectId: string, doc: RequirementDocument, complete: boolean, idempotencyKey: string): Promise<VersionView> {
-    const m = authorize(await this.membership(projectId, token), { roles: CAN_EDIT_REQUIREMENTS, writable: true });
+    const m = authorize(await this.current(projectId, token), { roles: CAN_EDIT_REQUIREMENTS, writable: true });
     const rules = await this.d.rules.forRegion(m.region);
     const check = runCheck(doc, rules);
     if (complete) {
@@ -162,7 +166,7 @@ export class RequirementsService {
 
   /** FR-REQ-27 autosave with FR-REQ-20 field errors. */
   async putDraft(user: AuthUser, token: string, projectId: string, raw: unknown) {
-    const m = authorize(await this.membership(projectId, token), { roles: CAN_EDIT_REQUIREMENTS, writable: true });
+    const m = authorize(await this.current(projectId, token), { roles: CAN_EDIT_REQUIREMENTS, writable: true });
     const parsed = draftDocument.safeParse(raw);
     if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'invalid draft');
     const { rows } = await this.d.pool.query<{ updated_at: Date }>(
@@ -172,7 +176,7 @@ export class RequirementsService {
     return this.draftView(m, parsed.data, user.userId, rows[0].updated_at);
   }
 
-  private async draftView(m: Membership, document: Record<string, unknown>, updatedBy: string, updatedAt: Date) {
+  private async draftView(m: MemberView, document: Record<string, unknown>, updatedBy: string, updatedAt: Date) {
     const parsed = requirementDocument.safeParse(document);
     return {
       document, updatedBy, updatedAt: updatedAt.toISOString(),

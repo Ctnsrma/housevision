@@ -6,11 +6,11 @@ Envelope (all events): `{ id (uuid), type, version, occurredAt (UTC ISO), produc
 | user.registered | identity | notification, billing, project | userId, email, displayName? |
 | user.updated | identity | project, collab, notification | userId, displayName |
 | user.deletion.requested | identity | all | userId |
-| project.created | project | site, notification | projectId, ownerId, region |
-| member.added / member.removed / member.role_changed | project | design, collab, ai, estimation, notification, realtime (pushes them; closes a removed member's sockets) | projectId, userId, role |
-| project.archived | project | design, export, notification, realtime | projectId |
-| project.deleted | project | design, export, collab, notification, realtime | projectId, purgeAt (in trash; purged after) |
-| project.restored | project | design, export, collab, realtime | projectId, from (archive/trash) |
+| project.created | project | site, design, collab, estimation (membership copies, ADR-030), notification | projectId, ownerId, region |
+| member.added / member.removed / member.role_changed | project | design, collab, site, estimation (membership copies, ADR-030), ai, notification, realtime (pushes them; closes a removed member's sockets) | projectId, userId, role |
+| project.archived | project | design, collab, site, estimation, export, notification, realtime | projectId |
+| project.deleted | project | design, export, collab, site, estimation, notification, realtime | projectId, purgeAt (in trash; purged after) |
+| project.restored | project | design, export, collab, site, estimation, realtime | projectId, from (archive/trash) |
 | requirement.version_saved | site | design | projectId, reqVersionId, version, complete, supersedes |
 | generation.requested (JOB) | design | generation-worker | designRequestId, reqVersionId, ruleSetVersion, priceSnapshotId, seed, input, cost (catalog + inputs + budget, ADR-026) |
 | generation.completed | generation-worker | design | designRequestId, candidates[] |

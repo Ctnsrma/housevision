@@ -45,7 +45,7 @@ export class SiteService {
   }
 
   async get(projectId: string, token: string) {
-    const m = await this.d.membership.get(projectId, token);
+    const m = await this.d.membership.read(projectId, token);
     const r = await this.row(projectId);
     if (!r) throw notFound('site profile not set yet');
     return this.view(r, m.region);
@@ -66,7 +66,7 @@ export class SiteService {
 
   /** FR-SITE-10..16, ADVISORY. Floors and construction type come from the query or the latest requirement version. */
   async foundation(projectId: string, token: string, q: z.infer<typeof foundationQuery>) {
-    const m = await this.d.membership.get(projectId, token);
+    const m = await this.d.membership.read(projectId, token);
     const rules = await this.d.rules.forRegion(m.region);
     const [profile, latest] = await Promise.all([this.row(projectId), q.floors && q.constructionType ? undefined : this.requirements.latestDocument(projectId)]);
     const floors = q.floors ?? latest?.floors;

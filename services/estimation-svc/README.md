@@ -25,7 +25,7 @@ Rules worth knowing:
   - Owner, Architect, Designer and Technician can save an estimate, also on an approved project, since pricing changes nothing in the design;
   - Owner and Technician can enter their own prices.
   - Archived and trashed projects are read-only.
-- **Membership** is checked with project-svc on every call (fail closed, 503). A project the caller cannot see is 404, and so are its estimates.
+- **Membership:** viewing reads this service's own copy of the membership, kept from project-svc events (`replica_members`, `replica_projects`); every change asks project-svc. A member the copy has not heard of yet is asked about; if project-svc is down then, the answer is 503 (ADR-030). A project the caller cannot see is 404, and so are its estimates.
 
 Events: out (outbox) `estimate.ready` with the range and price date; `admin.action` for each catalog revision, with the previous one as before (ADR-023). No consumers yet.
 

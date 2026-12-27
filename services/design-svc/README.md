@@ -37,7 +37,7 @@ Rules worth knowing:
 - **Storage (ADR-004):**
   - MongoDB holds layout documents: `design_heads` (the working layout, its revision and the last 200 commands) and `layout_versions`.
   - PostgreSQL holds the index, the outbox and the dedupe table, and is the truth. A snapshot is written to MongoDB before its row. Ids of generated designs derive from the run, so a redelivered result rewrites the same documents.
-- **Membership** is checked with project-svc on every call (fail closed, 503). A project the caller cannot see is 404.
+- **Membership:** viewing reads this service's own copy of the membership, kept from project-svc events (`replica_members`, `replica_projects`); every change asks project-svc. A member the copy has not heard of yet is asked about; if project-svc is down then, the answer is 503 (ADR-030). A project the caller cannot see is 404.
 
 Events:
 - Out (outbox): `generation.requested`, `generation.cancelled`, `design.options_ready` (with `requestedBy`), `design.generation_failed` (worker failure, every candidate rejected, or timeout; for notification-svc, ADR-029), `design.version_saved`.

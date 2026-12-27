@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import {
   createLogger, startHttpApp, runMigrations, createTokenVerifier, createHttpMembershipClient, OutboxRelay, createAmqpPublisher, type AmqpPublisher,
+  createMembershipAccess, startAmqpConsumer, idempotentHandler, applyMembershipEvent, MEMBERSHIP_EVENTS, type AmqpConsumer,
 } from '@housevision/shared';
 import { readConfig } from './config.js';
 import { buildApp } from './app.js';
@@ -21,7 +22,7 @@ const catalogs = new Catalogs(pool);
 await catalogs.seed(); // the PLACEHOLDER catalog, once
 const deps: Deps = {
   pool, logger, catalogs,
-  membership: createHttpMembershipClient(config.PROJECT_URL, config.UPSTREAM_TIMEOUT_MS),
+  membership: createMembershipAccess(pool, createHttpMembershipClient(config.PROJECT_URL, config.UPSTREAM_TIMEOUT_MS)),
   upstream: createHttpUpstream({ design: config.DESIGN_URL, site: config.SITE_URL }, config.UPSTREAM_TIMEOUT_MS),
 };
 const prices = new PriceService(deps);
@@ -29,12 +30,18 @@ const estimates = new EstimateService(deps, prices);
 
 let publisher: AmqpPublisher | undefined;
 let relay: OutboxRelay | undefined;
+let consumer: AmqpConsumer | undefined;
 if (config.AMQP_URL) {
   publisher = await createAmqpPublisher(config.AMQP_URL);
   relay = new OutboxRelay(pool, publisher, { logger });
   relay.start();
+  // The membership copy for viewing (ADR-030).
+  consumer = await startAmqpConsumer({
+    url: config.AMQP_URL, queue: 'estimation-svc.events', bindings: MEMBERSHIP_EVENTS, logger,
+    handle: idempotentHandler({ pool, consumer: 'estimation-svc', handle: async (evt, tx) => { await applyMembershipEvent(tx, evt); } }),
+  });
 } else {
-  logger.warn('AMQP_URL not set: events stay in the outbox');
+  logger.warn('AMQP_URL not set: events stay in the outbox, and every view asks project-svc');
 }
 
 const app = buildApp({
@@ -44,6 +51,7 @@ const app = buildApp({
 });
 
 await startHttpApp(app, config.PORT, async () => {
+  await consumer?.close();
   relay?.stop();
   await publisher?.close();
   await pool.end();

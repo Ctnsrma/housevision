@@ -34,7 +34,7 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 - [x] collab-svc: comments, mentions, reviews, version-bound approval (FR-COL-21..32; ADR-027)
 - [x] realtime-gateway: presence, selections, live changes; server-ordered commands with rebase instead of a CRDT; layer rights stay in design-svc; item locks (FR-COL-20) not done (FR-COL-13..19; ADR-028)
 - [x] notification-svc: in-app, email, push, preferences, digests (ADR-029; push, quiet hours, admin-edited templates, Hindi and bounce handling not built yet)
-- [ ] membership read models + ADR-003 revocation behaviour
+- [x] membership read models + ADR-003 revocation behaviour (ADR-030: the copy for viewing, project-svc for every change)
 
 ## Increment 4 — Billing, AI, export, hardening
 - [ ] billing-svc: plans, checkout, signed webhooks, ledger, entitlements

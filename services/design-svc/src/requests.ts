@@ -140,14 +140,14 @@ export class GenerationService {
 
   async get(id: string, token: string): Promise<RequestView> {
     const r = await this.row(id);
-    await this.d.membership.get(r.project_id, token); // all members may view
+    await this.d.membership.read(r.project_id, token); // all members may view
     await this.expireStale(this.d.pool, r.project_id);
     const fresh = await this.row(id);
     return view(fresh, await listDesigns(this.d.pool, { requestId: id }));
   }
 
   async list(projectId: string, token: string, cursor: string | undefined, limit: number) {
-    await this.d.membership.get(projectId, token);
+    await this.d.membership.read(projectId, token);
     await this.expireStale(this.d.pool, projectId);
     const c = cursor ? decodeCursor(cursor) : undefined;
     const { rows } = await this.d.pool.query<RequestRow>(

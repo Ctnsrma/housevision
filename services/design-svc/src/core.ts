@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createEvent } from '@housevision/contracts';
 import {
-  enqueueEvent, getCorrelationId, badRequest, type Queryable, type TxPool, type Logger, type MembershipClient,
+  enqueueEvent, getCorrelationId, badRequest, type Queryable, type TxPool, type Logger, type MembershipAccess,
 } from '@housevision/shared';
 import type { LayoutStore } from './store.js';
 import type { SiteClient } from './site-client.js';
@@ -15,7 +15,8 @@ export interface LivePublisher { publish(change: LiveChange): Promise<void> }
 export interface Deps {
   pool: TxPool & Queryable;
   logger: Logger;
-  membership: MembershipClient;
+  /** Viewing reads the local copy (`read`); changes ask project-svc (`get`). ADR-030. */
+  membership: MembershipAccess;
   site: SiteClient;
   /** Optional: without it, generation scores budget by wall length. */
   estimation?: EstimationClient;

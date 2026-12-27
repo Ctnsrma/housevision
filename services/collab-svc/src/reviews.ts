@@ -49,7 +49,7 @@ export class ReviewService {
   }
 
   async list(projectId: string, token: string, designId?: string) {
-    await this.d.membership.get(projectId, token);
+    await this.d.membership.read(projectId, token);
     const { rows } = await this.d.pool.query<ReviewRow>(
       `${SELECT} WHERE r.project_id = $1 ${designId ? 'AND r.design_id = $2' : ''} ORDER BY r.submitted_at DESC, r.id DESC LIMIT 100`,
       designId ? [projectId, designId] : [projectId]);
@@ -58,7 +58,7 @@ export class ReviewService {
 
   async get(id: string, token: string) {
     const r = await this.row(this.d.pool, id);
-    await this.d.membership.get(r.project_id, token);
+    await this.d.membership.read(r.project_id, token);
     return view(r);
   }
 

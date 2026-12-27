@@ -15,3 +15,4 @@ export * from './tokens.js';
 export * from './membership.js';
 export * from './ids.js';
 export * from './audit.js';
+export * from './membership-replica.js';

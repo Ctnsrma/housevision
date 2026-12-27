@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import {
-  createLogger, startHttpApp, runMigrations, createTokenVerifier, createHttpMembershipClient, OutboxRelay, createAmqpPublisher,
+  createLogger, startHttpApp, runMigrations, createTokenVerifier, createHttpMembershipClient, createMembershipAccess, OutboxRelay, createAmqpPublisher,
   startAmqpConsumer, type AmqpPublisher, type AmqpConsumer,
 } from '@housevision/shared';
 import { readConfig } from './config.js';
@@ -20,7 +20,7 @@ if (applied.length) logger.info({ applied }, 'migrations applied');
 
 const deps: Deps = {
   pool, logger,
-  membership: createHttpMembershipClient(config.PROJECT_URL, config.UPSTREAM_TIMEOUT_MS),
+  membership: createMembershipAccess(pool, createHttpMembershipClient(config.PROJECT_URL, config.UPSTREAM_TIMEOUT_MS)),
   upstream: createHttpUpstream({ design: config.DESIGN_URL, project: config.PROJECT_URL }, config.UPSTREAM_TIMEOUT_MS),
 };
 const threads = new ThreadService(deps);
