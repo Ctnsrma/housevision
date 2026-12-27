@@ -1,7 +1,7 @@
 # HLD 3 — Data ownership and storage
 Rules: one writer per datum; reference by ID; copy only as marked read model; store by shape; paise/UTC/UUID.
 
-Read models: membership (from project-svc) in design/collab/ai/estimation/notification; user email and display name (from identity-svc) in notification (ADR-029); entitlements (from billing-svc) in project/collab/ai/export; regional rules fetched from site-svc and cached by rule-set version; price catalog snapshot id passed in generation jobs.
+Read models: membership (from project-svc) in design/collab/site/estimation/notification (ai later), used for viewing only; every change asks project-svc (ADR-030); user email and display name (from identity-svc) in notification (ADR-029); entitlements (from billing-svc) in project/collab/ai/export; regional rules fetched from site-svc and cached by rule-set version; price catalog snapshot id passed in generation jobs.
 
 Design aggregate across stores: (1) write immutable version doc to Mongo; (2) one PG transaction inserts DESIGN_VERSION + outbox row; (3) orphan Mongo docs are cleaned by a periodic job. PG row is the truth.
 

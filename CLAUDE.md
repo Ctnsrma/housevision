@@ -33,7 +33,7 @@ TypeScript everywhere except `ai-svc` (Python). React + Vite + Three.js/R3F + Ta
 
 ## Open decisions (pending team)
 - TBD-4: floors cap 1–4 vs G+2.
-- Immediate revocation: see ADR-003 (proposed).
+- ~~Immediate revocation~~: decided 2026-12-27, see ADR-030 (local membership copy for viewing, project-svc for every change).
 
 ## Definition of done for a backlog item
 Code + tests green + docs/README updated + ADR if a decision was made + roadmap checkbox ticked.
