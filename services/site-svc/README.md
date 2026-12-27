@@ -13,7 +13,7 @@ Requirements (FR-REQ) and site analysis (FR-SITE-01..16). Contract: `packages/co
 Rules worth knowing:
 - **Feasibility is decided by the design-engine** (`checkRequirement`), not here. Hard issues block `complete`; the budget check only warns.
 - Versions are immutable. Saving needs an `Idempotency-Key` and emits `requirement.version_saved`.
-- Every call checks the caller's membership with project-svc (`PROJECT_URL`) using the caller's token. If project-svc is down, the answer is 503 (fail closed).
+- **Membership:** viewing reads this service's own copy of the membership, kept from project-svc events (`replica_members`, `replica_projects`); every change asks project-svc. A member the copy has not heard of yet is asked about; if project-svc is down then, the answer is 503 (ADR-030).
 - **Everything under `/site` is advisory**, and every result carries the disclaimer. Unknown soil values are conservative regional defaults, marked `assumed`.
 - Seeded rule sets `IN@1` and `IN-PB@1` are **placeholders** (setbacks 5/3/3/3 ft). Replace them with sourced data as a new revision (`POST /v1/rule-sets` or the admin console); a published version is never edited. Restoring an old one publishes its values again.
 

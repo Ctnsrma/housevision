@@ -47,7 +47,7 @@ export class ThreadService {
 
   /** FR-COL-25: by design, status, author (started or replied) and floor; newest activity first. */
   async list(projectId: string, token: string, f: Filter) {
-    await this.d.membership.get(projectId, token);
+    await this.d.membership.read(projectId, token);
     const where = ['t.project_id = $1'], args: unknown[] = [projectId];
     const add = (sql: string, v: unknown) => { args.push(v); where.push(sql.replace('?', `$${args.length}`)); };
     if (f.designId) add('t.design_id = ?', f.designId);

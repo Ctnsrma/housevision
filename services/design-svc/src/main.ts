@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import {
   createLogger, startHttpApp, runMigrations, createTokenVerifier, OutboxRelay, createAmqpPublisher, startAmqpConsumer,
-  createHttpMembershipClient, type AmqpPublisher, type AmqpConsumer,
+  createHttpMembershipClient, createMembershipAccess, type AmqpPublisher, type AmqpConsumer,
 } from '@housevision/shared';
 import { readConfig } from './config.js';
 import { buildApp } from './app.js';
@@ -26,7 +26,7 @@ const live = config.REDIS_URL ? createRedisLivePublisher(config.REDIS_URL) : und
 if (!live) logger.warn('REDIS_URL not set: edits save, but others viewing the design see them only on reload');
 const deps: Deps = {
   pool, logger, store, config, live,
-  membership: createHttpMembershipClient(config.PROJECT_URL, config.UPSTREAM_TIMEOUT_MS),
+  membership: createMembershipAccess(pool, createHttpMembershipClient(config.PROJECT_URL, config.UPSTREAM_TIMEOUT_MS)),
   site: createHttpSiteClient(config.SITE_URL, config.UPSTREAM_TIMEOUT_MS),
   estimation: createHttpEstimationClient(config.ESTIMATION_URL, config.UPSTREAM_TIMEOUT_MS, logger),
 };

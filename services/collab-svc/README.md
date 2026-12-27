@@ -20,7 +20,7 @@ Rules worth knowing:
   - Approve is checked against design-svc again. If the design was edited since, the review is withdrawn (409).
   - When everyone left has approved, `design.version_approved` is emitted once.
   - Decisions are never changed or deleted (FR-COL-32).
-- **Membership** is checked with project-svc on every call. Member lists, versions and design heads are read with the caller's token (ADR-003). Fail closed (503).
+- **Membership:** viewing reads this service's own copy of the membership, kept from project-svc events (`replica_members`, `replica_projects`); every change asks project-svc. A member the copy has not heard of yet is asked about; if project-svc is down then, the answer is 503 (ADR-030). Member lists, versions and design heads are read with the caller's token.
 
 Events:
 - Out (outbox): `comment.added` (with the design, author, mentions, earlier writers in the thread and a 200-character excerpt, for notification-svc; ADR-029), `review.requested`, `review.closed`, `design.version_approved`.

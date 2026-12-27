@@ -21,6 +21,8 @@ interface TestUser { id: string; token: string }
 
 /** Stands in for project-svc: project -> user -> membership. Unknown pairs are 404, as project-svc answers. */
 class FakeMembership implements MembershipClient {
+  /** The service's own copy (ADR-030) is tested in packages/shared; here views ask the same fake. */
+  read = (projectId: string, token: string) => this.get(projectId, token);
   projects = new Map<string, Map<string, Membership>>();
   tokens = new Map<string, string>();
   down = false;

@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { createEvent } from '@housevision/contracts';
 import { enqueueEvent, getCorrelationId, badRequest, type Queryable, type TxPool, type Logger } from '@housevision/shared';
-import type { MembershipClient } from './membership.js';
+import type { MembershipAccess } from '@housevision/shared';
 import type { RuleSets } from './rules.js';
 
 export interface Deps {
   pool: TxPool & Queryable;
   logger: Logger;
-  membership: MembershipClient;
+  /** Viewing reads the local copy (`read`); changes ask project-svc (`get`). ADR-030. */
+  membership: MembershipAccess;
   rules: RuleSets;
 }
 

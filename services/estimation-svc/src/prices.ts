@@ -15,7 +15,7 @@ export class PriceService {
   }
 
   async list(projectId: string, token: string) {
-    await this.d.membership.get(projectId, token);
+    await this.d.membership.read(projectId, token);
     const { rows } = await this.d.pool.query<Row>('SELECT * FROM project_prices WHERE project_id = $1 ORDER BY item_id', [projectId]);
     return { items: rows.map(toPrice) };
   }

@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { createEvent } from '@housevision/contracts';
-import { conflict, enqueueEvent, getCorrelationId, type Logger, type Membership, type MembershipClient, type Queryable, type Role, type TxPool } from '@housevision/shared';
+import { conflict, enqueueEvent, getCorrelationId, type Logger, type Membership, type MembershipAccess, type Queryable, type Role, type TxPool } from '@housevision/shared';
 import type { Upstream } from './upstream.js';
 
 export interface Deps {
   pool: TxPool & Queryable;
   logger: Logger;
-  membership: MembershipClient;
+  /** Viewing reads the local copy (`read`); changes ask project-svc (`get`). ADR-030. */
+  membership: MembershipAccess;
   upstream: Upstream;
 }
 

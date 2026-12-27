@@ -4,7 +4,7 @@ import {
   CONSTRUCTION_TYPES, estimate, type CostModel, STALE_AFTER_DAYS, suggestMaterials, type Budget, type ConstructionType, type EstimateInputs,
   type EstimateResult, type PriceCatalog, type Range, type Suggestions,
 } from '@housevision/estimation';
-import { authorize, conflict, inTransaction, notFound, ProblemError, type AuthUser, type Membership } from '@housevision/shared';
+import { authorize, conflict, inTransaction, notFound, ProblemError, type AuthUser, type MemberView } from '@housevision/shared';
 import { CAN_ESTIMATE, decodeCursor, emit, encodeCursor, idempotent, remember, today, type Deps } from './core.js';
 import type { PriceService } from './prices.js';
 
@@ -43,7 +43,7 @@ export class EstimateService {
    * What an estimate depends on besides the layout. The browser gets the same object for the live cost (FR-EST-27), so
    * the live figure and the saved one come from the same function and inputs.
    */
-  private async build(m: Membership, token: string, designId: string, floors: number | undefined): Promise<Omit<EstimateContext, 'asOf'> & { head: Layout }> {
+  private async build(m: MemberView, token: string, designId: string, floors: number | undefined): Promise<Omit<EstimateContext, 'asOf'> & { head: Layout }> {
     const design = await this.d.upstream.design(designId, token);
     if (design.projectId !== m.projectId) throw notFound('design not found in this project');
     const { site, ...base } = await this.forRequirement(m, token, design.reqVersionId, floors ?? design.head.layout.floors.length);
@@ -55,7 +55,7 @@ export class EstimateService {
   }
 
   /** The inputs that depend on the requirement and the number of floors, not on any one design. */
-  private async forRequirement(m: Membership, token: string, reqVersionId: string, floors: number) {
+  private async forRequirement(m: MemberView, token: string, reqVersionId: string, floors: number) {
     const req = await this.d.upstream.requirement(m.projectId, reqVersionId, token);
     const ct = req.document.constructionType;
     if (!(CONSTRUCTION_TYPES as readonly string[]).includes(ct)) throw conflict(`construction type ${ct} cannot be estimated yet`);
@@ -75,13 +75,13 @@ export class EstimateService {
    * generation starts and puts it in the job. Contingency is the default, so generated costs match the editor's figure.
    */
   async costModel(projectId: string, reqVersionId: string, floors: number, token: string): Promise<CostModel & { reqVersionId: string }> {
-    const m = await this.d.membership.get(projectId, token);
+    const m = await this.d.membership.read(projectId, token);
     const { site: _site, ...base } = await this.forRequirement(m, token, reqVersionId, floors);
     return { ...base, contingencyPct: DEFAULT_CONTINGENCY_PCT };
   }
 
   async context(projectId: string, designId: string, token: string): Promise<EstimateContext> {
-    const m = await this.d.membership.get(projectId, token);
+    const m = await this.d.membership.read(projectId, token);
     const { head: _head, ...ctx } = await this.build(m, token, designId, undefined);
     return { ...ctx, asOf: today(this.d) };
   }
@@ -123,7 +123,7 @@ export class EstimateService {
   }
 
   async list(projectId: string, token: string, q: { designId?: string; cursor?: string; limit: number }) {
-    await this.d.membership.get(projectId, token);
+    await this.d.membership.read(projectId, token);
     const c = q.cursor ? decodeCursor(q.cursor) : undefined;
     const params: unknown[] = [projectId, q.limit + 1];
     const where = ['project_id = $1'];
@@ -137,7 +137,7 @@ export class EstimateService {
   async get(estimateId: string, token: string): Promise<Estimate> {
     const { rows } = await this.d.pool.query<Row>(`SELECT ${COLUMNS}, inputs, result FROM estimates WHERE id = $1`, [estimateId]);
     if (!rows[0]) throw notFound('estimate not found');
-    await this.d.membership.get(rows[0].project_id, token); // 404 for anyone outside the project
+    await this.d.membership.read(rows[0].project_id, token); // 404 for anyone outside the project
     return { ...this.summary(rows[0]), inputs: rows[0].inputs, result: rows[0].result };
   }
 }

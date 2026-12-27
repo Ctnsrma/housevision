@@ -1,10 +1,10 @@
 import { validateEvent, type EventEnvelope } from '@housevision/contracts';
-import { idempotentHandler, NonRetryableError, type TxPool } from '@housevision/shared';
+import { applyMembershipEvent, idempotentHandler, MEMBERSHIP_EVENTS, NonRetryableError, type TxPool } from '@housevision/shared';
 import type { GenerationService, CompletedData, FailedData, RequirementSavedData } from './requests.js';
 import { onReviewEvent } from './designs.js';
 
 export const CONSUMER = 'design-svc';
-export const BINDINGS = ['generation.completed', 'generation.failed', 'generation.progress', 'requirement.version_saved', 'review.requested', 'review.closed', 'design.version_approved'];
+export const BINDINGS = ['generation.completed', 'generation.failed', 'generation.progress', 'requirement.version_saved', 'review.requested', 'review.closed', 'design.version_approved', ...MEMBERSHIP_EVENTS];
 
 /** One idempotent handler for the service queue, dispatching by event type (outbox + idempotent consumers, ADR-001). */
 export function eventHandler(pool: TxPool, generation: GenerationService) {
@@ -16,7 +16,7 @@ export function eventHandler(pool: TxPool, generation: GenerationService) {
         case 'generation.failed': return generation.onFailed(evt as never, tx);
         case 'requirement.version_saved': return generation.onRequirementSaved(evt as never, tx);
         case 'review.requested': case 'review.closed': case 'design.version_approved': return onReviewEvent(tx, evt.type, evt.data as never);
-        default: return; // not ours; the binding list keeps this rare
+        default: await applyMembershipEvent(tx, evt); // the membership copy (ADR-030); anything else is not ours
       }
     },
   });

@@ -91,14 +91,14 @@ export class DesignService {
   }
 
   async listForProject(projectId: string, token: string) {
-    await this.d.membership.get(projectId, token);
+    await this.d.membership.read(projectId, token);
     const items = await listDesigns(this.d.pool, { projectId });
     return { items, selectedDesignId: items.find(i => i.selected)?.id ?? null };
   }
 
   async get(designId: string, token: string) {
     const s = await this.design(designId);
-    await this.d.membership.get(s.projectId, token);
+    await this.d.membership.read(s.projectId, token);
     const h = await this.head(designId);
     return {
       ...s,
@@ -211,7 +211,7 @@ export class DesignService {
 
   async listVersions(designId: string, token: string, cursor: string | undefined, limit: number) {
     const s = await this.design(designId);
-    await this.d.membership.get(s.projectId, token);
+    await this.d.membership.read(s.projectId, token);
     const c = cursor ? decodeCursor(cursor) : undefined;
     const { rows } = await this.d.pool.query<VersionRow>(
       `SELECT * FROM design_versions WHERE design_id = $1 ${c ? 'AND (created_at, id) < ($3, $4)' : ''}
@@ -224,7 +224,7 @@ export class DesignService {
   /** Versions never change; `valid` is what approval checks (collab-svc, HLD 7). */
   async getVersion(designId: string, versionId: string, token: string) {
     const s = await this.design(designId);
-    await this.d.membership.get(s.projectId, token);
+    await this.d.membership.read(s.projectId, token);
     const { rows } = await this.d.pool.query<VersionRow>('SELECT * FROM design_versions WHERE id = $1 AND design_id = $2', [versionId, designId]);
     if (!rows[0]) throw notFound('version not found');
     const doc = await this.d.store.getVersion(versionId);
