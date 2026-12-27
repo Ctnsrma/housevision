@@ -255,6 +255,31 @@ describe.skipIf(!url)('notification-svc (MongoDB)', () => {
     expect((await inbox(owner)).items).toHaveLength(0);
   });
 
+  it('billing notices go to the account holder and cannot be turned off (FR-BIL-20, 21, FR-NOT-14)', async () => {
+    const u = await user('Payer');
+    await handle(event('subscription.renewal_upcoming', { userId: u.id, planId: 'pro', period: 'monthly', amountPaise: 49_900, chargeAt: '2027-02-10T00:00:00.000Z' }));
+    await handle(event('payment.failed', { userId: u.id, planId: 'pro', amountPaise: 49_900, renewal: true, graceUntil: '2027-02-17T00:00:00.000Z', reason: 'The payment was declined.' }));
+    const items = (await inbox(u)).items;
+    expect(items.map((n: { title: string }) => n.title)).toEqual(['The renewal of your Pro plan did not go through', 'Your Pro plan renews on 2027-02-10']);
+    expect(items[0]).toMatchObject({ type: 'billing', projectId: null, link: '/billing' });
+    expect(items[0].body).toMatch(/declined\. .*stay until 2027-02-17/);
+    expect(items[1].body).toContain('₹499.00');
+    const r = await call('PUT', '/notifications/preferences', u, { types: { billing: { email: 'off' } } });
+    expect(r.statusCode).toBe(422);
+  });
+
+  it("tells a collaborator their access is paused, and back, by the Owner's plan (FR-BIL-18)", async () => {
+    const owner = await user('Owner'), viewer = await user('Viewer');
+    const p = await project([[owner, 'owner'], [viewer, 'viewer']]);
+    await handle(event('member.removed', { projectId: p.projectId, userId: viewer.id, role: 'viewer', reason: 'paused' }));
+    expect((await inbox(viewer)).items[0]).toMatchObject({ type: 'access_paused', title: 'Your access to a project is paused', link: '/projects' });
+    await handle(event('member.added', { projectId: p.projectId, userId: viewer.id, role: 'viewer', reason: 'resumed' }));
+    expect((await inbox(viewer)).items[0]).toMatchObject({ title: 'Your access to a project is back', link: `/projects/${p.projectId}` });
+    // An ordinary removal still says nothing.
+    await handle(event('member.removed', { projectId: p.projectId, userId: viewer.id, role: 'viewer' }));
+    expect((await inbox(viewer)).items).toHaveLength(2);
+  });
+
   it('keeps the member list right when events arrive out of order, and forgets deleted users', async () => {
     const owner = await user('Owner'), arch = await user('Arch');
     const p = await project([[owner, 'owner']]);

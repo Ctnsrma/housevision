@@ -12,6 +12,7 @@ export const BINDINGS = [
   'member.added', 'member.removed', 'member.role_changed',
   'comment.added', 'review.requested', 'review.closed', 'design.version_approved',
   'design.options_ready', 'design.generation_failed', 'project.archived', 'project.deleted',
+  'subscription.renewal_upcoming', 'payment.failed',
 ];
 
 /** Pushes a user's unread count to their open pages through realtime-gateway (Redis `rt:user:<id>`, FR-NOT-07). */
@@ -27,7 +28,7 @@ export interface NotifierDeps {
 }
 
 export interface NotificationView {
-  id: string; type: NotificationType; projectId: string; title: string; body: string; link: string;
+  id: string; type: NotificationType; projectId: string | null; title: string; body: string; link: string;
   count: number; read: boolean; createdAt: string; updatedAt: string;
 }
 const view = (n: NotificationDoc): NotificationView => ({
@@ -84,8 +85,12 @@ export class Notifier {
       }
       case 'member.added': case 'member.role_changed': case 'member.removed': {
         const userId = data.userId as string;
-        return s.putNewer(s.members, `${projectId}:${userId}`, 'at', at,
+        await s.putNewer(s.members, `${projectId}:${userId}`, 'at', at,
           { projectId, userId, role: data.role as string, active: evt.type !== 'member.removed' });
+        // FR-BIL-18: paused by the Owner's plan, or back. The paused member is no longer active, so no membership check.
+        if (data.reason === 'paused') return this.notify(evt, [userId], content.accessPaused({ projectId }), { anyone: true });
+        if (data.reason === 'resumed') return this.notify(evt, [userId], content.accessResumed({ projectId }));
+        return;
       }
       case 'comment.added': {
         const designId = str(data.designId), threadId = data.threadId as string;
@@ -128,6 +133,10 @@ export class Notifier {
         return this.notify(evt, await this.everyone(projectId), content.archived({ projectId, actor: await this.name(actor) }));
       case 'project.deleted':
         return this.notify(evt, await this.everyone(projectId), content.deleted({ projectId, actor: await this.name(actor), purgeAt: data.purgeAt as string }));
+      case 'subscription.renewal_upcoming':
+        return this.notify(evt, [str(data.userId)], content.renewalUpcoming(data as never));
+      case 'payment.failed':
+        return this.notify(evt, [str(data.userId)], content.paymentFailed(data as never));
       default:
         return;
     }
@@ -149,11 +158,13 @@ export class Notifier {
    * One notification per recipient: never the person who acted, only current members of the project (FR-NOT-04), on
    * the channels they chose (FR-NOT-13). Ids derive from the event, so a redelivery changes nothing (FR-NOT-20).
    */
-  private async notify(evt: EventEnvelope<Data>, people: (string | undefined)[], c: Content): Promise<void> {
+  private async notify(evt: EventEnvelope<Data>, people: (string | undefined)[], c: Content, opts: { anyone?: boolean } = {}): Promise<void> {
     const s = this.d.store, actor = evt.actor?.userId, at = new Date(evt.occurredAt);
     const wanted = [...new Set(people.filter((u): u is string => !!u && u !== actor))];
     if (!wanted.length) return;
-    const members = new Set((await s.members.find({ projectId: c.projectId, active: true, userId: { $in: wanted } }).toArray()).map(m => m.userId));
+    // Account notices (no project) and the paused-access notice go to the person themselves, member or not.
+    const members = c.projectId === null || opts.anyone ? new Set(wanted)
+      : new Set((await s.members.find({ projectId: c.projectId, active: true, userId: { $in: wanted } }).toArray()).map(m => m.userId));
     const key = `${evt.id}:${c.type}`;
     for (const userId of wanted.filter(u => members.has(u))) {
       const pref = await this.pref(userId, c.type);
