@@ -14,6 +14,7 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 import { AdminPage } from '../pages/AdminPage';
 import { AccountPage } from '../pages/AccountPage';
 import { NotificationsPage, UnsubscribePage } from '../pages/NotificationsPage';
+import { BillingPage, SandboxCheckoutPage } from '../pages/BillingPage';
 
 export function createQueryClient() {
   return new QueryClient({
@@ -60,6 +61,8 @@ export function AppRoutes() {
         <Route path="/admin/*" element={<AdminPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/billing" element={<BillingPage />} />
+        <Route path="/billing/checkout/:providerOrderId" element={<SandboxCheckoutPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

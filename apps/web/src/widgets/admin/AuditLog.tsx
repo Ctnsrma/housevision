@@ -6,7 +6,7 @@ import { dateTime } from '../../shared/lib/format';
 import { Alert, Button, Card, SelectField, Spinner } from '../../shared/ui';
 import { ChangeTable, money } from './common';
 
-const AREA_LABEL: Record<Area, string> = { content: 'Rules and prices', users: 'Accounts' };
+const AREA_LABEL: Record<Area, string> = { content: 'Rules and prices', users: 'Accounts', billing: 'Billing' };
 
 /** The permanent log of admin actions with the values before and after (FR-ADM-03). */
 export function AuditLog({ areas }: { areas: Area[] }) {

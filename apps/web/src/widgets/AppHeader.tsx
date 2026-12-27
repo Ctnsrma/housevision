@@ -23,6 +23,7 @@ export function AppHeader() {
       <Link to="/projects" className="brand">HouseVision</Link>
       <nav aria-label="Main">
         <NavLink to="/projects">Projects</NavLink>
+        <NavLink to="/billing">Plan</NavLink>
         {adminAccess(me.data?.roles).any && <NavLink to="/admin">Admin</NavLink>}
       </nav>
       <div className="header-user">

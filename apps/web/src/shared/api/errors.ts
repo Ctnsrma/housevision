@@ -26,7 +26,8 @@ export async function toApiError(res: Response): Promise<ApiError> {
 export function describeError(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 0) return 'Cannot reach HouseVision. Check your connection and try again.';
-    if (e.status === 429) return 'Too many attempts. Please wait a moment and try again.';
+    // A plan's daily allowance (FR-GEN-06) says what it is; the gateway's rate limit does not need explaining.
+    if (e.status === 429) return e.problem.detail?.includes('plan') ? e.problem.detail : 'Too many attempts. Please wait a moment and try again.';
     if (e.status >= 500) return `Something went wrong on our side.${e.problem.correlationId ? ` Reference: ${e.problem.correlationId}` : ''}`;
     return e.problem.detail ?? e.problem.title;
   }

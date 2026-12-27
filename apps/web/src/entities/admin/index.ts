@@ -7,7 +7,7 @@ import type { Page } from '../project';
  * Admin console data (ADR-023). Changes go to the owning services: rules to site-svc, prices to estimation-svc,
  * accounts to identity-svc. admin-bff serves the audit log and the overview.
  */
-export type Area = 'content' | 'users';
+export type Area = 'content' | 'users' | 'billing';
 export const PLATFORM_ROLES = ['support', 'content_admin', 'finance', 'super_admin'] as const;
 export const ROLE_LABEL: Record<string, string> = {
   user: 'User', support: 'Support', content_admin: 'Content Admin', finance: 'Finance', super_admin: 'Super Admin',
@@ -21,7 +21,8 @@ export function adminAccess(roles: string[] = []) {
     content: has('content_admin', 'super_admin'),
     users: has('support', 'super_admin'),
     roles: has('super_admin'),
-    audit: has('support', 'content_admin', 'super_admin'),
+    audit: has('support', 'content_admin', 'finance', 'super_admin'),
+    billing: has('support', 'finance', 'super_admin'),
   };
 }
 

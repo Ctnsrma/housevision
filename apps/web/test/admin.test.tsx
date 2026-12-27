@@ -74,7 +74,7 @@ describe('admin console', () => {
     });
     expect(await screen.findByRole('link', { name: 'Admin' })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Admin sections' });
-    expect(within(nav).getAllByRole('link').map(l => l.textContent)).toEqual(['Overview', 'Accounts', 'Audit log']);
+    expect(within(nav).getAllByRole('link').map(l => l.textContent)).toEqual(['Overview', 'Accounts', 'Billing', 'Audit log']);
     expect(await screen.findByText('Recent admin actions')).toBeInTheDocument();
     expect(screen.queryByText('Rules in use')).not.toBeInTheDocument();
   });
