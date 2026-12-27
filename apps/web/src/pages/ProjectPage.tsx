@@ -1,4 +1,4 @@
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { STATUS_LABEL, can, useProject } from '../entities/project';
 import { useLatestRequirement } from '../entities/requirement';
 import { describeError } from '../shared/api';
@@ -21,6 +21,7 @@ export function ProjectPage() {
   if (project.isError) return <main id="main" className="page"><Alert>{describeError(project.error)}</Alert></main>;
   const p = project.data;
   const writable = p.state === 'active' && p.status !== 'approved';
+  const editable = writable && !p.limited;
   return (
     <main id="main" className="page">
       <div className="page-head">
@@ -30,6 +31,12 @@ export function ProjectPage() {
         </div>
       </div>
       {!writable && <Alert tone="info">This project is {p.state !== 'active' ? p.state : 'approved'} and read-only.</Alert>}
+      {writable && p.limited && (
+        <Alert tone="warning" title="Read-only on the current plan">
+          The Owner's plan allows fewer active projects than they have, so this one can be viewed but not changed. Nothing is deleted.
+          {p.myRole === 'owner' && <> <Link to="/billing">Upgrade</Link>, or archive another project.</>}
+        </Alert>
+      )}
       <div role="tablist" aria-label="Project sections" className="tabs">
         {TABS.map(t => (
           <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`panel-${t.id}`}
@@ -39,11 +46,11 @@ export function ProjectPage() {
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'requirements' ? (
           <div className="two-col">
-            <RequirementForm projectId={p.id} editable={writable && can.editRequirements(p.myRole)} />
-            <SiteForm projectId={p.id} editable={writable && can.editSite(p.myRole)} />
+            <RequirementForm projectId={p.id} editable={editable && can.editRequirements(p.myRole)} />
+            <SiteForm projectId={p.id} editable={editable && can.editSite(p.myRole)} />
           </div>
         ) : (
-          <OptionsGallery projectId={p.id} canGenerate={writable && can.generate(p.myRole)} canSelect={writable && can.select(p.myRole)}
+          <OptionsGallery projectId={p.id} canGenerate={editable && can.generate(p.myRole)} canSelect={editable && can.select(p.myRole)}
             requirementsComplete={!!requirement.data?.complete} />
         )}
       </div>

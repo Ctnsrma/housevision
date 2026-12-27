@@ -16,7 +16,7 @@ export interface Deps {
 // Mirrors packages/contracts/openapi/admin-bff.yaml (NFR-SEC-06).
 const S = {
   audit: z.object({
-    area: z.enum(['content', 'users']).optional(),
+    area: z.enum(['content', 'users', 'billing']).optional(),
     targetId: z.string().min(1).max(200).optional(),
     cursor: z.string().max(500).optional(),
     limit: z.coerce.number().int().min(1).max(100).default(25),

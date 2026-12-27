@@ -175,6 +175,7 @@ services:
       COLLAB_URL: http://collab-svc:4008
       ADMIN_URL: http://admin-bff:4007
       NOTIFICATION_URL: http://notification-svc:4010
+      BILLING_URL: http://billing-svc:4011
       REDIS_URL: redis://redis:6379
       CORS_ORIGINS: http://localhost:5173
     ports: ["${HV_GATEWAY_PORT:-4000}:4000"]
@@ -187,6 +188,7 @@ services:
       collab-svc: { condition: service_started }
       admin-bff: { condition: service_started }
       notification-svc: { condition: service_started }
+      billing-svc: { condition: service_started }
       redis: { condition: service_healthy }
   realtime-gateway:
     build: { context: .., dockerfile: services/realtime-gateway/Dockerfile }
@@ -222,6 +224,24 @@ services:
       rabbitmq: { condition: service_healthy }
       redis: { condition: service_healthy }
       mailpit: { condition: service_started }
+      identity-svc: { condition: service_started }
+  billing-svc:
+    build: { context: .., dockerfile: services/billing-svc/Dockerfile }
+    profiles: [services]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://hv:hv_dev_only@postgres:5432/housevision_billing
+      AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
+      JWKS_URL: http://identity-svc:4001/.well-known/jwks.json
+      APP_BASE_URL: http://localhost:${HV_WEB_PORT:-8080}   # the sandbox checkout page in the web app
+      PAYMENT_PROVIDER: sandbox
+      WEBHOOK_SECRET: hv_dev_only_webhook_secret_not_for_production
+      # The sandbox posts its signed webhooks through the gateway, as the real provider would reach the service.
+      SANDBOX_WEBHOOK_URL: http://api-gateway:4000/v1/billing/webhooks/provider
+    ports: ["${HV_BILLING_PORT:-4011}:4011"]
+    depends_on:
+      postgres-databases: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
       identity-svc: { condition: service_started }
   web:
     build: { context: .., dockerfile: apps/web/Dockerfile }

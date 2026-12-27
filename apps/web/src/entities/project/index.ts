@@ -7,7 +7,11 @@ export interface ProjectSummary {
   id: string; name: string; region: string; status: ProjectStatus; state: 'active' | 'archived' | 'trashed';
   myRole: Role; previewUrl: string | null; createdAt: string; updatedAt: string;
 }
-export interface Project extends ProjectSummary { ownerId: string; description: string | null }
+export interface Project extends ProjectSummary {
+  ownerId: string; description: string | null;
+  /** Read-only while the Owner's plan allows fewer active projects (FR-BIL-18). */
+  limited?: boolean;
+}
 export interface Page<T> { items: T[]; nextCursor: string | null }
 
 export const STATUS_LABEL: Record<ProjectStatus, string> = {
@@ -43,7 +47,7 @@ export function useCreateProject() {
   });
 }
 
-export interface Member { userId: string; displayName: string | null; role: Role; joinedAt: string }
+export interface Member { userId: string; displayName: string | null; role: Role; joinedAt: string; paused?: boolean }
 /** Everyone on the project, to name comment authors and pick reviewers and mentions. */
 export function useMembers(projectId: string) {
   return useQuery({

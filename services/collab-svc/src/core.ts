@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createEvent } from '@housevision/contracts';
-import { conflict, enqueueEvent, getCorrelationId, type Logger, type Membership, type MembershipAccess, type Queryable, type Role, type TxPool } from '@housevision/shared';
+import { conflict, enqueueEvent, limitedProject, getCorrelationId, type Logger, type Membership, type MembershipAccess, type Queryable, type Role, type TxPool } from '@housevision/shared';
 import type { Upstream } from './upstream.js';
 
 export interface Deps {
@@ -20,6 +20,7 @@ export const CAN_COMMENT = ['owner', 'architect', 'designer', 'technician', 'vie
  */
 export function active(m: Membership) {
   if (m.state !== 'active') throw conflict(`project is ${m.state}; restore it first`);
+  if (m.limited) throw limitedProject(); // FR-BIL-18
   return m;
 }
 

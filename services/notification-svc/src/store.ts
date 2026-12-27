@@ -8,7 +8,7 @@ export interface NotificationDoc {
   _id: string;
   userId: string;
   type: NotificationType;
-  projectId: string;
+  projectId: string | null;
   title: string;
   /** The title of the first one, kept for the combined title (FR-NOT-17). */
   firstTitle: string;

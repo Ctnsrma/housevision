@@ -17,7 +17,7 @@ Rules worth knowing:
 - **Every candidate is re-checked** with the design-engine before it is stored. An invalid one is dropped and logged, never shown.
 - **Run limits:**
   - one queued run per project;
-  - at most `GENERATION_DAILY_LIMIT` runs per project per day (a placeholder for plan quotas);
+  - at most the Owner's `generationsPerDay` runs a UTC day across all their projects (FR-GEN-06, ADR-031; from `subscription.changed` / `plan.updated`). `GENERATION_DAILY_LIMIT` applies until billing-svc has spoken;
   - a run with no answer after `GENERATION_TIMEOUT_S` is marked failed.
 - **One edit path:**
   - A command is checked against `command.v1.json`, then against the caller's layers (ROLES.md Matrix 2: rooms, stairs and openings belong to the Owner and Architect; materials also to the Designer; furniture to the Owner and Designer; electrical and plumbing to the Owner and Technician; notes to everyone but Viewers).
@@ -60,7 +60,7 @@ Not yet:
 | `JWKS_URL` | http://localhost:4001/.well-known/jwks.json | identity-svc keys |
 | `PROJECT_URL` / `SITE_URL` / `UPSTREAM_TIMEOUT_MS` | http://localhost:4002 / http://localhost:4003 / 2000 | membership; requirements, site and rules |
 | `ESTIMATION_URL` | http://localhost:4006 | cost model for generation; optional at run time |
-| `GENERATION_DAILY_LIMIT` / `GENERATION_TIMEOUT_S` | 20 / 900 | placeholders until billing-svc entitlements |
+| `GENERATION_DAILY_LIMIT` / `GENERATION_TIMEOUT_S` | 20 / 900 | the first is the fallback before billing-svc's plans arrive |
 
     docker run -d --name hv-test-mongo -p 57017:27017 mongo:7
     TEST_DATABASE_URL=postgres://postgres:test@localhost:55432/hv_test TEST_MONGO_URL=mongodb://localhost:57017 npm test -w @housevision/design-svc

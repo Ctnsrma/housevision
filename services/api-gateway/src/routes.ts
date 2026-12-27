@@ -1,4 +1,4 @@
-export type Upstream = 'identity' | 'project' | 'site' | 'design' | 'estimation' | 'collab' | 'admin' | 'notification';
+export type Upstream = 'identity' | 'project' | 'site' | 'design' | 'estimation' | 'collab' | 'admin' | 'notification' | 'billing';
 
 /**
  * Path -> owning service (HLD 2). Ordered: the first match wins, so nested project resources
@@ -16,6 +16,7 @@ export const ROUTES: { pattern: RegExp; upstream: Upstream }[] = [
   { pattern: /^\/v1\/projects\/[^/]+\/(threads|reviews)(\/|$)/, upstream: 'collab' },
   { pattern: /^\/v1\/(threads|reviews)(\/|$)/, upstream: 'collab' },
   { pattern: /^\/v1\/notifications(\/|$)/, upstream: 'notification' },
+  { pattern: /^\/v1\/billing(\/|$)/, upstream: 'billing' },
   { pattern: /^\/v1\/(projects|invitations|share-links|shared)(\/|$)/, upstream: 'project' },
 ];
 
@@ -28,6 +29,8 @@ const PUBLIC = new Set([
   'POST /v1/auth/register', 'POST /v1/auth/login', 'POST /v1/auth/login/two-factor', 'POST /v1/auth/refresh', 'POST /v1/auth/verify-email',
   'POST /v1/auth/password-reset', 'POST /v1/auth/password-reset/confirm',
   'POST /v1/notifications/unsubscribe', // the signed token in the query is the permission (FR-NOT-16)
+  'GET /v1/billing/plans', // plan comparison before signing up (FR-BIL-01)
+  'POST /v1/billing/webhooks/provider', // the provider's signature is the permission (FR-BIL-09)
 ]);
 /** Token-in-path public endpoints (guest share view, invitation preview/decline). */
 const PUBLIC_PATTERNS: RegExp[] = [

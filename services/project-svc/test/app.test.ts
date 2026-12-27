@@ -13,6 +13,7 @@ import { ProjectsService } from '../src/projects.js';
 import { MembersService } from '../src/members.js';
 import { ShareLinksService } from '../src/shares.js';
 import type { Deps as CoreDeps } from '../src/core.js';
+import { applyPlanEvent } from '../src/plan-limits.js';
 
 const url = process.env.TEST_DATABASE_URL;
 const SCHEMA = 'project_svc_test';
@@ -26,6 +27,7 @@ describe.skipIf(!url)('project-svc (PostgreSQL)', () => {
   let app: ReturnType<typeof buildApp>;
   let projects: ProjectsService;
   let members: MembersService;
+  let core: CoreDeps;
 
   beforeAll(async () => {
     const admin = new pg.Pool({ connectionString: url });
@@ -35,7 +37,7 @@ describe.skipIf(!url)('project-svc (PostgreSQL)', () => {
     await runMigrations(pool, fileURLToPath(new URL('../migrations/', import.meta.url)));
     mailer = new MemoryMailer();
     const logger = createLogger({ service: 'project-svc', level: 'silent' });
-    const core: CoreDeps = {
+    core = {
       pool, mailer, logger, appBaseUrl: 'http://app.test', defaultLimits: { maxActiveProjects: 3, maxCollaborators: 5 },
       trashRetentionDays: 30, invitationTtlDays: 7,
     };
@@ -49,7 +51,7 @@ describe.skipIf(!url)('project-svc (PostgreSQL)', () => {
   afterAll(async () => { await pool?.end(); });
   beforeEach(async () => {
     mailer.sent = [];
-    await pool.query('TRUNCATE projects, user_directory, entitlements, idempotency_keys, outbox, processed_events CASCADE');
+    await pool.query('TRUNCATE projects, user_directory, entitlements, plan_limits, idempotency_keys, outbox, processed_events CASCADE');
   });
 
   // ---------- helpers
@@ -174,7 +176,7 @@ describe.skipIf(!url)('project-svc (PostgreSQL)', () => {
     it('membership endpoint reports role and state for other services', async () => {
       const owner = await user();
       const p = await createProject(owner);
-      expect((await call('GET', `/projects/${p.id}/membership`, owner)).json()).toEqual({ projectId: p.id, userId: owner.id, role: 'owner', state: 'active', status: 'draft', region: 'IN-PB-LDH' });
+      expect((await call('GET', `/projects/${p.id}/membership`, owner)).json()).toEqual({ projectId: p.id, userId: owner.id, role: 'owner', state: 'active', status: 'draft', region: 'IN-PB-LDH', ownerId: owner.id, limited: false });
     });
   });
 
@@ -331,6 +333,97 @@ describe.skipIf(!url)('project-svc (PostgreSQL)', () => {
       const live = (await call('POST', `/projects/${p.id}/share-links`, owner, {})).json();
       await call('DELETE', `/projects/${p.id}`, owner, { confirmName: 'Expiring' });
       expect((await call('GET', `/shared/${live.token}`)).statusCode).toBe(404);
+    });
+  });
+
+  describe('plan limits from billing-svc (FR-BIL-03, 18)', () => {
+    const FREE = { maxActiveProjects: 3, maxCollaborators: 5, generationsPerDay: 10, aiMessagesPerMonth: 50, exportFormats: ['png', 'json'] };
+    const PRO = { ...FREE, maxActiveProjects: 15, maxCollaborators: 10 };
+    let at = Date.parse('2027-01-01T00:00:00Z');
+    const billing = (type: string, data: object, occurredAt = new Date(at += 1000).toISOString()) => {
+      const evt = { ...createEvent({ type, producer: 'billing-svc', correlationId: 'c', data: data as never }), occurredAt };
+      return idempotentHandler({ pool, consumer: 'project-svc.plans', handle: (e, tx) => applyPlanEvent(tx, core, e) })(evt);
+    };
+    const plan = (u: TestUser, planId: string, entitlements: object, occurredAt?: string) =>
+      billing('subscription.changed', { userId: u.id, planId, entitlements, source: planId === 'free' ? 'free' : 'paid' }, occurredAt);
+    const touch = (id: string, iso: string) => pool.query('UPDATE projects SET updated_at = $2 WHERE id = $1', [id, iso]);
+
+    it('the Owner\'s plan sets the limits; an older event changes nothing', async () => {
+      const u = await user();
+      for (const name of ['A', 'B', 'C']) await createProject(u, name);
+      expect((await call('POST', '/projects', u, { name: 'D', region: 'IN-PB' }, { 'idempotency-key': crypto.randomUUID() })).statusCode).toBe(409);
+      await plan(u, 'pro', PRO);
+      await createProject(u, 'D');
+      await plan(u, 'free', { ...FREE, maxActiveProjects: 1 }, '2020-01-01T00:00:00Z'); // stale
+      await createProject(u, 'E');
+      // Free's limits as billing announces them apply to users it has never mentioned.
+      const other = await user();
+      await billing('plan.updated', { planId: 'free', version: 2, entitlements: { ...FREE, maxActiveProjects: 1 } });
+      await createProject(other, 'Only');
+      expect((await call('POST', '/projects', other, { name: 'Two', region: 'IN-PB' }, { 'idempotency-key': crypto.randomUUID() })).statusCode).toBe(409);
+      await billing('plan.updated', { planId: 'free', version: 1, entitlements: FREE }); // older version: ignored
+      expect((await call('POST', '/projects', other, { name: 'Two', region: 'IN-PB' }, { 'idempotency-key': crypto.randomUUID() })).statusCode).toBe(409);
+    });
+
+    it('after a downgrade, excess projects are read-only, not deleted; archiving lifts them', async () => {
+      const u = await user();
+      await plan(u, 'pro', PRO);
+      const ps = [];
+      for (const [i, name] of ['A', 'B', 'C', 'D'].entries()) { const p = await createProject(u, name); await touch(p.id, `2020-01-0${i + 1}T00:00:00Z`); ps.push(p); }
+      await plan(u, 'free', { ...FREE, maxActiveProjects: 2 });
+      // The two most recently updated (C, D) stay writable.
+      const limited = async () => (await pool.query('SELECT name FROM projects WHERE limited_at IS NOT NULL ORDER BY name')).rows.map(r => r.name);
+      expect(await limited()).toEqual(['A', 'B']);
+      const a = (await call('GET', `/projects/${ps[0].id}`, u)).json();
+      expect(a).toMatchObject({ name: 'A', limited: true });
+      const patch = await call('PATCH', `/projects/${ps[0].id}`, u, { name: 'A2' });
+      expect(patch.statusCode).toBe(409);
+      expect(patch.json().detail).toMatch(/read-only/);
+      expect((await call('GET', `/projects/${ps[0].id}/membership`, u)).json()).toMatchObject({ ownerId: u.id, limited: true });
+      expect((await call('GET', `/projects/${ps[3].id}/membership`, u)).json()).toMatchObject({ limited: false });
+      expect((await call('PATCH', `/projects/${ps[3].id}`, u, { name: 'D2' })).statusCode).toBe(200);
+
+      expect((await call('POST', `/projects/${ps[2].id}/archive`, u)).statusCode).toBe(204);
+      expect(await limited()).toEqual(['A']); // B is the most recent of the rest
+      await plan(u, 'pro', PRO);
+      expect(await limited()).toEqual([]);
+    });
+
+    it('excess collaborators are paused (no access) and resumed when the plan allows', async () => {
+      const owner = await user();
+      await plan(owner, 'pro', PRO);
+      const p = await createProject(owner);
+      const [v1, v2, v3] = [await user(), await user(), await user()];
+      for (const v of [v1, v2, v3]) await inviteAndAccept(owner, p.id, v);
+      await pool.query('DELETE FROM outbox');
+      await plan(owner, 'free', { ...FREE, maxCollaborators: 1 });
+
+      expect((await call('GET', `/projects/${p.id}`, v1)).statusCode).toBe(200); // the earliest keeps access
+      expect((await call('GET', `/projects/${p.id}`, v2)).statusCode).toBe(404);
+      expect((await call('GET', `/projects/${p.id}/membership`, v3)).statusCode).toBe(404);
+      expect((await call('GET', '/projects', v2)).json().items).toEqual([]);
+      const list = (await call('GET', `/projects/${p.id}/members`, owner)).json().items;
+      expect(list.map((m: any) => m.paused)).toEqual([false, false, true, true]);
+      const evts = (await pool.query('SELECT envelope FROM outbox ORDER BY seq')).rows.map(r => r.envelope);
+      expect(evts.map(e => [e.type, e.data.userId, e.data.reason])).toEqual([['member.removed', v2.id, 'paused'], ['member.removed', v3.id, 'paused']]);
+      for (const e of evts) expect(validateEvent(e)).toEqual({ ok: true });
+
+      // A pending invitation cannot fill a place the plan no longer has.
+      await pool.query(`UPDATE entitlements SET max_collaborators = 10 WHERE user_id = $1`, [owner.id]);
+      const v4 = await user();
+      expect((await call('POST', `/projects/${p.id}/invitations`, owner, { email: v4.email, role: 'viewer' })).statusCode).toBe(201);
+      await pool.query(`UPDATE entitlements SET max_collaborators = 1 WHERE user_id = $1`, [owner.id]);
+      const acc = await call('POST', `/invitations/${mailer.tokenFrom(v4.email)}/accept`, v4);
+      expect(acc.statusCode).toBe(409);
+
+      // Removing the one active collaborator frees the place for the earliest paused one.
+      await call('DELETE', `/projects/${p.id}/members/${v1.id}`, owner);
+      expect((await call('GET', `/projects/${p.id}`, v2)).statusCode).toBe(200);
+      expect((await call('GET', `/projects/${p.id}`, v3)).statusCode).toBe(404);
+      await plan(owner, 'pro', PRO);
+      expect((await call('GET', `/projects/${p.id}`, v3)).statusCode).toBe(200);
+      const resumed = (await pool.query(`SELECT envelope FROM outbox WHERE type = 'member.added' ORDER BY seq`)).rows.map(r => r.envelope.data);
+      expect(resumed.map(d => [d.userId, d.reason])).toEqual([[v2.id, 'resumed'], [v3.id, 'resumed']]);
     });
   });
 

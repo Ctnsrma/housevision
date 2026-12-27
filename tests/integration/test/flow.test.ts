@@ -246,6 +246,37 @@ describe.skipIf(!env)('Increment 1 flow across the services', () => {
     expect((await call('GET', `/v1/projects/${P}/threads`, { token: owner })).status).toBe(200);
   });
 
+  it('a paid plan: checkout, the provider\'s signed webhook through the gateway, invoice, and higher limits everywhere (ADR-031)', async () => {
+    onTestFailed(() => { console.error(stack.logs()); });
+    const plans = ok(await call('GET', '/v1/billing/plans')).items; // public: the plan comparison
+    expect(plans.map((p: { id: string }) => p.id)).toEqual(['free', 'pro', 'professional']);
+    const token = await signIn(await signUp('Paying Owner'));
+    for (const name of ['One', 'Two', 'Three']) ok(await call('POST', '/v1/projects', { token, body: { name, region: 'IN-PB-LDH' }, key: randomUUID() }), 201);
+    const fourth = () => call('POST', '/v1/projects', { token, body: { name: 'Four', region: 'IN-PB-LDH' }, key: randomUUID() });
+    expect((await fourth()).body).toMatchObject({ status: 409, type: expect.stringMatching(/plan-limit$/) });
+
+    const order = ok(await call('POST', '/v1/billing/checkout', { token, body: { planId: 'pro', period: 'monthly' }, key: randomUUID() }), 201);
+    expect(order).toMatchObject({ amountPaise: 49_900, status: 'created' });
+    const providerOrderId = order.checkoutUrl.split('/').pop();
+    // The sandbox page's choice; the sandbox then posts the signed webhook to the gateway, which passes it on unchanged.
+    ok(await call('POST', `/v1/billing/sandbox/orders/${providerOrderId}/pay`, { token, body: { outcome: 'success', method: 'upi' } }));
+    await waitUntil(async () => ok(await call('GET', `/v1/billing/orders/${order.id}`, { token })).status === 'paid');
+    expect(ok(await call('GET', '/v1/billing/me', { token })).subscription).toMatchObject({ planId: 'pro', source: 'paid', status: 'active' });
+    const [invoice] = ok(await call('GET', '/v1/billing/invoices', { token })).items;
+    expect(invoice).toMatchObject({ totalPaise: 49_900, gstPaise: 7_612, billedTo: { name: 'Paying Owner' } });
+    const doc = await fetch(`${stack.gatewayUrl}/v1/billing/invoices/${invoice.id}/document`, { headers: { authorization: `Bearer ${token}` } });
+    expect(await doc.text()).toContain(invoice.number);
+
+    // project-svc hears subscription.changed and applies the Pro limits.
+    await waitUntil(async () => (await fourth()).status === 201);
+    // A forged webhook is refused at billing-svc, even though the gateway lets it through without a token.
+    const forged = await fetch(`${stack.gatewayUrl}/v1/billing/webhooks/provider`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-razorpay-signature': '0'.repeat(64), 'x-razorpay-event-id': 'evt_forged' },
+      body: JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { id: 'pay_x', order_id: providerOrderId, amount: 49_900, currency: 'INR' } } } }),
+    });
+    expect(forged.status).toBe(401);
+  });
+
   it('lets an admin change rules, prices and accounts, each kept in the audit log (FR-ADM-03, 04, 05, 19, 20)', async () => {
     onTestFailed(() => { console.error(stack.logs()); });
     const adminEmail = await signUp('Platform Admin');
@@ -262,7 +293,7 @@ describe.skipIf(!env)('Increment 1 flow across the services', () => {
     const secret = base32Decode(setup.secret);
     const enabled = ok(await call('POST', '/v1/users/me/two-factor/enable', { token: dormant, body: { code: totp(secret, Date.now()) } }));
     expect(enabled.recoveryCodes).toHaveLength(10);
-    expect(ok(await call('GET', '/v1/admin/overview', { token: enabled.tokens.accessToken })).areas).toEqual(['content', 'users']);
+    expect(ok(await call('GET', '/v1/admin/overview', { token: enabled.tokens.accessToken })).areas).toEqual(['content', 'users', 'billing']);
     // Signing in again takes the password, then a code; a fresh code is needed, so use a recovery code here.
     const step1 = ok(await call('POST', '/v1/auth/login', { body: { email: adminEmail, password: 'brick-and-mortar-2026' } }));
     expect(step1).toMatchObject({ twoFactorRequired: true });

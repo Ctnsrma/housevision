@@ -21,6 +21,8 @@ Never the person who acted. Only people who are members of the project when it i
 | `generation_failed` | `design.generation_failed` | who started the run | digest |
 | `project_archived` | `project.archived` | every member | digest |
 | `project_deleted` | `project.deleted` | every member. **Mandatory**: cannot be turned off (FR-NOT-14) | right away |
+| `access_paused` | `member.removed` / `member.added` with `reason: paused` / `resumed` | the collaborator whose access the Owner's plan paused or gave back (FR-BIL-18; paused members are no longer members, so this one skips that check) | right away |
+| `billing` | `subscription.renewal_upcoming`, `payment.failed` | the account holder; no project (`projectId: null`). **Mandatory** (FR-BIL-20, 21) | right away |
 
 Rules worth knowing:
 - **Once per event** (FR-NOT-20). Ids derive from the event id, and every notification keeps the event keys it folded in, so a redelivery changes nothing. No transactions are needed.

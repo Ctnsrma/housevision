@@ -4,6 +4,7 @@ import {
   createLogger, startHttpApp, runMigrations, createTokenVerifier, createSmtpMailer, OutboxRelay,
   createAmqpPublisher, startAmqpConsumer, idempotentHandler, type AmqpPublisher, type AmqpConsumer,
 } from '@housevision/shared';
+import { applyPlanEvent, PLAN_EVENTS } from './plan-limits.js';
 import { readConfig } from './config.js';
 import { buildApp } from './app.js';
 import type { Deps as CoreDeps } from './core.js';
@@ -33,6 +34,7 @@ let publisher: AmqpPublisher | undefined;
 let relay: OutboxRelay | undefined;
 let consumer: AmqpConsumer | undefined;
 let statusConsumer: AmqpConsumer | undefined;
+let planConsumer: AmqpConsumer | undefined;
 if (config.AMQP_URL) {
   publisher = await createAmqpPublisher(config.AMQP_URL);
   relay = new OutboxRelay(pool, publisher, { logger });
@@ -44,6 +46,10 @@ if (config.AMQP_URL) {
   statusConsumer = await startAmqpConsumer({
     url: config.AMQP_URL, queue: 'project-svc.status', bindings: STATUS_EVENTS, logger,
     handle: idempotentHandler({ pool, consumer: 'project-svc.status', handle: (evt, tx) => projects.applyReviewEvent(tx, evt.type, evt.actor?.userId ?? null, evt.data as never) }),
+  });
+  planConsumer = await startAmqpConsumer({
+    url: config.AMQP_URL, queue: 'project-svc.plans', bindings: PLAN_EVENTS, logger,
+    handle: idempotentHandler({ pool, consumer: 'project-svc.plans', handle: (evt, tx) => applyPlanEvent(tx, core, evt) }),
   });
 } else {
   logger.warn('AMQP_URL not set: events stay in the outbox and the user directory is not updated');
@@ -68,6 +74,7 @@ await startHttpApp(app, config.PORT, async () => {
   relay?.stop();
   await consumer?.close();
   await statusConsumer?.close();
+  await planConsumer?.close();
   await publisher?.close();
   await pool.end();
 });

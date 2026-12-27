@@ -1,14 +1,17 @@
 import type { EventEnvelope } from '@housevision/contracts';
 import { badRequest, forbidden, type AuthUser, type PlatformRole, type Queryable } from '@housevision/shared';
 
-export type Area = 'content' | 'users';
+export type Area = 'content' | 'users' | 'billing';
 
 /** Which admin sees which part of the log: each sees the area of their duty (ROLES Matrix 4); the Super Admin sees all. */
-const AREAS: Partial<Record<PlatformRole, Area[]>> = { super_admin: ['content', 'users'], content_admin: ['content'], support: ['users'] };
+const AREAS: Partial<Record<PlatformRole, Area[]>> = {
+  super_admin: ['content', 'users', 'billing'], content_admin: ['content'], support: ['users'], finance: ['billing'],
+};
 export const areasFor = (u: AuthUser): Area[] => [...new Set(u.roles.flatMap(r => AREAS[r] ?? []))];
 export const ADMIN_ROLES: PlatformRole[] = ['support', 'content_admin', 'finance', 'super_admin'];
 
-const areaOf = (action: string): Area => (action.startsWith('user.') ? 'users' : 'content');
+const BILLING_ACTIONS = new Set(['plan.updated', 'subscription.granted', 'payment.refunded']);
+const areaOf = (action: string): Area => (BILLING_ACTIONS.has(action) ? 'billing' : action.startsWith('user.') ? 'users' : 'content');
 
 interface ActionData {
   action: string; target: { type: string; id: string; label?: string }; summary: string; reason?: string;

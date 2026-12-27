@@ -95,7 +95,7 @@ describe.skipIf(!url)('admin-bff (PostgreSQL)', () => {
 
     const root = await token(['user', 'super_admin'], rootId);
     const all = (await get('/admin/audit', root)).json();
-    expect(all.items.map((e: { action: string }) => e.action)).toEqual(['user.deactivated', 'price_catalog.published']);
+    expect(all.items.map((e: { action: string }) => e.action)).toEqual(['user.deactivated', 'price_catalog.published']); // before the refund below
     expect(all.items[1]).toMatchObject({
       actor: { id: editorId, name: 'Meera K', email: 'content@example.test' }, area: 'content', reason: 'Cement up',
       target: { type: 'price_catalog', id: 'IN@2', label: 'IN' }, before: { version: 'IN@1' }, after: { version: 'IN@2' },
@@ -107,7 +107,12 @@ describe.skipIf(!url)('admin-bff (PostgreSQL)', () => {
     expect((await get('/admin/audit?area=users', editor)).statusCode).toBe(403);
     const support = await token(['user', 'support']);
     expect((await get('/admin/audit', support)).json().items.map((e: { action: string }) => e.action)).toEqual(['user.deactivated']);
-    expect((await get('/admin/audit', await token(['user', 'finance']))).statusCode).toBe(403);
+    // Billing actions go to the billing area, for Finance (ADR-031).
+    await deliver(action(rootId, { action: 'payment.refunded', target: { type: 'invoice', id: 'HV-2027-000001' }, summary: 'Refunded ₹200.00 of ₹499.00', reason: 'outage' }));
+    const finance = await token(['user', 'finance']);
+    expect((await get('/admin/audit', finance)).json().items.map((e: { action: string; area: string }) => [e.action, e.area])).toEqual([['payment.refunded', 'billing']]);
+    expect((await get('/admin/audit?area=users', finance)).statusCode).toBe(403);
+    expect((await get('/admin/audit', support)).json().items).toHaveLength(1);
     expect((await get('/admin/audit?targetId=IN@2', root)).json().items).toHaveLength(1);
 
     await expect(pool.query('UPDATE audit_log SET summary = $1', ['edited'])).rejects.toThrow(/append-only/);
@@ -147,7 +152,7 @@ describe.skipIf(!url)('admin-bff (PostgreSQL)', () => {
     expect(support).toMatchObject({ areas: ['users'] });
     expect(support.ruleSets).toBeUndefined();
     const finance = (await get('/admin/overview', await token(['finance']))).json();
-    expect(finance).toMatchObject({ areas: [] });
-    expect(finance.recent).toBeUndefined();
+    expect(finance).toMatchObject({ areas: ['billing'] });
+    expect(finance.ruleSets).toBeUndefined();
   });
 });

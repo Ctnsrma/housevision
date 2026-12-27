@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://housevision.dev/contracts/events/subscription.changed.v1.json",
   "title": "subscription.changed v1 data",
+  "description": "A user's plan as of now (billing-svc, ADR-031): after a payment, upgrade, scheduled downgrade, cancellation taking effect, trial, grant, or grace ending. Consumers keep the newest by occurredAt.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -16,10 +17,77 @@
     },
     "planId": {
       "type": "string",
-      "minLength": 1
+      "enum": [
+        "free",
+        "pro",
+        "professional"
+      ]
     },
     "entitlements": {
-      "type": "object"
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Limits of a plan (FR-BIL-01). Project-level ones apply by the project Owner's plan (FR-BIL-03, BR-05).",
+      "required": [
+        "maxActiveProjects",
+        "maxCollaborators",
+        "generationsPerDay",
+        "aiMessagesPerMonth",
+        "exportFormats"
+      ],
+      "properties": {
+        "maxActiveProjects": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "maxCollaborators": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Per project: non-Owner members plus pending invitations"
+        },
+        "generationsPerDay": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "description": "Per project"
+        },
+        "aiMessagesPerMonth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "exportFormats": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "png",
+              "pdf_plan",
+              "pdf_report",
+              "xlsx",
+              "dxf",
+              "gltf",
+              "json"
+            ]
+          }
+        }
+      }
+    },
+    "source": {
+      "enum": [
+        "free",
+        "paid",
+        "trial",
+        "complimentary"
+      ]
+    },
+    "currentPeriodEnd": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
     }
   }
 }

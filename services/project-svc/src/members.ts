@@ -6,9 +6,11 @@ import {
   access, recordActivity, emit, limitsFor, displayName, sendMail, roleFitsAccount,
   type Deps, type Role, type InvitableRole,
 } from './core.js';
+import { reconcile } from './plan-limits.js';
 
-interface MemberRow { user_id: string; role: Role; joined_at: Date; display_name: string | null }
-const memberView = (m: MemberRow) => ({ userId: m.user_id, displayName: m.display_name, role: m.role, joinedAt: m.joined_at.toISOString() });
+interface MemberRow { user_id: string; role: Role; joined_at: Date; display_name: string | null; paused_at: Date | null }
+/** paused: no access while the Owner's plan allows fewer collaborators (FR-BIL-18). */
+const memberView = (m: MemberRow) => ({ userId: m.user_id, displayName: m.display_name, role: m.role, joinedAt: m.joined_at.toISOString(), paused: m.paused_at !== null });
 
 interface InvitationRow {
   id: string; project_id: string; email: string; role: InvitableRole; invited_by: string; created_at: Date; expires_at: Date;
@@ -22,7 +24,7 @@ export class MembersService {
   async list(user: AuthUser, projectId: string) {
     await access(this.d.pool, projectId, user.userId);
     const { rows } = await this.d.pool.query<MemberRow>(
-      `SELECT m.user_id, m.role, m.joined_at, d.display_name FROM members m LEFT JOIN user_directory d ON d.user_id = m.user_id
+      `SELECT m.user_id, m.role, m.joined_at, m.paused_at, d.display_name FROM members m LEFT JOIN user_directory d ON d.user_id = m.user_id
        WHERE m.project_id = $1 ORDER BY (m.role = 'owner') DESC, m.joined_at`, [projectId]);
     return rows.map(memberView);
   }
@@ -88,12 +90,18 @@ export class MembersService {
         `SELECT * FROM invitations WHERE token_hash = $1 AND ${PENDING} AND expires_at > now() FOR UPDATE`, [hashToken(token)]);
       const inv = rows[0];
       if (!inv) throw notFound('invitation not found or expired');
-      const p = await tx.query<{ deleted_at: Date | null; archived_at: Date | null }>('SELECT deleted_at, archived_at FROM projects WHERE id = $1 FOR UPDATE', [inv.project_id]);
+      const p = await tx.query<{ deleted_at: Date | null; archived_at: Date | null; owner_id: string }>(
+        'SELECT deleted_at, archived_at, owner_id FROM projects WHERE id = $1 FOR UPDATE', [inv.project_id]);
       if (!p.rows[0] || p.rows[0].deleted_at || p.rows[0].archived_at) throw conflict('this project is no longer accepting members');
+      // The invitation was within the limit when sent; the Owner's plan may have shrunk since (FR-BIL-18).
+      const limits = await limitsFor(tx, p.rows[0].owner_id, this.d.defaultLimits);
+      const { rows: [c] } = await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM members WHERE project_id = $1 AND role <> 'owner'`, [inv.project_id]);
+      if (c.n >= limits.maxCollaborators)
+        throw new ProblemError(409, 'plan-limit', 'Plan limit reached', "the project Owner's plan has no room for another collaborator right now");
       if (!roleFitsAccount(inv.role, user.accountType))
         throw new ProblemError(409, 'account-type', 'Account type does not match', `the ${inv.role} role needs a ${inv.role} account (FR-COL-10)`);
       const ins = await tx.query<MemberRow>(
-        `INSERT INTO members (project_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING user_id, role, joined_at, NULL::text AS display_name`,
+        `INSERT INTO members (project_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING user_id, role, joined_at, paused_at, NULL::text AS display_name`,
         [inv.project_id, user.userId, inv.role]);
       if (!ins.rowCount) throw conflict('you are already a member of this project');
       await tx.query('UPDATE invitations SET accepted_at = now(), accepted_by = $2 WHERE id = $1', [inv.id, user.userId]);
@@ -141,6 +149,7 @@ export class MembersService {
       await tx.query('DELETE FROM ownership_offers WHERE project_id = $1 AND to_user_id = $2', [projectId, memberId]);
       await recordActivity(tx, projectId, user.userId, self ? 'member.left' : 'member.removed', { userId: memberId, role: m.role });
       await emit(tx, 'member.removed', { projectId, userId: memberId, role: m.role }, user.userId);
+      if (!m.paused_at) await reconcile(tx, this.d, a.project.owner_id); // a free place may resume a paused collaborator
     });
   }
 
@@ -181,6 +190,9 @@ export class MembersService {
       await recordActivity(tx, projectId, user.userId, 'ownership.transferred', { from: oldOwner, to: user.userId });
       await emit(tx, 'member.role_changed', { projectId, userId: oldOwner, role: 'viewer', previousRole: 'owner' }, user.userId);
       await emit(tx, 'member.role_changed', { projectId, userId: user.userId, role: 'owner', previousRole: a.role }, user.userId);
+      // The project now counts against the new Owner's plan (FR-BIL-03) and no longer against the old one's.
+      await reconcile(tx, this.d, user.userId);
+      await reconcile(tx, this.d, oldOwner);
     });
   }
 
@@ -203,7 +215,7 @@ export class MembersService {
 
   private async member(tx: Queryable, projectId: string, userId: string): Promise<MemberRow> {
     const { rows } = await tx.query<MemberRow>(
-      `SELECT m.user_id, m.role, m.joined_at, d.display_name FROM members m LEFT JOIN user_directory d ON d.user_id = m.user_id
+      `SELECT m.user_id, m.role, m.joined_at, m.paused_at, d.display_name FROM members m LEFT JOIN user_directory d ON d.user_id = m.user_id
        WHERE m.project_id = $1 AND m.user_id = $2`, [projectId, userId]);
     if (!rows[0]) throw notFound('member not found');
     return rows[0];

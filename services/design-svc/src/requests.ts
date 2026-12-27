@@ -9,6 +9,7 @@ import {
 import { emit, lockProject, stableUuid, encodeCursor, decodeCursor, idempotent, remember, type Deps } from './core.js';
 import { CAN_GENERATE } from './permissions.js';
 import { listDesigns, type DesignSummary } from './designs.js';
+import { generationsPerDay } from './plan-limits.js';
 
 /** design.generation_failed: the run ended without designs, for whoever started it (ADR-029). */
 const failed = (tx: Queryable, r: { id: string; project_id: string; created_by: string }, reason: string) =>
@@ -59,7 +60,7 @@ export class GenerationService {
 
   /** FR-GEN-01, 02, 06, 29, 31. Builds the whole engine input here, so the worker needs no other service. */
   async create(user: AuthUser, token: string, projectId: string, body: { reqVersionId?: string; seed?: number }, idempotencyKey: string): Promise<RequestView> {
-    authorize(await this.d.membership.get(projectId, token), { roles: CAN_GENERATE, writable: true });
+    const m = authorize(await this.d.membership.get(projectId, token), { roles: CAN_GENERATE, writable: true });
     const prior = await idempotent<RequestView>(this.d.pool, user.userId, idempotencyKey);
     if (prior) return prior;
 
@@ -89,18 +90,16 @@ export class GenerationService {
       if (again) return again;
       await lockProject(tx, projectId);
       await this.expireStale(tx, projectId);
-      const { rows: [q] } = await tx.query<{ queued: string; today: string }>(
-        `SELECT count(*) FILTER (WHERE status = 'queued') AS queued,
-                count(*) FILTER (WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') AS today
-         FROM design_requests WHERE project_id = $1`, [projectId]);
+      const { rows: [q] } = await tx.query<{ queued: string }>(
+        `SELECT count(*) AS queued FROM design_requests WHERE project_id = $1 AND status = 'queued'`, [projectId]);
       if (Number(q.queued) > 0) throw conflict('a generation is already running for this project; wait for it or cancel it');
-      if (Number(q.today) >= this.d.config.GENERATION_DAILY_LIMIT) throw tooManyRequests(`at most ${this.d.config.GENERATION_DAILY_LIMIT} generations per project per day`);
+      await this.assertDailyLimit(tx, projectId, m.ownerId);
 
       const id = randomUUID();
       const { rows } = await tx.query<RequestRow>(
-        `INSERT INTO design_requests (id, project_id, req_version_id, rule_set_version, seed, status, input, assumptions, created_by)
-         VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7, $8) RETURNING *`,
-        [id, projectId, req.id, rules.version, seed, JSON.stringify(input), JSON.stringify(assumptions), user.userId]);
+        `INSERT INTO design_requests (id, project_id, req_version_id, rule_set_version, seed, status, input, assumptions, created_by, owner_id)
+         VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7, $8, $9) RETURNING *`,
+        [id, projectId, req.id, rules.version, seed, JSON.stringify(input), JSON.stringify(assumptions), user.userId, m.ownerId ?? null]);
       await emit(tx, 'generation.requested', {
         designRequestId: id, projectId, reqVersionId: req.id, ruleSetVersion: rules.version,
         priceSnapshotId: cost ? priceSnapshotId(cost.catalog.version) : NO_PRICE_SNAPSHOT, seed, input,
@@ -144,6 +143,23 @@ export class GenerationService {
     await this.expireStale(this.d.pool, r.project_id);
     const fresh = await this.row(id);
     return view(fresh, await listDesigns(this.d.pool, { requestId: id }));
+  }
+
+  /**
+   * FR-GEN-06, FR-BIL-03: runs per UTC day across all the Owner's projects, as their plan allows. Without an Owner from
+   * project-svc (an older version), the configured limit applies per project.
+   */
+  private async assertDailyLimit(tx: Queryable, projectId: string, ownerId: string | undefined) {
+    const today = `created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`;
+    if (!ownerId) {
+      const { rows: [r] } = await tx.query<{ n: string }>(`SELECT count(*) AS n FROM design_requests WHERE project_id = $1 AND ${today}`, [projectId]);
+      if (Number(r.n) >= this.d.config.GENERATION_DAILY_LIMIT) throw tooManyRequests(`at most ${this.d.config.GENERATION_DAILY_LIMIT} generations per project per day`);
+      return;
+    }
+    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`generations:${ownerId}`]); // concurrent runs on two projects
+    const max = await generationsPerDay(tx, ownerId, this.d.config.GENERATION_DAILY_LIMIT);
+    const { rows: [r] } = await tx.query<{ n: string }>(`SELECT count(*) AS n FROM design_requests WHERE owner_id = $1 AND ${today}`, [ownerId]);
+    if (Number(r.n) >= max) throw tooManyRequests(`the project Owner's plan allows ${max} design generations a day; more are possible tomorrow (UTC) or on a bigger plan`);
   }
 
   async list(projectId: string, token: string, cursor: string | undefined, limit: number) {

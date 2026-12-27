@@ -5,6 +5,7 @@
 
 export const TYPES = [
   'mention', 'reply', 'review_requested', 'review_outcome', 'designs_ready', 'generation_failed', 'project_archived', 'project_deleted',
+  'access_paused', 'billing',
 ] as const;
 export type NotificationType = (typeof TYPES)[number];
 
@@ -29,6 +30,9 @@ export const CATALOG: Record<NotificationType, TypeInfo> = {
   project_archived: { label: 'A project you are in is archived', mandatory: false, defaults: { inApp: true, email: 'digest' } },
   // A notice that a project, with its designs, will be deleted permanently: data the member may need, so it always goes.
   project_deleted: { label: 'A project you are in is moved to the trash', mandatory: true, defaults: { inApp: true, email: 'instant' } },
+  access_paused: { label: "Your access to a project is paused or restored by its Owner's plan", mandatory: false, defaults: { inApp: true, email: 'instant' } },
+  // FR-NOT-14, FR-BIL-20, 21: notices before a charge and about failed payments always go.
+  billing: { label: 'Your plan and payments: upcoming renewals and failed payments', mandatory: true, defaults: { inApp: true, email: 'instant' } },
 };
 
 export const isType = (t: string): t is NotificationType => (TYPES as readonly string[]).includes(t);
@@ -36,7 +40,8 @@ export const isType = (t: string): t is NotificationType => (TYPES as readonly s
 /** What one notification says. groupKey: unread notifications with the same key are combined (FR-NOT-17). */
 export interface Content {
   type: NotificationType;
-  projectId: string;
+  /** null: about the account, not a project (billing); no membership check. */
+  projectId: string | null;
   title: string;
   body: string;
   /** A path in the web app (FR-NOT-02); the page checks access again when it opens (FR-NOT-03). */
@@ -55,6 +60,10 @@ export function groupedTitle(type: NotificationType, count: number, first: strin
 }
 
 const name = (n: string | undefined) => n?.trim() || 'Someone';
+const PLAN_NAMES: Record<string, string> = { free: 'Free', pro: 'Pro', professional: 'Professional' };
+const planName = (id: string | undefined) => PLAN_NAMES[id ?? ''] ?? 'paid';
+const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const day = (iso: string) => iso.slice(0, 10);
 
 export const content = {
   mention: (p: { projectId: string; designId: string; threadId: string; actor?: string; excerpt?: string }): Content => ({
@@ -97,5 +106,28 @@ export const content = {
     type: 'project_deleted', projectId: p.projectId, title: `${name(p.actor)} moved a project you are in to the trash`,
     body: `It and its designs will be deleted permanently on ${p.purgeAt.slice(0, 10)} (UTC) unless the Owner restores it.`,
     link: `/projects/${p.projectId}`,
+  }),
+  accessPaused: (p: { projectId: string }): Content => ({
+    type: 'access_paused', projectId: p.projectId, title: "Your access to a project is paused",
+    body: "The project Owner's plan now allows fewer collaborators. Nothing is deleted: your access comes back when the Owner upgrades or makes room.",
+    link: '/projects',
+  }),
+  accessResumed: (p: { projectId: string }): Content => ({
+    type: 'access_paused', projectId: p.projectId, title: 'Your access to a project is back',
+    body: "The project Owner's plan has room for you again.", link: `/projects/${p.projectId}`,
+  }),
+  renewalUpcoming: (p: { planId: string; amountPaise: number; chargeAt: string }): Content => ({
+    type: 'billing', projectId: null, title: `Your ${planName(p.planId)} plan renews on ${day(p.chargeAt)}`,
+    body: `${rupees(p.amountPaise)} (including GST) will be charged on ${day(p.chargeAt)} (UTC). To change or cancel, open Billing before then.`,
+    link: '/billing',
+  }),
+  paymentFailed: (p: { planId?: string; amountPaise?: number; renewal?: boolean; graceUntil?: string; reason?: string }): Content => ({
+    type: 'billing', projectId: null, link: '/billing',
+    title: p.renewal ? `The renewal of your ${planName(p.planId)} plan did not go through` : 'Your payment did not go through',
+    body: [
+      p.reason,
+      p.renewal && p.graceUntil ? `Your plan's features stay until ${day(p.graceUntil)} (UTC) while we try again; after that the account moves to Free. Nothing is deleted.` : undefined,
+      !p.renewal ? 'Nothing was charged and your plan has not changed. You can try again from Billing.' : undefined,
+    ].filter(Boolean).join(' '),
   }),
 };

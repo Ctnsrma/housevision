@@ -8,6 +8,7 @@ import { Revision } from '../widgets/admin/common';
 import { PricesAdmin } from '../widgets/admin/PricesAdmin';
 import { RulesAdmin } from '../widgets/admin/RulesAdmin';
 import { UsersAdmin } from '../widgets/admin/UsersAdmin';
+import { BillingAdmin } from '../widgets/admin/BillingAdmin';
 
 /**
  * The admin console (FR-ADM, ADR-023). Each admin sees the sections of their duty (ROLES Matrix 4); the services
@@ -31,7 +32,8 @@ export function AdminPage() {
       {!tf.enabled && <p><Link to="/account">Turn on two-factor sign-in</Link></p>}
     </main>
   );
-  const areas = [...(can.content ? ['content' as const] : []), ...(can.users ? ['users' as const] : [])];
+  const roles = me.data?.roles ?? [];
+  const areas = [...(can.content ? ['content' as const] : []), ...(can.users ? ['users' as const] : []), ...(roles.some(r => r === 'finance' || r === 'super_admin') ? ['billing' as const] : [])];
   return (
     <main id="main" className="page page-wide">
       <h1>Admin</h1>
@@ -40,6 +42,7 @@ export function AdminPage() {
         {can.content && <NavLink to="/admin/rules">Rules</NavLink>}
         {can.content && <NavLink to="/admin/prices">Prices</NavLink>}
         {can.users && <NavLink to="/admin/users">Accounts</NavLink>}
+        {can.billing && <NavLink to="/admin/billing">Billing</NavLink>}
         {can.audit && <NavLink to="/admin/audit">Audit log</NavLink>}
       </nav>
       <Routes>
@@ -47,6 +50,9 @@ export function AdminPage() {
         <Route path="rules" element={can.content ? <RulesAdmin /> : <Navigate to="/admin" replace />} />
         <Route path="prices" element={can.content ? <PricesAdmin /> : <Navigate to="/admin" replace />} />
         <Route path="users" element={can.users ? <UsersAdmin canManageRoles={can.roles} /> : <Navigate to="/admin" replace />} />
+        <Route path="billing" element={can.billing
+          ? <BillingAdmin canRefund={roles.some(r => r === 'finance' || r === 'super_admin')} canGrant={roles.includes('super_admin')} canEditPlans={roles.includes('super_admin')} />
+          : <Navigate to="/admin" replace />} />
         <Route path="audit" element={can.audit ? <AuditLog areas={areas} /> : <Navigate to="/admin" replace />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>

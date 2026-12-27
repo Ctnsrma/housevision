@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { STATUS_LABEL, useCreateProject, useProjects } from '../entities/project';
+import { isPlanLimit } from '../entities/billing';
 import { useMe } from '../entities/user';
 import { describeError, newIdempotencyKey } from '../shared/api';
 import { Alert, Button, Card, Spinner, TextField } from '../shared/ui';
@@ -52,6 +53,7 @@ function NewProject({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('');
   const [region, setRegion] = useState(REGIONS[0].value);
   const [error, setError] = useState<string>();
+  const [planFull, setPlanFull] = useState(false);
   const key = useRef(newIdempotencyKey());
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -59,13 +61,13 @@ function NewProject({ onClose }: { onClose: () => void }) {
     try {
       const p = await create.mutateAsync({ input: { name: name.trim(), region }, key: key.current });
       void navigate(`/projects/${p.id}`);
-    } catch (err) { setError(describeError(err)); }
+    } catch (err) { setError(describeError(err)); setPlanFull(isPlanLimit(err)); } // FR-PRJ-25: offer the upgrade
   }
   return (
     <Card>
       <form onSubmit={submit} noValidate aria-label="New project">
         <h2>New project</h2>
-        {error && <Alert>{error}</Alert>}
+        {error && <Alert>{error}{planFull && <> <Link to="/billing">See plans</Link></>}</Alert>}
         <TextField label="Project name" value={name} onChange={e => setName(e.target.value)} autoFocus />
         <div className="field">
           <label htmlFor="region">Region</label>

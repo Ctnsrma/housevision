@@ -4,7 +4,7 @@ import {
   CONSTRUCTION_TYPES, estimate, type CostModel, STALE_AFTER_DAYS, suggestMaterials, type Budget, type ConstructionType, type EstimateInputs,
   type EstimateResult, type PriceCatalog, type Range, type Suggestions,
 } from '@housevision/estimation';
-import { authorize, conflict, inTransaction, notFound, ProblemError, type AuthUser, type MemberView } from '@housevision/shared';
+import { authorize, conflict, inTransaction, limitedProject, notFound, ProblemError, type AuthUser, type MemberView } from '@housevision/shared';
 import { CAN_ESTIMATE, decodeCursor, emit, encodeCursor, idempotent, remember, today, type Deps } from './core.js';
 import type { PriceService } from './prices.js';
 
@@ -90,6 +90,7 @@ export class EstimateService {
   async create(user: AuthUser, token: string, projectId: string, b: { designId: string; versionId: string; contingencyPct: number }, key: string): Promise<Estimate> {
     const m = authorize(await this.d.membership.get(projectId, token), { roles: CAN_ESTIMATE });
     if (m.state !== 'active') throw conflict(`project is ${m.state}; restore it first`);
+    if (m.limited) throw limitedProject(); // FR-BIL-18
     const prior = await idempotent<Estimate>(this.d.pool, user.userId, key);
     if (prior) return prior;
     const version = await this.d.upstream.version(b.designId, b.versionId, token);
