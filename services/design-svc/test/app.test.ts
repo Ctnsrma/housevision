@@ -106,7 +106,7 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
   });
   afterAll(async () => { await pool?.end(); await store?.close(); });
   beforeEach(async () => {
-    await pool.query('TRUNCATE design_requests, designs, design_versions, selected_designs, latest_requirements, idempotency_keys, outbox, processed_events, review_watch');
+    await pool.query('TRUNCATE design_requests, plan_limits, owner_plans, designs, design_versions, selected_designs, latest_requirements, idempotency_keys, outbox, processed_events, review_watch');
     await store.clear();
     site.versions.clear(); site.sites.clear();
     live.sent = [];
@@ -262,6 +262,33 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     expect(third.statusCode).toBe(202);
     await call('POST', `/v1/design-requests/${third.json().id}/cancel`, owner);
     expect((await start(projectId, owner)).statusCode).toBe(429);
+  });
+
+  it("counts a day's runs across the Owner's projects against the Owner's plan (FR-GEN-06, FR-BIL-03)", async () => {
+    const [owner, architect] = [await user(), await user()];
+    const ent = (n: number) => ({ maxActiveProjects: 3, maxCollaborators: 5, generationsPerDay: n, aiMessagesPerMonth: 50, exportFormats: ['png'] });
+    const billing = (type: string, data: object) => handle(createEvent({ type, producer: 'billing-svc', correlationId: 'c', data: data as never }));
+    await billing('plan.updated', { planId: 'free', version: 1, entitlements: ent(1) });
+    await billing('subscription.changed', { userId: owner.id, planId: 'pro', entitlements: ent(2), source: 'paid' });
+    const [a, b] = [project([[owner, 'owner'], [architect, 'architect']], { ownerId: owner.id }), project([[owner, 'owner']], { ownerId: owner.id })];
+    const run = async (projectId: string, u: TestUser) => {
+      requirement(projectId);
+      const r = await start(projectId, u);
+      if (r.statusCode === 202) await call('POST', `/v1/design-requests/${r.json().id}/cancel`, u);
+      return r;
+    };
+    expect((await run(a, architect)).statusCode).toBe(202); // an architect's run counts against the Owner's plan
+    expect((await run(b, owner)).statusCode).toBe(202);
+    const over = await run(a, owner);
+    expect(over.statusCode).toBe(429);
+    expect(over.json().detail).toMatch(/allows 2 design generations a day/);
+    await billing('plan.updated', { planId: 'pro', version: 2, entitlements: ent(3) });
+    expect((await run(b, owner)).statusCode).toBe(202);
+    // Another Owner never mentioned by billing is on Free as announced.
+    const other = await user();
+    const c = project([[other, 'owner']], { ownerId: other.id });
+    expect((await run(c, other)).statusCode).toBe(202);
+    expect((await run(c, other)).statusCode).toBe(429);
   });
 
   it('stores valid candidates from generation.completed and announces them, once (FR-GEN-20..24)', async () => {

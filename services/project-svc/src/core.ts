@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createEvent } from '@housevision/contracts';
 import {
-  enqueueEvent, getCorrelationId, notFound, conflict, forbidden,
+  enqueueEvent, getCorrelationId, notFound, conflict, forbidden, ProblemError,
   type Queryable, type TxPool, type Logger, type Mailer, type Mail,
 } from '@housevision/shared';
 
@@ -17,6 +17,8 @@ export interface ProjectRow {
   id: string; owner_id: string; name: string; description: string | null; region: string;
   location_lat: number | null; location_lng: number | null; status: Status;
   archived_at: Date | null; deleted_at: Date | null; created_at: Date; updated_at: Date;
+  /** FR-BIL-18: read-only while the Owner's plan allows fewer active projects. */
+  limited_at: Date | null;
 }
 
 export interface Limits { maxActiveProjects: number; maxCollaborators: number }
@@ -46,18 +48,25 @@ export interface Access { project: ProjectRow; role: Role; state: State }
  */
 export async function access(db: Queryable, projectId: string, userId: string, opts: {
   roles?: readonly Role[]; writable?: boolean; lock?: boolean;
+  /** Archiving and moving to trash stay open on a read-only (limited) project: they are how an Owner gets under the limit. */
+  allowLimited?: boolean;
 } = {}): Promise<Access> {
   const { rows } = await db.query<ProjectRow & { role: Role }>(
-    `SELECT p.*, m.role FROM projects p JOIN members m ON m.project_id = p.id AND m.user_id = $2
+    `SELECT p.*, m.role FROM projects p JOIN members m ON m.project_id = p.id AND m.user_id = $2 AND m.paused_at IS NULL
      WHERE p.id = $1 ${opts.lock ? 'FOR UPDATE OF p' : ''}`, [projectId, userId]);
   const r = rows[0];
   const state = r ? stateOf(r) : undefined;
   if (!r || (state === 'trashed' && r.role !== 'owner')) throw notFound('project not found');
   if (opts.roles && !opts.roles.includes(r.role)) throw forbidden('your project role does not allow this');
   if (opts.writable && state !== 'active') throw conflict(`project is ${state}; restore it first`); // Matrix 3
+  if (opts.writable && !opts.allowLimited && r.limited_at) throw limitedProject();
   const { role, ...project } = r;
   return { project, role, state: state! };
 }
+
+/** FR-BIL-18 */
+export const limitedProject = () => new ProblemError(409, 'plan-limit', 'Plan limit reached',
+  "this project is read-only: the Owner's plan allows fewer active projects. Upgrade, or archive another project");
 
 export async function recordActivity(tx: Queryable, projectId: string, actorId: string | null, action: string, details: object = {}) {
   await tx.query('INSERT INTO activity (project_id, actor_id, action, details) VALUES ($1, $2, $3, $4)',
@@ -72,8 +81,11 @@ export async function emit(tx: Queryable, type: string, data: Record<string, unk
 }
 
 export async function limitsFor(db: Queryable, userId: string, defaults: Limits): Promise<Limits> {
+  // The user's plan; without one, Free as billing-svc last announced it; before billing ever spoke, the configured defaults.
   const { rows } = await db.query<{ max_active_projects: number; max_collaborators: number }>(
-    'SELECT max_active_projects, max_collaborators FROM entitlements WHERE user_id = $1', [userId]);
+    `SELECT max_active_projects, max_collaborators FROM (
+       SELECT 1 AS k, max_active_projects, max_collaborators FROM entitlements WHERE user_id = $1
+       UNION ALL SELECT 2, max_active_projects, max_collaborators FROM plan_limits WHERE plan_id = 'free') x ORDER BY k LIMIT 1`, [userId]);
   return rows[0] ? { maxActiveProjects: rows[0].max_active_projects, maxCollaborators: rows[0].max_collaborators } : defaults;
 }
 

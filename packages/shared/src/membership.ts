@@ -9,6 +9,10 @@ export type Role = (typeof ROLES)[number];
 export interface Membership {
   projectId: string; userId: string; role: Role;
   state: 'active' | 'archived' | 'trashed'; status: string; region: string;
+  /** The Owner, whose plan sets the project's limits (FR-BIL-03). */
+  ownerId?: string;
+  /** Read-only while the Owner's plan allows fewer active projects (FR-BIL-18). */
+  limited?: boolean;
 }
 
 /** The caller's access token is forwarded, so project-svc applies its own visibility rules (404 for non-members). */
@@ -44,11 +48,16 @@ export function createHttpMembershipClient(baseUrl: string, timeoutMs: number, f
  * Who may do what (ROLES.md Matrix 1a, 2.2). A trashed project is only visible to its Owner and is read-only;
  * archived projects are read-only too (Matrix 3). An approved project must be reopened before inputs change (FR-PRJ-13).
  */
+/** FR-BIL-18: the project is over its Owner's plan limit, so it can be viewed but not changed. */
+export const limitedProject = () => new ProblemError(409, 'plan-limit', 'Plan limit reached',
+  "this project is read-only: the Owner's plan allows fewer active projects. The Owner can upgrade, or archive another project");
+
 export function authorize(m: Membership, opts: { roles?: readonly Role[]; writable?: boolean } = {}) {
   if (opts.roles && !opts.roles.includes(m.role)) throw forbidden('your project role does not allow this');
   if (opts.writable) {
     if (m.state !== 'active') throw conflict(`project is ${m.state}; restore it first`);
     if (m.status === 'approved') throw conflict('project is approved; reopen it before changing its inputs');
+    if (m.limited) throw limitedProject();
   }
   return m;
 }

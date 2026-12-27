@@ -6,6 +6,7 @@ import {
   access, recordActivity, emit, limitsFor, lockOwner, stateOf,
   type Deps, type ProjectRow, type Role, type Status, type State,
 } from './core.js';
+import { reconcile } from './plan-limits.js';
 
 export interface Location { lat: number; lng: number }
 export interface CreateInput { name: string; region: string; description?: string | null; location?: Location | null }
@@ -16,7 +17,7 @@ function view(p: ProjectRow, role: Role, retentionDays: number) {
   return {
     id: p.id, name: p.name, region: p.region, status: p.status, state: stateOf(p), myRole: role, previewUrl: null,
     createdAt: p.created_at.toISOString(), updatedAt: p.updated_at.toISOString(),
-    ownerId: p.owner_id, description: p.description,
+    ownerId: p.owner_id, description: p.description, limited: p.limited_at !== null,
     location: p.location_lat === null || p.location_lng === null ? null : { lat: p.location_lat, lng: p.location_lng },
     purgeAt: p.deleted_at ? new Date(p.deleted_at.getTime() + retentionDays * 86_400_000).toISOString() : null,
   };
@@ -85,7 +86,7 @@ export class ProjectsService {
     params.push(q.limit + 1);
     const { rows } = await this.d.pool.query<ProjectRow & { role: Role; sort_value: Date | string }>(
       `SELECT p.*, m.role, ${s.col} AS sort_value FROM projects p
-       JOIN members m ON m.project_id = p.id AND m.user_id = $1
+       JOIN members m ON m.project_id = p.id AND m.user_id = $1 AND m.paused_at IS NULL
        WHERE ${where.join(' AND ')}
        ORDER BY ${s.col} ${s.dir}, p.id ${s.dir} LIMIT $${params.length}`, params);
     const page = rows.slice(0, q.limit);
@@ -108,7 +109,10 @@ export class ProjectsService {
   /** ADR-003: other services ask this for sensitive actions. */
   async membership(user: AuthUser, projectId: string) {
     const a = await access(this.d.pool, projectId, user.userId);
-    return { projectId, userId: user.userId, role: a.role, state: a.state, status: a.project.status, region: a.project.region };
+    return {
+      projectId, userId: user.userId, role: a.role, state: a.state, status: a.project.status, region: a.project.region,
+      ownerId: a.project.owner_id, limited: a.project.limited_at !== null,
+    };
   }
 
   /** FR-PRJ-14, 13. */
@@ -129,10 +133,11 @@ export class ProjectsService {
   /** FR-PRJ-16. */
   async archive(user: AuthUser, projectId: string) {
     await inTransaction(this.d.pool, async tx => {
-      await access(tx, projectId, user.userId, { roles: ['owner'], writable: true, lock: true });
-      await tx.query('UPDATE projects SET archived_at = now(), updated_at = now() WHERE id = $1', [projectId]);
+      await access(tx, projectId, user.userId, { roles: ['owner'], writable: true, allowLimited: true, lock: true });
+      await tx.query('UPDATE projects SET archived_at = now(), updated_at = now(), limited_at = NULL WHERE id = $1', [projectId]);
       await recordActivity(tx, projectId, user.userId, 'project.archived');
       await emit(tx, 'project.archived', { projectId }, user.userId);
+      await reconcile(tx, this.d, user.userId); // one fewer active project may lift a read-only one (FR-BIL-18)
     });
   }
 
@@ -146,8 +151,10 @@ export class ProjectsService {
       const purgeAt = new Date(rows[0].deleted_at.getTime() + this.d.trashRetentionDays * 86_400_000).toISOString();
       await tx.query('DELETE FROM ownership_offers WHERE project_id = $1', [projectId]);
       await tx.query('UPDATE invitations SET cancelled_at = now() WHERE project_id = $1 AND accepted_at IS NULL AND declined_at IS NULL AND cancelled_at IS NULL', [projectId]);
+      await tx.query('UPDATE projects SET limited_at = NULL WHERE id = $1', [projectId]);
       await recordActivity(tx, projectId, user.userId, 'project.deleted', { purgeAt });
       await emit(tx, 'project.deleted', { projectId, purgeAt }, user.userId);
+      await reconcile(tx, this.d, user.userId);
     });
   }
 
