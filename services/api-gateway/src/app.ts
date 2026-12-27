@@ -36,7 +36,7 @@ export function buildApp({ config, logger, verify, limiter, healthChecks }: Deps
   });
   const upstreams: Record<Upstream, string | undefined> = {
     identity: config.IDENTITY_URL, project: config.PROJECT_URL, site: config.SITE_URL, design: config.DESIGN_URL, estimation: config.ESTIMATION_URL, collab: config.COLLAB_URL, admin: config.ADMIN_URL,
-    notification: config.NOTIFICATION_URL,
+    notification: config.NOTIFICATION_URL, billing: config.BILLING_URL,
   };
 
   app.register(cors, {
@@ -49,12 +49,17 @@ export function buildApp({ config, logger, verify, limiter, healthChecks }: Deps
   });
   // Mail clients send one-click unsubscribe as a form (RFC 8058); pass it through untouched.
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => done(null, body));
+  // A payment webhook is signed over its exact bytes (FR-BIL-09): pass it on as received, never re-serialised.
+  const json = app.getDefaultJsonParser('error', 'error');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) =>
+    req.url.startsWith('/v1/billing/webhooks/') ? done(null, body) : json(req, body as string, done));
   app.register(replyFrom, {
     undici: { headersTimeout: config.UPSTREAM_TIMEOUT_MS, bodyTimeout: config.UPSTREAM_TIMEOUT_MS },
   });
 
   app.addHook('onSend', async (req, reply) => {
-    for (const [k, v] of Object.entries(SECURITY_HEADERS)) reply.header(k, v);
+    // A service that sets its own CSP (e.g. a printable invoice with inline styles) keeps it.
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (k !== 'content-security-policy' || !reply.hasHeader(k)) reply.header(k, v);
     if (req.protocol === 'https') reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
     if (req.url.startsWith('/v1/') && !reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
   });
@@ -93,7 +98,9 @@ export function buildApp({ config, logger, verify, limiter, healthChecks }: Deps
     const base = upstreams[upstream];
     if (!base) throw new ProblemError(503, 'unavailable', 'Service unavailable', `${upstream} service is not available`);
 
+    const raw = typeof req.body === 'string' && req.url.startsWith('/v1/billing/webhooks/');
     return reply.from(base.replace(/\/$/, '') + req.url, {
+      ...(raw ? { body: req.body, contentType: req.headers['content-type'] } : {}),
       rewriteRequestHeaders: (_r, headers) => ({
         ...headers,
         [CORRELATION_HEADER]: req.id,

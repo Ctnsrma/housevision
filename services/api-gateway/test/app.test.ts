@@ -20,6 +20,10 @@ beforeAll(async () => {
   upstream = Fastify();
   upstream.get('/.well-known/jwks.json', async () => ({ keys: [{ ...(await exportJWK(publicKey)), kid: 'k1', alg: 'EdDSA' }] }));
   upstream.get('/v1/projects/slow', async () => { await new Promise(r => setTimeout(r, 2500)); return {}; });
+  upstream.register(async raw => { // what a billing webhook looks like on arrival, byte for byte
+    raw.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => done(null, body));
+    raw.post('/v1/billing/webhooks/provider', async req => ({ raw: req.body, signature: req.headers['x-razorpay-signature'] ?? null }));
+  });
   upstream.all('/v1/*', async (req, reply) => {
     hits++;
     reply.status(req.url.includes('created') ? 201 : 200).header('x-upstream', 'yes');
@@ -105,6 +109,18 @@ describe('api-gateway', () => {
     expect((await g.inject({ url: '/v1/admin/other', headers: auth })).json()).toMatchObject({ status: 404 });
     expect((await g.inject({ url: '/v1/unknown', headers: auth })).json()).toMatchObject({ status: 404 });
     expect((await g.inject({ url: '/internal/admin' })).statusCode).toBe(404);
+  });
+
+  it('routes billing; plans and the provider webhook need no token, and the webhook body is passed on unchanged', async () => {
+    const g = gateway({ BILLING_URL: upstreamUrl });
+    expect((await g.inject({ url: '/v1/billing/plans' })).json()).toMatchObject({ url: '/v1/billing/plans' });
+    expect((await g.inject({ url: '/v1/billing/me' })).statusCode).toBe(401);
+    expect((await g.inject({ url: '/v1/billing/me', headers: { authorization: `Bearer ${await token()}` } })).json()).toMatchObject({ url: '/v1/billing/me' });
+    const raw = '{"event": "payment.captured",  "payload":{"payment":{}}}';
+    const r = await g.inject({ method: 'POST', url: '/v1/billing/webhooks/provider', payload: raw,
+      headers: { 'content-type': 'application/json', 'x-razorpay-signature': 'ab'.repeat(32) } });
+    expect(r.json()).toEqual({ raw, signature: 'ab'.repeat(32) });
+    expect((await gateway().inject({ url: '/v1/billing/plans' })).json().detail).toBe('billing service is not available');
   });
 
   it('lets guests use share views and invitation preview/decline, but not accept', async () => {

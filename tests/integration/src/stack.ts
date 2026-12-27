@@ -16,11 +16,11 @@ export function stackEnv(env = process.env): StackEnv | undefined {
 }
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-const DATABASES = { identity: 'hv_it_identity', project: 'hv_it_project', site: 'hv_it_site', design: 'hv_it_design', estimation: 'hv_it_estimation', collab: 'hv_it_collab', admin: 'hv_it_admin' } as const;
+const DATABASES = { identity: 'hv_it_identity', project: 'hv_it_project', site: 'hv_it_site', design: 'hv_it_design', estimation: 'hv_it_estimation', collab: 'hv_it_collab', admin: 'hv_it_admin', billing: 'hv_it_billing' } as const;
 const MONGO_DB = 'hv_it_design';
 const NOTIFICATION_DB = 'hv_it_notification';
 /** Durable queues the services declare on the shared broker; emptied before and removed after a run. */
-const QUEUES = ['generation-worker.jobs', 'design-svc.events', 'project-svc.user-directory', 'project-svc.status', 'collab-svc.events', 'admin-bff.audit', 'notification-svc.events', 'site-svc.events', 'estimation-svc.events'];
+const QUEUES = ['generation-worker.jobs', 'design-svc.events', 'project-svc.user-directory', 'project-svc.status', 'collab-svc.events', 'admin-bff.audit', 'notification-svc.events', 'site-svc.events', 'estimation-svc.events', 'billing-svc.events', 'project-svc.plans'];
 
 interface Proc { name: string; child: ChildProcess; log: string[]; exited?: number | null }
 
@@ -39,7 +39,7 @@ export class Stack {
 
   async start(): Promise<void> {
     await Promise.all([this.freshDatabases(), this.freshMongo(), this.resetQueues(), this.resetRateLimits(), this.smtp.start()]);
-    const [identity, project, site, design, worker, estimation, admin, gateway, collab, realtime, notification] = await Promise.all(Array.from({ length: 11 }, freePort));
+    const [identity, project, site, design, worker, estimation, admin, gateway, collab, realtime, notification, billing] = await Promise.all(Array.from({ length: 12 }, freePort));
     const url = (p: number) => `http://127.0.0.1:${p}`;
     const jwks = `${url(identity)}/.well-known/jwks.json`;
     const common = { NODE_ENV: 'test', LOG_LEVEL: 'warn', AMQP_URL: this.env.amqpUrl };
@@ -66,6 +66,11 @@ export class Stack {
       APP_BASE_URL: 'http://localhost:8080', UNSUBSCRIBE_SECRET: 'integration-test-unsubscribe-secret-0123456789', DELIVERY_POLL_MS: '200',
       ...(this.env.redisUrl ? { REDIS_URL: this.env.redisUrl } : {}),
     });
+    // The sandbox provider posts its signed webhooks through the gateway, as a real provider would.
+    this.spawn('billing-svc', billing, {
+      ...common, DATABASE_URL: this.db('billing'), JWKS_URL: jwks, APP_BASE_URL: 'http://localhost:8080',
+      WEBHOOK_SECRET: 'integration-test-webhook-secret-0123456789', SANDBOX_WEBHOOK_URL: `${url(gateway)}/v1/billing/webhooks/provider`,
+    });
     const live = this.env.redisUrl ? [['realtime-gateway', realtime] as const] : [];
     if (this.env.redisUrl) {
       this.spawn('realtime-gateway', realtime, { ...common, REDIS_URL: this.env.redisUrl, JWKS_URL: jwks, PROJECT_URL: url(project), DESIGN_URL: url(design) });
@@ -74,12 +79,13 @@ export class Stack {
     this.spawn('api-gateway', gateway, {
       // Every test signs in from 127.0.0.1, so the per-IP limit on public auth calls (NFR-SEC-09, tested in api-gateway) is raised.
       NODE_ENV: 'test', LOG_LEVEL: 'warn', RATE_AUTH_PER_IP_PER_MIN: '200', IDENTITY_URL: url(identity), PROJECT_URL: url(project), SITE_URL: url(site),
-      DESIGN_URL: url(design), ESTIMATION_URL: url(estimation), COLLAB_URL: url(collab), ADMIN_URL: url(admin), NOTIFICATION_URL: url(notification), ...(this.env.redisUrl ? { REDIS_URL: this.env.redisUrl } : {}),
+      DESIGN_URL: url(design), ESTIMATION_URL: url(estimation), COLLAB_URL: url(collab), ADMIN_URL: url(admin), NOTIFICATION_URL: url(notification), BILLING_URL: url(billing),
+      ...(this.env.redisUrl ? { REDIS_URL: this.env.redisUrl } : {}),
     });
 
     await Promise.all([
       ['identity-svc', identity], ['project-svc', project], ['site-svc', site],
-      ['design-svc', design], ['estimation-svc', estimation], ['collab-svc', collab], ['admin-bff', admin], ['notification-svc', notification], ['generation-worker', worker], ['api-gateway', gateway], ...live,
+      ['design-svc', design], ['estimation-svc', estimation], ['collab-svc', collab], ['admin-bff', admin], ['notification-svc', notification], ['billing-svc', billing], ['generation-worker', worker], ['api-gateway', gateway], ...live,
     ].map(([name, port]) => this.healthy(name as string, port as number)));
     this.gatewayUrl = url(gateway);
     if (this.env.redisUrl) this.realtimeUrl = `ws://127.0.0.1:${realtime}/realtime`;
