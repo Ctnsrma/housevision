@@ -255,6 +255,14 @@ describe.skipIf(!env)('Increment 1 flow across the services', () => {
     const fourth = () => call('POST', '/v1/projects', { token, body: { name: 'Four', region: 'IN-PB-LDH' }, key: randomUUID() });
     expect((await fourth()).body).toMatchObject({ status: 409, type: expect.stringMatching(/plan-limit$/) });
 
+    // The name on the invoice comes from user.registered; wait until billing-svc has it (event lag).
+    const userId = ok(await call('GET', '/v1/users/me', { token })).id;
+    await waitUntil(async () => {
+      const db = new pg.Client({ connectionString: stack.db('billing') });
+      await db.connect();
+      try { return (await db.query('SELECT 1 FROM customers WHERE user_id = $1 AND display_name IS NOT NULL', [userId])).rowCount === 1; }
+      finally { await db.end(); }
+    });
     const order = ok(await call('POST', '/v1/billing/checkout', { token, body: { planId: 'pro', period: 'monthly' }, key: randomUUID() }), 201);
     expect(order).toMatchObject({ amountPaise: 49_900, status: 'created' });
     const providerOrderId = order.checkoutUrl.split('/').pop();
