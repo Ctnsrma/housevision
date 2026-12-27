@@ -20,7 +20,7 @@ const DATABASES = { identity: 'hv_it_identity', project: 'hv_it_project', site: 
 const MONGO_DB = 'hv_it_design';
 const NOTIFICATION_DB = 'hv_it_notification';
 /** Durable queues the services declare on the shared broker; emptied before and removed after a run. */
-const QUEUES = ['generation-worker.jobs', 'design-svc.events', 'project-svc.user-directory', 'project-svc.status', 'collab-svc.events', 'admin-bff.audit', 'notification-svc.events'];
+const QUEUES = ['generation-worker.jobs', 'design-svc.events', 'project-svc.user-directory', 'project-svc.status', 'collab-svc.events', 'admin-bff.audit', 'notification-svc.events', 'site-svc.events', 'estimation-svc.events'];
 
 interface Proc { name: string; child: ChildProcess; log: string[]; exited?: number | null }
 
@@ -72,7 +72,8 @@ export class Stack {
     }
     this.spawn('generation-worker', worker, { ...common, CONCURRENCY: '2', PROGRESS_INTERVAL_MS: '500' });
     this.spawn('api-gateway', gateway, {
-      NODE_ENV: 'test', LOG_LEVEL: 'warn', IDENTITY_URL: url(identity), PROJECT_URL: url(project), SITE_URL: url(site),
+      // Every test signs in from 127.0.0.1, so the per-IP limit on public auth calls (NFR-SEC-09, tested in api-gateway) is raised.
+      NODE_ENV: 'test', LOG_LEVEL: 'warn', RATE_AUTH_PER_IP_PER_MIN: '200', IDENTITY_URL: url(identity), PROJECT_URL: url(project), SITE_URL: url(site),
       DESIGN_URL: url(design), ESTIMATION_URL: url(estimation), COLLAB_URL: url(collab), ADMIN_URL: url(admin), NOTIFICATION_URL: url(notification), ...(this.env.redisUrl ? { REDIS_URL: this.env.redisUrl } : {}),
     });
 

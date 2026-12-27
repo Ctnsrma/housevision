@@ -209,6 +209,43 @@ describe.skipIf(!env)('Increment 1 flow across the services', () => {
   };
   const signIn = async (email: string) => ok(await call('POST', '/v1/auth/login', { body: { email, password: 'brick-and-mortar-2026' } })).accessToken as string;
 
+  it('shows a removed member nothing more, from every service (ADR-003, ADR-030)', async () => {
+    onTestFailed(() => { console.error(stack.logs()); });
+    const owner = await signIn(await signUp('Copy Owner'));
+    const guestEmail = await signUp('Copy Guest');
+    const guest = await signIn(guestEmail);
+    const P = ok(await call('POST', '/v1/projects', { token: owner, body: { name: 'Copy check', region: 'IN-PB-LDH' }, key: randomUUID() }), 201).id;
+    ok(await call('POST', `/v1/projects/${P}/invitations`, { token: owner, body: { email: guestEmail, role: 'viewer' }, key: randomUUID() }), 201);
+    const invite = await stack.smtp.waitFor(guestEmail, /invitations\/accept\?token=/);
+    ok(await call('POST', `/v1/invitations/${/invitations\/accept\?token=([\w-]+)/.exec(invite.text)![1]}/accept`, { token: guest }));
+    const guestId = ok(await call('GET', '/v1/users/me', { token: guest })).id;
+
+    // Views, one per service. site-svc's "no draft yet" is a 404 too, so the problem detail tells them apart.
+    const views = [`/v1/projects/${P}/designs`, `/v1/projects/${P}/threads`, `/v1/projects/${P}/prices`, `/v1/projects/${P}/requirements/draft`];
+    const refused = async (path: string) => { const r = await call('GET', path, { token: guest }); return r.status === 404 && r.body.detail === 'project not found'; };
+    for (const path of views) expect(await refused(path), path).toBe(false);
+    // Every service has its own copy of the membership from the events.
+    const copies = ['design', 'collab', 'site', 'estimation'] as const;
+    const has = async (svc: (typeof copies)[number], removed: boolean) => {
+      const db = new pg.Client({ connectionString: stack.db(svc) });
+      await db.connect();
+      try { return (await db.query('SELECT 1 FROM replica_members WHERE project_id = $1 AND user_id = $2 AND removed = $3', [P, guestId, removed])).rowCount === 1; }
+      finally { await db.end(); }
+    };
+    for (const svc of copies) await waitUntil(() => has(svc, false));
+
+    ok(await call('DELETE', `/v1/projects/${P}/members/${guestId}`, { token: owner }), 204);
+    // A change asks project-svc, so it is refused at once.
+    const thread = await call('POST', `/v1/projects/${P}/threads`, { token: guest, key: randomUUID(), body: { designId: randomUUID(), anchor: { floor: 0, x: 1, y: 1 }, body: 'Still here?' } });
+    expect(thread.status).toBe(404);
+    // Views follow as soon as the event arrives.
+    for (const svc of copies) await waitUntil(() => has(svc, true));
+    for (const path of views) expect(await refused(path), path).toBe(true);
+    expect(await refused(`/v1/projects/${P}/designs`)).toBe(true);
+    // The owner still sees everything.
+    expect((await call('GET', `/v1/projects/${P}/threads`, { token: owner })).status).toBe(200);
+  });
+
   it('lets an admin change rules, prices and accounts, each kept in the audit log (FR-ADM-03, 04, 05, 19, 20)', async () => {
     onTestFailed(() => { console.error(stack.logs()); });
     const adminEmail = await signUp('Platform Admin');
