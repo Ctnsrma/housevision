@@ -1,0 +1,242 @@
+openapi: 3.1.0
+info:
+  title: ai-svc
+  version: 0.1.0
+  description: >
+    AI assistance (FR-AI-01..31, ADR-032), Python. The deterministic design engine decides validity; AI only parses,
+    retrieves, proposes and explains. Nothing the AI returns is applied by ai-svc: parsed requirement values go into the
+    draft as unconfirmed `aiPrefilled` fields (FR-AI-05), and proposed design commands are applied by the user through
+    the normal command path (FR-AI-19), so the user's own permissions and the engine's checks apply. Every AI answer is
+    labelled `aiGenerated: true` (FR-AI-30). When the model provider is unavailable the AI endpoints answer 503
+    `ai-unavailable` and every other feature keeps working (FR-AI-24). Usage is counted per user per calendar month
+    (UTC) against the plan's `aiMessagesPerMonth` (FR-AI-27); over the limit answers 429 `plan-limit`.
+    Not built yet: document and sketch extraction (FR-AI-06..08), project-history answers (FR-AI-12), learned ranking
+    (FR-AI-13..17), goal-driven agent runs (FR-AI-20..22).
+servers: [{ url: / }]
+security: [{ bearer: [] }]
+paths:
+  /healthz:
+    get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
+
+  /v1/ai/status:
+    get:
+      summary: Whether AI features are available, and the caller's usage this month (FR-AI-24, 27)
+      responses:
+        '200': { description: Status, content: { application/json: { schema: { $ref: '#/components/schemas/Status' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/ai/projects/{projectId}/requirements/parse:
+    parameters: [{ $ref: '#/components/parameters/ProjectId' }]
+    post:
+      summary: Turn a house description (English, Hindi or both) into requirement form values (FR-AI-01..05)
+      description: >
+        Returns values for the form; nothing is saved. The web app puts them in the draft and lists their paths in
+        `aiPrefilled` until the user confirms each one. Owner and architect only (they edit requirements).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        '200': { description: Parsed values, content: { application/json: { schema: { $ref: '#/components/schemas/ParseResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '403': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+        '429': { $ref: 'common.yaml#/components/responses/Problem' }
+        '503': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/ai/ask:
+    post:
+      summary: Answer a question about building rules, Vastu or materials from the knowledge base only, with citations (FR-AI-09..11)
+      description: >
+        When the knowledge base holds nothing relevant the answer is `known: false` with a plain "I don't know" and no
+        citations. Retrieved text is passed to the model as documents to quote, never as instructions (FR-AI-25).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [question]
+              properties:
+                question: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200': { description: Answer, content: { application/json: { schema: { $ref: '#/components/schemas/Answer' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+        '429': { $ref: 'common.yaml#/components/responses/Problem' }
+        '503': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/ai/designs/{designId}/assistant:
+    parameters: [{ $ref: '#/components/parameters/DesignId' }]
+    post:
+      summary: Turn a chat instruction about the design into proposed editor commands (FR-AI-18, 19, 23)
+      description: >
+        The proposal is checked against the command schema and the caller's role before it is returned (FR-AI-26, 23):
+        the assistant is offered only the command types the caller's project role may apply. The user accepts or rejects
+        it; accepting sends the commands to design-svc, which validates and applies them like any other edit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                message: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200': { description: Reply and proposal, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantReply' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '403': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+        '409': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+        '429': { $ref: 'common.yaml#/components/responses/Problem' }
+        '503': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/ai/responses/{responseId}/feedback:
+    parameters: [{ name: responseId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
+    put:
+      summary: Rate an AI response as helpful or not (FR-AI-29). Only the user who got the response.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [helpful], properties: { helpful: { type: boolean } } }
+      responses:
+        '204': { description: Recorded }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/ai/kb/documents:
+    get:
+      summary: Knowledge-base documents (titles and sections, not the text)
+      responses:
+        '200': { description: Documents, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/KbDocument' } } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+    post:
+      summary: Add a document to the knowledge base (content_admin, super_admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title, sections]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                source: { type: string, maxLength: 500, description: Where the document comes from (bylaw name, URL) }
+                sections:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [heading, text]
+                    properties:
+                      heading: { type: string, minLength: 1, maxLength: 200 }
+                      text: { type: string, minLength: 1, maxLength: 20000 }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/KbDocument' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '403': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/ai/kb/documents/{documentId}:
+    parameters: [{ name: documentId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }]
+    delete:
+      summary: Remove a document and its passages (content_admin, super_admin)
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '403': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    ProjectId: { name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
+    DesignId: { name: designId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }
+  schemas:
+    Status:
+      type: object
+      required: [available, provider, usage]
+      properties:
+        available: { type: boolean }
+        provider: { type: string, enum: [claude, offline], description: offline = deterministic rules, no model calls }
+        usage:
+          type: object
+          required: [used, limit, period]
+          properties:
+            used: { type: integer, minimum: 0 }
+            limit: { type: integer, minimum: 0 }
+            period: { type: string, pattern: '^\d{4}-\d{2}$', description: Calendar month, UTC }
+    ParsedField:
+      type: object
+      required: [path, value]
+      properties:
+        path: { type: string, description: 'JSON pointer into the requirement document, e.g. /rooms/bedrooms' }
+        value: { description: Value for that field, in the document's own type }
+        quote: { type: string, description: The words in the description it came from }
+    ParseResult:
+      type: object
+      required: [responseId, fields, missing, unrecognized, aiGenerated]
+      properties:
+        responseId: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        fields: { type: array, items: { $ref: '#/components/schemas/ParsedField' } }
+        missing: { type: array, items: { type: string }, description: Paths of required fields the description did not give, to ask the user (FR-AI-02) }
+        unrecognized: { type: array, items: { type: string }, description: Rooms or wishes mentioned that have no form field; kept for the notes }
+        aiGenerated: { const: true }
+    Citation:
+      type: object
+      required: [documentId, title, section, quote]
+      properties:
+        documentId: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        title: { type: string }
+        section: { type: string }
+        quote: { type: string }
+    Answer:
+      type: object
+      required: [responseId, known, answer, citations, aiGenerated]
+      properties:
+        responseId: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        known: { type: boolean, description: false when the knowledge base does not contain the answer (FR-AI-11) }
+        answer: { type: string }
+        citations: { type: array, items: { $ref: '#/components/schemas/Citation' } }
+        aiGenerated: { const: true }
+    AssistantReply:
+      type: object
+      required: [responseId, reply, proposal, aiGenerated]
+      properties:
+        responseId: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        reply: { type: string }
+        proposal:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [baseRevision, summary, commands]
+              properties:
+                baseRevision: { type: integer, description: Design revision the proposal was made against }
+                summary: { type: string }
+                commands: { type: array, minItems: 1, maxItems: 20, items: { $ref: '../schemas/command.v1.json' } }
+        aiGenerated: { const: true }
+    KbDocument:
+      type: object
+      required: [id, title, sections, createdAt]
+      properties:
+        id: { $ref: 'common.yaml#/components/schemas/Uuid' }
+        title: { type: string }
+        source: { type: [string, 'null'] }
+        sections: { type: array, items: { type: string }, description: Section headings }
+        createdAt: { type: string, format: date-time }
