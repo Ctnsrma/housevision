@@ -26,7 +26,7 @@ Envelope (all events): `{ id (uuid), type, version, occurredAt (UTC ISO), produc
 | comment.added | collab | notification, realtime | threadId, designId, authorId, mentions, reply, participants (earlier authors), excerpt (ADR-029) |
 | estimate.ready | estimation | notification, design | versionId, low/likely/high paise |
 | subscription.changed | billing | project, design (plan limits, ADR-031), ai, export | userId, planId, entitlements, source, currentPeriodEnd |
-| plan.updated | billing | project, design (plan limits; older versions ignored, ADR-031) | planId, version, entitlements |
+| plan.updated | billing | project, design, ai (plan limits; older versions ignored, ADR-031, ADR-032) | planId, version, entitlements |
 | subscription.renewal_upcoming | billing | notification | userId, planId, period, amountPaise, chargeAt (3 days before, FR-BIL-20) |
 | payment.failed | billing | notification | userId, planId, amountPaise, renewal, graceUntil, reason |
 | export.requested (JOB) | design/export API | export-worker | versionId, format |
