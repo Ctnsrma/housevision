@@ -53,7 +53,10 @@ Three things were open:
 - Passages below 0.2 similarity are not used.
 - It is deterministic, free and offline. Anthropic has no embeddings endpoint, and a hosted embedding API would add a second paid dependency and a second place user text goes.
 - It matches word forms, not unseen synonyms. A learned model can replace `embed()`; the passages must then be re-embedded.
-- The PostgreSQL image is now `pgvector/pgvector:pg16` everywhere (compose, CI, local tests). The data format is unchanged from `postgres:16`.
+- The PostgreSQL image is now `pgvector/pgvector:pg16-trixie` everywhere (compose, CI, local tests).
+  - It must be the **trixie** variant. `postgres:16` is built on Debian trixie (glibc 2.41), and the plain `pg16` tag on bookworm (glibc 2.36).
+  - On a volume created by `postgres:16`, the bookworm image refuses `CREATE DATABASE` with a collation version mismatch, and text indexes could sort differently. The demo stack showed this.
+  - With the trixie variant an existing volume works unchanged.
 - The knowledge base starts with three **SAMPLE (placeholder)** documents, labelled as such in their titles and sources. They must be replaced with real bylaws and references before use.
 - Content admins add and remove documents through `/v1/ai/kb/documents`.
 

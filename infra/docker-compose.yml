@@ -1,13 +1,13 @@
 services:
   postgres:
     healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "hv", "-d", "housevision"], interval: 3s, timeout: 10s, retries: 30 }
-    image: pgvector/pgvector:pg16   # PostgreSQL 16 with the pgvector extension (ai-svc, ADR-032)
+    image: pgvector/pgvector:pg16-trixie   # PostgreSQL 16 + pgvector on the same Debian (glibc collations) as postgres:16 (ADR-032)
     environment: { POSTGRES_USER: hv, POSTGRES_PASSWORD: hv_dev_only, POSTGRES_DB: housevision }
     ports: ["${HV_PG_PORT:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data, ./postgres-init:/docker-entrypoint-initdb.d:ro]
   # Creates databases added since the volume was first initialised (the init script runs only on an empty volume).
   postgres-databases:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg16-trixie
     environment: { PGHOST: postgres, PGUSER: hv, PGPASSWORD: hv_dev_only, PGDATABASE: housevision }
     command: ["psql", "-v", "ON_ERROR_STOP=1", "-q", "-f", "/init/01-databases.sql"]
     volumes: [./postgres-init:/init:ro]

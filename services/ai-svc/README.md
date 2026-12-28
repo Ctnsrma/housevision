@@ -52,8 +52,13 @@ python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt   # .v
 TEST_DATABASE_URL=postgres://postgres:test@localhost:55432/hv_test .venv/Scripts/python -m pytest -q test
 cd src && ../.venv/Scripts/python -m ai_svc.main
 ```
-- The API tests create their own database `hv_test_ai` on the `TEST_DATABASE_URL` server. That server must have pgvector (`pgvector/pgvector:pg16`). Without `TEST_DATABASE_URL` the API tests are skipped.
+- The API tests create their own database `hv_test_ai` on the `TEST_DATABASE_URL` server. That server must have pgvector (`pgvector/pgvector:pg16-trixie`). Without `TEST_DATABASE_URL` the API tests are skipped.
 - `tools/test-all.sh` runs this suite from `.venv`.
+
+Dependencies:
+- `requirements.txt` lists what the service needs.
+- `requirements.lock` holds the exact versions tested. Docker, CI and `pip-audit` use the lock.
+- After changing `requirements.txt`, install into a fresh venv and regenerate the lock with `pip freeze` (leave out pytest and the Windows-only packages).
 
 ## MCP adapter
 `src/ai_svc/mcp_server.py` exposes four tools to an MCP client such as Claude Desktop or Claude Code:
