@@ -357,3 +357,20 @@ details.sandbox summary { cursor: pointer; font-weight: 600; }
 .plan-form { border-top: 1px solid var(--line); padding-top: .75rem; margin-top: .75rem; }
 .invoice-table { width: 100%; border-collapse: collapse; }
 .invoice-table th, .invoice-table td { text-align: left; padding: .5rem; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+
+/* AI assistance (ADR-032): always labelled as AI-generated (FR-AI-30). */
+.ai-label { display: inline-block; font-size: .72rem; font-weight: 600; letter-spacing: .02em; padding: 0 .4rem; border-radius: 4px;
+  background: #ece6f7; color: #4b2d83; vertical-align: middle; }
+.design-assistant { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; }
+.design-assistant h3 { font-size: 1rem; margin: 0 0 .4rem; }
+.design-assistant .command-input input, .rules-assistant .command-input input { font-family: inherit; }
+.assistant-reply, .rules-assistant [aria-live] { margin-top: .6rem; }
+.proposal-changes, .citations { margin: .3rem 0 .5rem; padding-left: 1.25rem; }
+.requirement-assist { border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .8rem; margin-bottom: 1rem; background: var(--surface); }
+.requirement-assist summary { cursor: pointer; font-weight: 600; }
+.requirement-assist textarea { width: 100%; box-sizing: border-box; font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 6px; }
+.ai-review { border: 1px dashed var(--line); border-radius: 6px; margin: .5rem 0; }
+.ai-review label { display: block; margin: .2rem 0; }
+.ai-feedback { margin: .4rem 0 0; }
+.rules-assistant { margin-top: var(--gap); }
+.rules-assistant h2 { font-size: 1.05rem; }

@@ -6,6 +6,8 @@ import {
 import { ApiError, describeError, newIdempotencyKey } from '../shared/api';
 import { Alert, Button, Card, SelectField, Spinner, TextField } from '../shared/ui';
 import { humanize, rupees, sqft } from '../shared/lib/format';
+import { applyFields } from '../entities/ai';
+import { RequirementAssist } from './RequirementAssist';
 
 const opts = (xs: readonly string[]) => xs.map(x => ({ value: x, label: humanize(x) }));
 
@@ -56,6 +58,7 @@ export function RequirementForm({ projectId, editable }: { projectId: string; ed
         {!editable && <Alert tone="info">Only the Owner and Architect can change requirements.</Alert>}
         {serverError && <Alert>{serverError}</Alert>}
       </div>
+      {editable && <RequirementAssist projectId={projectId} onApply={fields => { setForm(f => applyFields(f, fields)); key.current = newIdempotencyKey(); }} />}
       <fieldset disabled={disabled}>
         <legend>Plot and size</legend>
         <div className="grid">

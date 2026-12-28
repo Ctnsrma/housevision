@@ -5,6 +5,7 @@ import { describeError } from '../shared/api';
 import { Alert, Spinner } from '../shared/ui';
 import { humanize } from '../shared/lib/format';
 import { RequirementForm } from '../widgets/RequirementForm';
+import { RulesAssistant } from '../widgets/RulesAssistant';
 import { SiteForm } from '../widgets/SiteForm';
 import { OptionsGallery } from '../widgets/OptionsGallery';
 
@@ -47,7 +48,10 @@ export function ProjectPage() {
         {tab === 'requirements' ? (
           <div className="two-col">
             <RequirementForm projectId={p.id} editable={editable && can.editRequirements(p.myRole)} />
-            <SiteForm projectId={p.id} editable={editable && can.editSite(p.myRole)} />
+            <div>
+              <SiteForm projectId={p.id} editable={editable && can.editSite(p.myRole)} />
+              <RulesAssistant />
+            </div>
           </div>
         ) : (
           <OptionsGallery projectId={p.id} canGenerate={editable && can.generate(p.myRole)} canSelect={editable && can.select(p.myRole)}
