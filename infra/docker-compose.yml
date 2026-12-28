@@ -1,13 +1,13 @@
 services:
   postgres:
     healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "hv", "-d", "housevision"], interval: 3s, timeout: 10s, retries: 30 }
-    image: postgres:16
+    image: pgvector/pgvector:pg16   # PostgreSQL 16 with the pgvector extension (ai-svc, ADR-032)
     environment: { POSTGRES_USER: hv, POSTGRES_PASSWORD: hv_dev_only, POSTGRES_DB: housevision }
     ports: ["${HV_PG_PORT:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data, ./postgres-init:/docker-entrypoint-initdb.d:ro]
   # Creates databases added since the volume was first initialised (the init script runs only on an empty volume).
   postgres-databases:
-    image: postgres:16
+    image: pgvector/pgvector:pg16
     environment: { PGHOST: postgres, PGUSER: hv, PGPASSWORD: hv_dev_only, PGDATABASE: housevision }
     command: ["psql", "-v", "ON_ERROR_STOP=1", "-q", "-f", "/init/01-databases.sql"]
     volumes: [./postgres-init:/init:ro]
@@ -176,6 +176,8 @@ services:
       ADMIN_URL: http://admin-bff:4007
       NOTIFICATION_URL: http://notification-svc:4010
       BILLING_URL: http://billing-svc:4011
+      AI_URL: http://ai-svc:4012
+      UPSTREAM_TIMEOUT_MS: 90000   # AI answers from Claude can take tens of seconds
       REDIS_URL: redis://redis:6379
       CORS_ORIGINS: http://localhost:5173
     ports: ["${HV_GATEWAY_PORT:-4000}:4000"]
@@ -189,6 +191,7 @@ services:
       admin-bff: { condition: service_started }
       notification-svc: { condition: service_started }
       billing-svc: { condition: service_started }
+      ai-svc: { condition: service_started }
       redis: { condition: service_healthy }
   realtime-gateway:
     build: { context: .., dockerfile: services/realtime-gateway/Dockerfile }
@@ -239,6 +242,23 @@ services:
       # The sandbox posts its signed webhooks through the gateway, as the real provider would reach the service.
       SANDBOX_WEBHOOK_URL: http://api-gateway:4000/v1/billing/webhooks/provider
     ports: ["${HV_BILLING_PORT:-4011}:4011"]
+    depends_on:
+      postgres-databases: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      identity-svc: { condition: service_started }
+  ai-svc:
+    build: { context: .., dockerfile: services/ai-svc/Dockerfile }
+    profiles: [services]
+    environment:
+      DATABASE_URL: postgres://hv:hv_dev_only@postgres:5432/housevision_ai
+      AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
+      JWKS_URL: http://identity-svc:4001/.well-known/jwks.json
+      PROJECT_URL: http://project-svc:4002
+      DESIGN_URL: http://design-svc:4004
+      # offline = deterministic rules, no model calls. Set AI_PROVIDER=claude and ANTHROPIC_API_KEY to use Claude.
+      AI_PROVIDER: ${HV_AI_PROVIDER:-offline}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports: ["${HV_AI_PORT:-4012}:4012"]
     depends_on:
       postgres-databases: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
