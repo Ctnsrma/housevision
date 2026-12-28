@@ -182,7 +182,7 @@ function Workspace({ design: d, project, rights }: { design: Design; project: Pr
         )}
         <div className={active ? 'editor-layout' : 'two-col'}>
           {active
-            ? <PlanEditor session={session} state={state} context={d.context} rights={rights} level={level} selected={selected} onSelect={setSelected} overlay={others} />
+            ? <PlanEditor session={session} state={state} context={d.context} rights={rights} level={level} selected={selected} onSelect={setSelected} overlay={others} designId={d.id} />
             : (
               <div ref={plan}><Card>
                 <FloorPlan layout={layout} level={level} names={names}>

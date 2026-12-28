@@ -13,7 +13,7 @@ A context becomes a service only if it differs in scaling profile, data shape/st
 | realtime-gateway | Collaboration | presence, live edits (ephemeral) | Redis | TS | 3 |
 | notification-svc | Notification | notifications, prefs, delivery log | Mongo | TS | 3 |
 | billing-svc | Billing | plans, subscriptions, ledger | PG | TS | 4 |
-| ai-svc | AI Assistance | embeddings, conversations | PG+pgvector | Python | 4 |
+| ai-svc | AI Assistance | knowledge-base passages and embeddings, AI usage, ratings (no prompt or answer text, ADR-032) | PG+pgvector | Python | 4 |
 | export-worker | Export & Sharing | files + metadata | S3 + PG | TS | 4 |
 
 Edge: api-gateway (routing, auth check, rate limit), realtime-gateway, mcp-adapter (Open Host Service), admin-bff. Platform Configuration = library + tables + audit event stream, not a service.

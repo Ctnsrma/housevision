@@ -38,7 +38,7 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 
 ## Increment 4 — Billing, AI, export, hardening
 - [x] billing-svc: plans, checkout, signed webhooks, ledger, entitlements (ADR-031; sandbox provider until there is an account; prices are TBD-2 placeholders)
-- [ ] ai-svc: NL requirement parser (schema output), RAG over pgvector with citations, design assistant via commands, guardrails, MCP adapter
+- [x] ai-svc: NL requirement parser (schema output), RAG over pgvector with citations, design assistant via commands, guardrails, MCP adapter (ADR-032; offline rules by default, Claude when configured; extraction, project-history answers, learned ranking and agent runs not built yet)
 - [ ] export-worker: drawing (SVG/PDF), model (glTF), report (PDF), share links
 - [ ] Observability, load tests, security review (OWASP/IDOR), accessibility audit
 - [ ] Evaluation plan runs (validity, diversity, NDCG@5, latency, convergence, RAG citation accuracy, SUS)

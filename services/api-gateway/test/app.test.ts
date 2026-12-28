@@ -123,6 +123,15 @@ describe('api-gateway', () => {
     expect((await gateway().inject({ url: '/v1/billing/plans' })).json().detail).toBe('billing service is not available');
   });
 
+  it('routes /v1/ai to ai-svc, with a token', async () => {
+    const g = gateway({ AI_URL: upstreamUrl });
+    expect((await g.inject({ method: 'POST', url: '/v1/ai/ask', payload: { question: 'q' } })).statusCode).toBe(401);
+    const r = await g.inject({ method: 'POST', url: '/v1/ai/ask', payload: { question: 'q' }, headers: { authorization: `Bearer ${await token()}` } });
+    expect(r.json()).toMatchObject({ url: '/v1/ai/ask' });
+    expect((await gateway().inject({ url: '/v1/ai/status', headers: { authorization: `Bearer ${await token()}` } })).json().detail)
+      .toBe('ai service is not available');
+  });
+
   it('lets guests use share views and invitation preview/decline, but not accept', async () => {
     const g = gateway();
     expect((await g.inject({ url: '/v1/shared/abcDEF_123-x' })).json().url).toBe('/v1/shared/abcDEF_123-x');

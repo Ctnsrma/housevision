@@ -11,6 +11,7 @@ import {
 } from '../features/edit-design/tools';
 import { Alert, Button, Card, SelectField, TextField } from '../shared/ui';
 import { CommandLine } from './CommandLine';
+import { DesignAssistant } from './DesignAssistant';
 import { ComponentLibrary } from './ComponentLibrary';
 import { PlanProperties } from './PlanProperties';
 
@@ -34,6 +35,8 @@ export interface PlanEditorProps {
   level: number; selected: string | null; onSelect: (id: string | null) => void;
   /** Drawn on top, not interactive: other people's selections (FR-COL-16). */
   overlay?: (Y: (y: number) => number) => ReactNode;
+  /** Shows the AI design assistant (ai-svc) when given. */
+  designId?: string;
 }
 
 const alongX = (s: Side) => s === 'front' || s === 'rear';
@@ -42,7 +45,7 @@ const alongX = (s: Side) => s === 'front' || s === 'rear';
  * The 2D editor (FR-EDT-10..31, 34, 36). A gesture becomes one engine command: while dragging, its result is only
  * previewed; letting go applies it. Everything also works from the keyboard, the side panel and the command line.
  */
-export function PlanEditor({ session, state, context, rights, level, selected, onSelect, overlay }: PlanEditorProps) {
+export function PlanEditor({ session, state, context, rights, level, selected, onSelect, overlay, designId }: PlanEditorProps) {
   const { layout } = state;
   const floor = layout.floors.find(f => f.level === level) ?? layout.floors[0];
   const svg = useRef<SVGSVGElement>(null);
@@ -367,6 +370,7 @@ export function PlanEditor({ session, state, context, rights, level, selected, o
         {pendingNote && <NewNote at={pendingNote} onCancel={() => setPendingNote(null)}
           onAdd={text => { const n = newNote(pendingNote, text); if (exec({ type: 'addNote', floor: floor.level, note: n })) { setPendingNote(null); pick(n.id); } }} />}
         <CommandLine layout={layout} floor={floor} names={names} exec={exec} session={session} onSelect={pick} />
+        {designId && <DesignAssistant designId={designId} layout={layout} revision={state.revision} exec={exec} />}
         <details className="editor-options">
           <summary>Grid, snapping and layers</summary>
           <div className="grid">
