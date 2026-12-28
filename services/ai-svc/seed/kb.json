@@ -1,0 +1,36 @@
+[
+  {
+    "title": "SAMPLE (placeholder) – Residential setbacks and floor area",
+    "source": "Illustrative placeholder written for the HouseVision demo. Replace with the regional building bylaws before use.",
+    "sections": [
+      {
+        "heading": "Setbacks",
+        "text": "PLACEHOLDER VALUES. In this sample rule set a house must leave a front setback of 5 ft and rear, left and right setbacks of 3 ft each, measured from the plot boundary. The real setbacks depend on the region, the plot size and the road width, and come from the local development authority's bylaws."
+      },
+      {
+        "heading": "Floor area ratio",
+        "text": "PLACEHOLDER VALUES. The floor area ratio (FAR) is the total built-up area of all floors divided by the plot area. The regional rule set in HouseVision gives the maximum FAR; a design whose built-up area exceeds it is refused."
+      }
+    ]
+  },
+  {
+    "title": "SAMPLE (placeholder) – Vastu orientation notes",
+    "source": "Illustrative placeholder written for the HouseVision demo; traditional guidance, not a rule. Replace with a vetted reference.",
+    "sections": [
+      {
+        "heading": "Room directions",
+        "text": "Traditional Vastu guidance commonly places the kitchen in the south-east, the puja room in the north-east, and the master bedroom in the south-west. The main entrance is usually preferred on the north or east side. HouseVision scores Vastu as a preference, never as a hard rule."
+      }
+    ]
+  },
+  {
+    "title": "SAMPLE (placeholder) – Walling materials",
+    "source": "Illustrative placeholder written for the HouseVision demo. Replace with a vetted materials reference.",
+    "sections": [
+      {
+        "heading": "AAC blocks and clay bricks",
+        "text": "AAC (autoclaved aerated concrete) blocks are lighter than fired clay bricks and insulate better, which can reduce the load on the structure. Clay bricks are widely available and familiar to local masons. Structural choices are advisory: confirm them with a structural engineer."
+      }
+    ]
+  }
+]

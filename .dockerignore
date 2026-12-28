@@ -12,3 +12,5 @@ tools
 **/.env
 **/.env.*
 *.log
+**/.venv
+**/__pycache__
