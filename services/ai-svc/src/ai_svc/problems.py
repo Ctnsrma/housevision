@@ -25,6 +25,10 @@ class Problem(Exception):
             out["errors"] = self.errors
         if instance:
             out["instance"] = instance
+        from .observability import correlation_id  # late import: observability does not depend on problems
+        cid = correlation_id()
+        if cid:
+            out["correlationId"] = cid
         return out
 
 
@@ -69,6 +73,10 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def _internal(req: Request, exc: Exception):  # noqa: ANN202
         import logging
-        logging.getLogger("ai-svc").exception("unhandled error")
-        body = {"type": BASE + "internal", "title": "Internal error", "status": 500, "instance": req.url.path}
-        return JSONResponse(body, status_code=500, media_type=CONTENT_TYPE)
+        from .observability import CORRELATION_HEADER, ERRORS, SERVICE, correlation_id
+        ERRORS.labels(SERVICE, type(exc).__name__, "http").inc()
+        logging.getLogger("ai-svc").error("unexpected error", exc_info=exc, extra={"fields": {"where": "http", "route": getattr(req.scope.get("route"), "path", "unmatched")}})
+        cid = correlation_id()
+        body = {"type": BASE + "internal", "title": "Internal error", "status": 500, "instance": req.url.path,
+                **({"correlationId": cid} if cid else {})}
+        return JSONResponse(body, status_code=500, media_type=CONTENT_TYPE, headers={CORRELATION_HEADER: cid} if cid else None)

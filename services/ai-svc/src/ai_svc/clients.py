@@ -8,6 +8,7 @@ from typing import Any, Protocol
 
 import httpx
 
+from .observability import CORRELATION_HEADER, correlation_id
 from .problems import BASE, Problem
 
 
@@ -23,7 +24,8 @@ class HttpUpstreams:
 
     def _get(self, url: str, token: str) -> dict[str, Any]:
         try:
-            r = self.http.get(url, headers={"authorization": f"Bearer {token}"})
+            cid = correlation_id()
+            r = self.http.get(url, headers={"authorization": f"Bearer {token}", **({CORRELATION_HEADER: cid} if cid else {})})
         except httpx.HTTPError as e:
             raise Problem(503, "dependency-unavailable", "Service unavailable", "a service this needs is not answering") from e
         if r.status_code >= 400:

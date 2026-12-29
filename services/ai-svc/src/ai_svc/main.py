@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from .clients import HttpUpstreams
 from .consumers import start_consumer
 from .db import Db, run_migrations
 from .kb import KnowledgeBase
+from .observability import bind_correlation, configure_logging, start_metrics_server
 from .providers import create as create_provider
 from .usage import PLAN_EVENTS, handle
 
@@ -34,8 +36,15 @@ def seed_kb(kb: KnowledgeBase, path: Path = SEED) -> int:
 
 def build():
     cfg = config.load()
-    logging.basicConfig(level=logging.INFO, format='{"level":"%(levelname)s","name":"%(name)s","msg":"%(message)s"}')
+    configure_logging()  # NFR-OBS-01: JSON lines with service and correlationId, like the Node services
     log = logging.getLogger("ai-svc")
+    metrics_port = os.environ.get("METRICS_PORT", "9464")
+    if metrics_port != "off":
+        try:
+            start_metrics_server(int(metrics_port))  # NFR-OBS-02: internal port, never published or proxied
+        except OSError as e:  # another service on the same host has it (development); run without metrics
+            log.warning("metrics port %s unavailable (%s); running without /metrics", metrics_port, e)
+    bind_correlation(None)  # start-up lines get an id of their own
     applied = run_migrations(cfg.database_url)
     if applied:
         log.info("applied migrations %s", applied)

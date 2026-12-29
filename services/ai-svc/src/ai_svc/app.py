@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import problems
+from .observability import ObservabilityMiddleware
 from .auth import User, Verifier, bearer
 from .clients import Upstreams
 from .db import Db
@@ -88,6 +89,7 @@ def writable(m: dict[str, Any]) -> None:
 def create_app(d: Deps) -> FastAPI:
     app = FastAPI(title="ai-svc", docs_url=None, redoc_url=None, openapi_url=None)
     problems.install(app)
+    app.add_middleware(ObservabilityMiddleware)
     kb, usage = KnowledgeBase(d.db), Usage(d.db)
 
     def user(request: Request) -> User:
@@ -111,6 +113,10 @@ def create_app(d: Deps) -> FastAPI:
         except ProviderDeclined:
             usage.give_back(u.user_id, p)
             raise Problem(422, "ai-declined", "AI declined", "the AI could not help with this request") from None
+
+    @app.get("/livez")
+    def livez() -> dict[str, Any]:
+        return {"status": "ok", "service": "ai-svc"}
 
     @app.get("/healthz")
     def healthz() -> dict[str, Any]:
