@@ -374,3 +374,11 @@ details.sandbox summary { cursor: pointer; font-weight: 600; }
 .ai-feedback { margin: .4rem 0 0; }
 .rules-assistant { margin-top: var(--gap); }
 .rules-assistant h2 { font-size: 1.05rem; }
+
+/* Exports and share links (ADR-033) */
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.exports, .share-links { list-style: none; padding: 0; margin: .5rem 0 0; }
+.exports > li, .share-links > li { padding: .5rem 0; border-bottom: 1px solid var(--line); display: grid; gap: .25rem; }
+.share-links > li { grid-template-columns: 1fr auto; align-items: center; }
+.share-url { width: 100%; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; padding: .4rem .5rem; margin: .35rem 0; border: 1px solid var(--line); border-radius: 6px; }
+.error-text { color: var(--danger); }

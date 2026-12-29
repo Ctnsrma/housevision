@@ -154,7 +154,30 @@ const KEYS: Record<string, Partial<WalkInput>> = {
  * 3D view of a layout document (HLD 5): orbit with the mouse or touch, or with the buttons; perspective or
  * orthographic; cut sections, along any line too; walk through at eye level. Without WebGL it falls back to the 2D plan.
  */
-export default function Viewer3D({ layout }: { layout: Layout }) {
+/**
+ * FR-EXP-12, 15: the view as it is on screen, as a PNG, with a band under it saying what it is, when it was made and that
+ * it is preliminary. Made in the browser: nothing to wait for and nothing stored.
+ */
+export function savePng(canvas: HTMLCanvasElement, caption: string, now = new Date()) {
+  const band = 46;
+  const out = document.createElement('canvas');
+  out.width = canvas.width; out.height = canvas.height + band;
+  const g = out.getContext('2d');
+  if (!g) return;
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, out.width, out.height);
+  g.drawImage(canvas, 0, 0);
+  g.fillStyle = '#222222'; g.font = '600 14px system-ui, sans-serif';
+  g.fillText(caption, 10, canvas.height + 19);
+  g.fillStyle = '#5a5a5a'; g.font = '12px system-ui, sans-serif';
+  g.fillText(`Exported ${now.toISOString().slice(0, 16).replace('T', ' ')} UTC. Preliminary design for discussion only, not for construction.`, 10, canvas.height + 37);
+  const a = document.createElement('a');
+  a.href = out.toDataURL('image/png');
+  a.download = `${caption.replace(/[^\w -]/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'design'}-3d.png`;
+  a.click();
+}
+
+export default function Viewer3D({ layout, caption = 'HouseVision design' }: { layout: Layout; caption?: string }) {
+  const canvasBox = useRef<HTMLDivElement>(null);
   const [roof, setRoof] = useState(true);
   const [items, setItems] = useState(true);
   const [ortho, setOrtho] = useState(false);
@@ -220,9 +243,9 @@ export default function Viewer3D({ layout }: { layout: Layout }) {
 
   return (
     <div className="viewer">
-      <div className={`viewer-canvas${walking ? ' walking' : ''}`} role="img" tabIndex={walking ? 0 : -1} onKeyDown={onKey(true)} onKeyUp={onKey(false)}
+      <div ref={canvasBox} className={`viewer-canvas${walking ? ' walking' : ''}`} role="img" tabIndex={walking ? 0 : -1} onKeyDown={onKey(true)} onKeyUp={onKey(false)}
         aria-label={`3D model of the design, ${floors.length} floor(s)${walking ? ', walking at eye level' : ''}. A room list follows the controls.`}>
-        <Canvas flat shadows gl={{ antialias: true }}>
+        <Canvas flat shadows gl={{ antialias: true, preserveDrawingBuffer: true }}>
           <Camera ortho={ortho && !walking} start={rig.last.current} model={model} />
           <ClippingOn />
           <color attach="background" args={['#eef3f7']} />
@@ -263,6 +286,7 @@ export default function Viewer3D({ layout }: { layout: Layout }) {
             <div role="group" aria-label="Camera" className="button-row">
               {PRESETS.map(p => <Button key={p.id} variant="secondary" onClick={() => rig.apply(p.id)}>{p.label}</Button>)}
               <Button variant="secondary" onClick={startWalk}>Walk through</Button>
+              <Button variant="secondary" onClick={() => { const c = canvasBox.current?.querySelector('canvas'); if (c) savePng(c, caption); }}>Save image (PNG)</Button>
             </div>
             <div role="group" aria-label="Orbit and zoom" className="button-row">
               <Button variant="secondary" aria-label="Rotate left" onClick={() => rig.rotate(-20)}>⟲</Button>
