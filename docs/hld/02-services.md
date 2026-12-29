@@ -14,7 +14,7 @@ A context becomes a service only if it differs in scaling profile, data shape/st
 | notification-svc | Notification | notifications, prefs, delivery log | Mongo | TS | 3 |
 | billing-svc | Billing | plans, subscriptions, ledger | PG | TS | 4 |
 | ai-svc | AI Assistance | knowledge-base passages and embeddings, AI usage, ratings (no prompt or answer text, ADR-032) | PG+pgvector | Python | 4 |
-| export-worker | Export & Sharing | files + metadata | S3 + PG | TS | 4 |
+| export-worker | Export & Sharing | export files + metadata; the Owner's plan formats (copy) | PG + file volume (S3-ready, ADR-033) | TS | 4 |
 
 Edge: api-gateway (routing, auth check, rate limit), realtime-gateway, mcp-adapter (Open Host Service), admin-bff. Platform Configuration = library + tables + audit event stream, not a service.
 Why generation is a worker: CPU-bound, bursty, must not starve edits. Why collab and realtime split: durable facts vs ephemeral state.

@@ -26,12 +26,12 @@ Envelope (all events): `{ id (uuid), type, version, occurredAt (UTC ISO), produc
 | comment.added | collab | notification, realtime | threadId, designId, authorId, mentions, reply, participants (earlier authors), excerpt (ADR-029) |
 | estimate.ready | estimation | notification, design | versionId, low/likely/high paise |
 | subscription.changed | billing | project, design (plan limits, ADR-031), ai, export | userId, planId, entitlements, source, currentPeriodEnd |
-| plan.updated | billing | project, design, ai (plan limits; older versions ignored, ADR-031, ADR-032) | planId, version, entitlements |
+| plan.updated | billing | project, design, ai, export (plan limits; older versions ignored, ADR-031, ADR-032, ADR-033) | planId, version, entitlements |
 | subscription.renewal_upcoming | billing | notification | userId, planId, period, amountPaise, chargeAt (3 days before, FR-BIL-20) |
 | payment.failed | billing | notification | userId, planId, amountPaise, renewal, graceUntil, reason |
-| export.requested (JOB) | design/export API | export-worker | versionId, format |
-| export.ready | export-worker | notification | exportId, url (signed) |
-| share_link.revoked | project | realtime, export | linkId |
+| export.requested (JOB) | export-worker API | export-worker | exportId, projectId, versionId, format (the data is gathered at request, ADR-033) |
+| export.ready | export-worker | notification | exportId, projectId, userId, format, fileName, url (signed, 24 h), expiresAt |
+| share_link.revoked | project | none yet | linkId (the guest view asks project-svc on every load, so nothing is cached to drop; ADR-033) |
 | live change (Redis `rt:design:<id>`, not the broker) | design | realtime | designId, revision, command, actorId, clientId: ephemeral, one per saved command (ADR-028) |
 | unread count (Redis `rt:user:<id>`, not the broker) | notification | realtime | userId, unread: ephemeral, after each new or read notification (ADR-029) |
 | admin.action | identity, site, estimation, billing | admin-bff (permanent audit log, FR-ADM-03) | action, target, summary, before, after; actor = the admin |
