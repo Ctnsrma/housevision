@@ -1,0 +1,99 @@
+# Alerts (NFR-OBS-05, ADR-034). Thresholds come from the NFRs named on each rule. Unit tests: alerts.test.yml
+# (tools/check-observability.sh runs promtool on both).
+groups:
+  - name: housevision-slo
+    rules:
+      # NFR-OBS-05: error rate above 2% for 5 minutes. Only with some traffic, so one failed request at night is not 100%.
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum by (service) (rate(hv_http_requests_total{status=~"5.."}[5m]))
+              / sum by (service) (rate(hv_http_requests_total[5m]))
+          ) > 0.02
+          and sum by (service) (rate(hv_http_requests_total[5m])) > 0.05
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: '{{ $labels.service }}: {{ $value | humanizePercentage }} of requests fail'
+          description: Server errors above 2% for 5 minutes (NFR-OBS-05). Search the logs for "unexpected error" and group by fingerprint.
+
+      # NFR-PERF-01: reads p95 <= 300 ms. AI routes have their own target (NFR-PERF-10); health checks are not traffic.
+      - alert: ReadLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (service, le) (rate(hv_http_request_duration_seconds_bucket{method="GET", route!~"/healthz|/livez|/v1/ai.*|.*/file"}[5m]))) > 0.3
+        for: 10m
+        labels: { severity: warn }
+        annotations:
+          summary: '{{ $labels.service }}: read p95 is {{ $value | humanizeDuration }}'
+          description: p95 latency of reads above 300 ms for 10 minutes (NFR-PERF-01, NFR-OBS-05).
+
+      # NFR-PERF-02: writes p95 <= 500 ms.
+      - alert: WriteLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (service, le) (rate(hv_http_request_duration_seconds_bucket{method=~"POST|PUT|PATCH|DELETE", route!~"/v1/ai.*"}[5m]))) > 0.5
+        for: 10m
+        labels: { severity: warn }
+        annotations:
+          summary: '{{ $labels.service }}: write p95 is {{ $value | humanizeDuration }}'
+          description: p95 latency of writes above 500 ms for 10 minutes (NFR-PERF-02, NFR-OBS-05).
+
+      # NFR-PERF-07 and 11: generation p95 <= 60 s, exports <= 60 s.
+      - alert: JobsSlow
+        expr: |
+          histogram_quantile(0.95, sum by (type, le) (rate(hv_event_handling_duration_seconds_bucket{type=~"generation.requested|export.requested"}[15m]))) > 60
+        for: 10m
+        labels: { severity: warn }
+        annotations:
+          summary: '{{ $labels.type }} jobs: p95 {{ $value | humanizeDuration }}'
+          description: Job p95 above 60 seconds for 10 minutes (NFR-PERF-07, NFR-PERF-11).
+
+      # NFR-PERF-10: a full AI answer p95 <= 10 s.
+      - alert: AiAnswersSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(hv_ai_call_duration_seconds_bucket{kind="answer"}[15m]))) > 10
+        for: 10m
+        labels: { severity: warn }
+        annotations:
+          summary: 'AI answers: p95 {{ $value | humanizeDuration }}'
+          description: Rules-assistant answers slower than 10 seconds at p95 (NFR-PERF-10).
+
+  - name: housevision-queues
+    rules:
+      # NFR-OBS-05: a queue growing for 15 minutes: its 5-minute slope stays positive at every evaluation for 15
+      # minutes, so a queue that grows and then drains does not fire.
+      - alert: QueueGrowing
+        expr: |
+          deriv(rabbitmq_detailed_queue_messages_ready{queue!~".*\\.dead"}[5m]) > 0
+          and rabbitmq_detailed_queue_messages_ready > 10
+        for: 15m
+        labels: { severity: page }
+        annotations:
+          summary: 'Queue {{ $labels.queue }} has grown for 15 minutes ({{ $value }} more each second)'
+          description: Consumers are not keeping up or are down (NFR-OBS-05). Check the consumer's service and its logs.
+
+      # NFR-REL-04, 05: a message that failed every retry. Nothing is lost, but someone has to look.
+      - alert: DeadLetters
+        expr: rabbitmq_detailed_queue_messages_ready{queue=~".*\\.dead"} > 0
+        for: 1m
+        labels: { severity: warn }
+        annotations:
+          summary: '{{ $value }} dead-lettered message(s) in {{ $labels.queue }}'
+          description: Messages that failed every retry (logged as "event handling failed" with a fingerprint). Fix the cause, then move them back.
+
+      # Events written but not published: the broker is down or the relay is stuck. User actions still succeed.
+      - alert: OutboxBacklog
+        expr: max by (service) (hv_outbox_pending) > 100
+        for: 10m
+        labels: { severity: warn }
+        annotations:
+          summary: '{{ $labels.service }}: {{ $value }} events waiting in the outbox'
+          description: The outbox relay is not publishing (broker down or the relay stuck); side effects are delayed.
+
+  - name: housevision-up
+    rules:
+      - alert: ServiceDown
+        expr: up{job="services"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: '{{ $labels.target }} is not answering metrics scrapes'
+          description: The service or its container is down (NFR-OBS-04). Check /healthz and the container logs.

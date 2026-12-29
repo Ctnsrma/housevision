@@ -1,0 +1,44 @@
+# Prometheus for the compose stack (ADR-034). Every service serves /metrics on its internal port 9464, which compose
+# never publishes; RabbitMQ's built-in plugin gives queue depth. Start with: --profile services --profile observability
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files: [/etc/prometheus/alerts.yml]
+
+alerting:
+  alertmanagers:
+    - static_configs: [{ targets: ['alertmanager:9093'] }]
+
+scrape_configs:
+  - job_name: services
+    static_configs:
+      - targets:
+          - identity-svc:9464
+          - project-svc:9464
+          - site-svc:9464
+          - design-svc:9464
+          - estimation-svc:9464
+          - collab-svc:9464
+          - admin-bff:9464
+          - generation-worker:9464
+          - api-gateway:9464
+          - realtime-gateway:9464
+          - notification-svc:9464
+          - billing-svc:9464
+          - ai-svc:9464
+          - export-worker:9464
+    relabel_configs:
+      # instance "design-svc:9464" -> target label target="design-svc" (series carry service= themselves)
+      - source_labels: [__address__]
+        regex: '([^:]+):\d+'
+        target_label: target
+
+  # Messages ready per queue (rabbitmq_detailed_queue_messages_ready{queue=...}), for queue depth and dead letters.
+  - job_name: rabbitmq
+    metrics_path: /metrics/detailed
+    params: { family: [queue_coarse_metrics] }
+    static_configs: [{ targets: ['rabbitmq:15692'] }]
+
+  - job_name: prometheus
+    static_configs: [{ targets: ['localhost:9090'] }]
