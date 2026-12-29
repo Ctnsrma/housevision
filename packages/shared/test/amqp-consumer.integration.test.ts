@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import amqp from 'amqplib';
 import { createEvent } from '@housevision/contracts';
-import { createAmqpPublisher, startAmqpConsumer, NonRetryableError } from '../src';
+import { createAmqpPublisher, startAmqpConsumer, NonRetryableError, metricsRegistry } from '../src';
 
 const url = process.env.TEST_AMQP_URL;
 const evt = () => createEvent({ type: 'project.archived', producer: 'test', correlationId: 'c', data: { projectId: crypto.randomUUID() } });
@@ -51,6 +51,12 @@ describe.skipIf(!url)('rabbitmq consumer', () => {
     }
     const deadIds = deadBodies.map(b => (b.startsWith('{') ? JSON.parse(b).id : b));
     expect(deadIds.sort()).toEqual([hopeless.id, 'not json'].sort());
+
+    // NFR-OBS-02: outcomes and durations by event type, never by the per-test queue's routing key on retries.
+    const handled = Object.fromEntries((await metricsRegistry.getMetricsAsJSON()).find(m => m.name === 'hv_events_handled_total')!.values
+      .filter(v => v.labels.queue === queue).map(v => [`${v.labels.type}:${v.labels.outcome}`, v.value]));
+    expect(handled).toMatchObject({ 'project.archived:dead': 1, 'project.archived:retry': 4, 'unparsed:dead': 1 });
+    expect(handled['project.archived:processed']).toBeGreaterThanOrEqual(2); // other files publish this type in parallel
 
     await consumer.close(); await pub.close();
     await ch.deleteQueue(queue); await ch.deleteQueue(`${queue}.dead`);

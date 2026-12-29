@@ -1,6 +1,7 @@
 import { validateEvent, type EventEnvelope } from '@housevision/contracts';
 import { inTransaction, type Queryable, type TxPool } from './db.js';
 import type { Logger } from './logger.js';
+import { trackOutbox } from './metrics.js';
 
 /**
  * Transactional outbox (ADR-001, HLD 3). A service writes its state change and the event row in the
@@ -45,6 +46,7 @@ export interface RelayOptions {
 export class OutboxRelay {
   private timer?: NodeJS.Timeout;
   private running = false;
+  private untrack?: () => void;
 
   constructor(private readonly pool: TxPool, private readonly publisher: Publisher, private readonly opts: RelayOptions = {}) {}
 
@@ -78,6 +80,9 @@ export class OutboxRelay {
   /** Poll every intervalMs until stop(). Errors are logged, never thrown. */
   start(intervalMs = 500): void {
     if (this.timer) return;
+    // NFR-OBS-02: the backlog is reported at scrape time as hv_outbox_pending.
+    this.untrack = trackOutbox(() => inTransaction(this.pool, async tx =>
+      Number((await tx.query<{ n: string }>('SELECT count(*) AS n FROM outbox WHERE published_at IS NULL')).rows[0].n)));
     this.timer = setInterval(() => {
       if (this.running) return;
       this.running = true;
@@ -88,5 +93,7 @@ export class OutboxRelay {
   stop(): void {
     clearInterval(this.timer);
     this.timer = undefined;
+    this.untrack?.();
+    this.untrack = undefined;
   }
 }

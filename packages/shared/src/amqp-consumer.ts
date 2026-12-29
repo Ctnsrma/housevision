@@ -3,6 +3,7 @@ import amqp from 'amqplib';
 import { EVENTS_EXCHANGE } from './amqp.js';
 import { NonRetryableError } from './consumer.js';
 import type { Logger } from './logger.js';
+import { errorFingerprint, eventDuration, eventsHandled } from './metrics.js';
 
 /** Dead letters of every queue go here, routed by queue name into `<queue>.dead`. */
 export const DEAD_LETTER_EXCHANGE = 'housevision.dlx';
@@ -60,13 +61,22 @@ export async function startAmqpConsumer(o: AmqpConsumerOptions): Promise<AmqpCon
     const run = (async () => {
       const attempts = Number(msg.properties.headers?.['x-attempts'] ?? 0) + 1;
       let body: unknown;
+      const started = performance.now();
+      // The queue name without a broadcast queue's random suffix, and the event type from the body (a retried message is
+      // re-sent straight to the queue, so its routing key is the queue name): both low-cardinality labels.
+      const labels = { queue: o.queue, type: 'unparsed' };
       try {
         body = JSON.parse(msg.content.toString('utf8'));
-        await o.handle(body);
+        const t = (body as { type?: unknown } | null)?.type;
+        if (typeof t === 'string' && /^[a-z_.]{1,64}$/.test(t)) labels.type = t;
+        const result = await o.handle(body);
         ch.ack(msg);
+        eventsHandled.inc({ ...labels, outcome: result === 'duplicate' ? 'duplicate' : 'processed' });
+        eventDuration.observe(labels, (performance.now() - started) / 1000);
       } catch (err) {
         const poison = body === undefined || err instanceof NonRetryableError || attempts >= maxAttempts;
-        logger?.warn({ err, queue, messageId: msg.properties.messageId, attempts, deadLettered: poison }, 'event handling failed');
+        eventsHandled.inc({ ...labels, outcome: poison ? 'dead' : 'retry' });
+        logger?.warn({ err, fingerprint: errorFingerprint(err), queue, type: labels.type, messageId: msg.properties.messageId, attempts, deadLettered: poison }, 'event handling failed');
         if (poison || closing) {
           try { ch.nack(msg, false, !poison && closing); } catch { /* channel closed: unacked message is redelivered */ }
           return;
