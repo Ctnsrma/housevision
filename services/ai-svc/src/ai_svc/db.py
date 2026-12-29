@@ -14,7 +14,9 @@ MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations"
 
 class Db:
     def __init__(self, url: str, min_size: int = 1, max_size: int = 8):
-        self.pool = ConnectionPool(url, min_size=min_size, max_size=max_size, open=True,
+        # check: test a connection before lending it, so one closed by a database restart is replaced instead of
+        # failing the request that gets it (ADR-034).
+        self.pool = ConnectionPool(url, min_size=min_size, max_size=max_size, open=True, check=ConnectionPool.check_connection,
                                    kwargs={"row_factory": dict_row, "autocommit": False})
 
     @contextmanager
