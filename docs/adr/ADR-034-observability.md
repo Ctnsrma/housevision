@@ -127,6 +127,8 @@ Watching the stack with these tools showed four existing faults, fixed here:
   - pg emits `error` on its pool when the database closes an idle connection. With no listener, Node exits.
   - Compose had no restart policy, so nothing brought them back.
   - Fix: every pool now goes through `watchPool` (log it, reconnect on the next query); app services have `restart: unless-stopped`; an unhandled rejection exits after logging, as Node's default does, rather than carrying on in an unknown state.
+  - ai-svc's connection pool lent out connections the restart had closed, failing one request each. It now tests a connection before lending it.
+  - Checked by restarting Postgres under the running stack: no service restarted, and none returned errors.
 - **Restarting identity-svc logged everyone out for up to 10 minutes.**
   - Without `JWT_PRIVATE_KEY` it makes a new key at every start, but kept the fixed key id `identity-1`.
   - Verifiers held the old key under that id and rejected every new token until their cache expired.
