@@ -5,7 +5,7 @@
 
 export const TYPES = [
   'mention', 'reply', 'review_requested', 'review_outcome', 'designs_ready', 'generation_failed', 'project_archived', 'project_deleted',
-  'access_paused', 'billing',
+  'access_paused', 'billing', 'export_ready',
 ] as const;
 export type NotificationType = (typeof TYPES)[number];
 
@@ -33,6 +33,8 @@ export const CATALOG: Record<NotificationType, TypeInfo> = {
   access_paused: { label: "Your access to a project is paused or restored by its Owner's plan", mandatory: false, defaults: { inApp: true, email: 'instant' } },
   // FR-NOT-14, FR-BIL-20, 21: notices before a charge and about failed payments always go.
   billing: { label: 'Your plan and payments: upcoming renewals and failed payments', mandatory: true, defaults: { inApp: true, email: 'instant' } },
+  // FR-EXP-20. Exports take seconds, so the in-app notice is enough by default; email can be turned on.
+  export_ready: { label: 'An export you asked for is ready to download', mandatory: false, defaults: { inApp: true, email: 'off' } },
 };
 
 export const isType = (t: string): t is NotificationType => (TYPES as readonly string[]).includes(t);
@@ -93,6 +95,11 @@ export const content = {
   designsReady: (p: { projectId: string; count: number }): Content => ({
     type: 'designs_ready', projectId: p.projectId, title: 'Your designs are ready',
     body: `${p.count} design option${p.count === 1 ? '' : 's'} to compare. Every one passes the hard rules.`, link: `/projects/${p.projectId}?tab=designs`,
+  }),
+  exportReady: (p: { projectId: string; fileName: string }): Content => ({
+    type: 'export_ready', projectId: p.projectId, title: 'Your export is ready',
+    // The link opens the app, which checks access and issues a fresh download link (FR-EXP-21).
+    body: `${p.fileName} can be downloaded for 7 days.`, link: `/projects/${p.projectId}?tab=sharing`,
   }),
   generationFailed: (p: { projectId: string; reason: string }): Content => ({
     type: 'generation_failed', projectId: p.projectId, title: 'Design generation did not finish', body: p.reason,
