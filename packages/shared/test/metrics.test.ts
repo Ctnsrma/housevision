@@ -93,3 +93,15 @@ describe('metrics server', () => {
     } finally { stop(); server.close(); }
   });
 });
+
+describe('watchPool', () => {
+  it('logs a lost idle connection instead of letting it crash the process', async () => {
+    const { EventEmitter } = await import('node:events');
+    const { watchPool } = await import('../src');
+    const pool = new EventEmitter();
+    lines.length = 0;
+    expect(watchPool(pool, logger)).toBe(pool);
+    expect(() => pool.emit('error', new Error('terminating connection due to administrator command'))).not.toThrow();
+    expect(lines.at(-1)).toMatchObject({ level: 'warn', msg: 'database connection lost; the pool reconnects on the next query', err: { type: 'Error' } });
+  });
+});

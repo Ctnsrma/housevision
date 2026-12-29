@@ -80,7 +80,9 @@ export async function startHttpApp(app: FastifyInstance, port: number, onClose: 
   const metrics = metricsPort === 'off' ? undefined : await startMetricsServer(Number(metricsPort), app.log as Logger)
     .catch((err: NodeJS.ErrnoException) => { app.log.warn({ err, port: metricsPort }, 'metrics port unavailable; running without /metrics'); return undefined; });
   app.addHook('onClose', async () => { metrics?.close(); });
-  process.on('unhandledRejection', err => { captureError(app.log, err, 'unhandledRejection'); });
+  // Log the cause with a fingerprint, then exit as Node would: the process may be in an unknown state, and the
+  // container's restart policy starts a clean one (crash-only, NFR-REL-01).
+  process.once('unhandledRejection', err => { captureError(app.log, err, 'unhandledRejection'); process.exit(1); });
   process.once('uncaughtException', err => { captureError(app.log, err, 'uncaughtException'); process.exit(1); });
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, 'shutting down');

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import amqp from 'amqplib';
 import { EVENTS_EXCHANGE } from './amqp.js';
 import { NonRetryableError } from './consumer.js';
+import { withCorrelation } from './correlation.js';
 import type { Logger } from './logger.js';
 import { errorFingerprint, eventDuration, eventsHandled } from './metrics.js';
 
@@ -65,18 +66,25 @@ export async function startAmqpConsumer(o: AmqpConsumerOptions): Promise<AmqpCon
       // The queue name without a broadcast queue's random suffix, and the event type from the body (a retried message is
       // re-sent straight to the queue, so its routing key is the queue name): both low-cardinality labels.
       const labels = { queue: o.queue, type: 'unparsed' };
+      let correlationId: string | undefined;
       try {
         body = JSON.parse(msg.content.toString('utf8'));
         const t = (body as { type?: unknown } | null)?.type;
         if (typeof t === 'string' && /^[a-z_.]{1,64}$/.test(t)) labels.type = t;
-        const result = await o.handle(body);
+        const c = (body as { correlationId?: unknown } | null)?.correlationId;
+        if (typeof c === 'string') correlationId = c;
+        const result = await withCorrelation(correlationId, () => o.handle(body));
         ch.ack(msg);
-        eventsHandled.inc({ ...labels, outcome: result === 'duplicate' ? 'duplicate' : 'processed' });
-        eventDuration.observe(labels, (performance.now() - started) / 1000);
+        const outcome = result === 'duplicate' ? 'duplicate' : 'processed';
+        const seconds = (performance.now() - started) / 1000;
+        eventsHandled.inc({ ...labels, outcome });
+        eventDuration.observe(labels, seconds);
+        // NFR-OBS-03: the asynchronous hop shows up in the request's trace (tools/trace.mjs) under the same id.
+        logger?.info({ correlationId, queue: o.queue, type: labels.type, outcome, ms: Math.round(seconds * 1000) }, 'event handled');
       } catch (err) {
         const poison = body === undefined || err instanceof NonRetryableError || attempts >= maxAttempts;
         eventsHandled.inc({ ...labels, outcome: poison ? 'dead' : 'retry' });
-        logger?.warn({ err, fingerprint: errorFingerprint(err), queue, type: labels.type, messageId: msg.properties.messageId, attempts, deadLettered: poison }, 'event handling failed');
+        logger?.warn({ err, fingerprint: errorFingerprint(err), correlationId, queue, type: labels.type, messageId: msg.properties.messageId, attempts, deadLettered: poison }, 'event handling failed');
         if (poison || closing) {
           try { ch.nack(msg, false, !poison && closing); } catch { /* channel closed: unacked message is redelivered */ }
           return;

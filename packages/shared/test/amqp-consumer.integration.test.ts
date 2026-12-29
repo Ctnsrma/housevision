@@ -1,10 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import amqp from 'amqplib';
 import { createEvent } from '@housevision/contracts';
-import { createAmqpPublisher, startAmqpConsumer, NonRetryableError, metricsRegistry } from '../src';
+import { Writable } from 'node:stream';
+import { createAmqpPublisher, startAmqpConsumer, NonRetryableError, metricsRegistry, createLogger, getCorrelationId } from '../src';
 
 const url = process.env.TEST_AMQP_URL;
-const evt = () => createEvent({ type: 'project.archived', producer: 'test', correlationId: 'c', data: { projectId: crypto.randomUUID() } });
+const evt = () => createEvent({ type: 'project.archived', producer: 'test', correlationId: `c-${crypto.randomUUID()}`, data: { projectId: crypto.randomUUID() } });
+const lines: any[] = [];
+const logger = createLogger({ service: 't', destination: new Writable({ write(c, _e, cb) { lines.push(JSON.parse(c.toString())); cb(); } }) });
 const until = async (cond: () => boolean | Promise<boolean>, ms = 5000) => {
   const end = Date.now() + ms;
   while (Date.now() < end) { if (await cond()) return; await new Promise(r => setTimeout(r, 50)); }
@@ -18,9 +21,10 @@ describe.skipIf(!url)('rabbitmq consumer', () => {
     const mine = new Set<string>(); // other test files publish to the same exchange in parallel
     const failuresLeft = new Map<string, number>();
     const consumer = await startAmqpConsumer({
-      url: url!, queue, bindings: ['project.archived'], retryDelayMs: 20, maxAttempts: 3,
+      url: url!, queue, bindings: ['project.archived'], retryDelayMs: 20, maxAttempts: 3, logger,
       handle: async (m: any) => {
         if (!mine.has(m.id)) return;
+        expect(getCorrelationId()).toBe(m.correlationId); // the handler runs under the event's correlation id
         if (m.data?.poison) throw new NonRetryableError('bad');
         const left = failuresLeft.get(m.id) ?? 0;
         if (left > 0) { failuresLeft.set(m.id, left - 1); throw new Error('transient'); }
@@ -57,6 +61,10 @@ describe.skipIf(!url)('rabbitmq consumer', () => {
       .filter(v => v.labels.queue === queue).map(v => [`${v.labels.type}:${v.labels.outcome}`, v.value]));
     expect(handled).toMatchObject({ 'project.archived:dead': 1, 'project.archived:retry': 4, 'unparsed:dead': 1 });
     expect(handled['project.archived:processed']).toBeGreaterThanOrEqual(2); // other files publish this type in parallel
+    // NFR-OBS-03: each handled event is one log line under the id of the request that caused it.
+    expect(lines.find(l => l.msg === 'event handled' && l.correlationId === ok.correlationId))
+      .toMatchObject({ queue, type: 'project.archived', outcome: 'processed', ms: expect.any(Number) });
+    expect(lines.find(l => l.msg === 'event handling failed' && l.correlationId === hopeless.correlationId)?.fingerprint).toMatch(/^[0-9a-f]{12}$/);
 
     await consumer.close(); await pub.close();
     await ch.deleteQueue(queue); await ch.deleteQueue(`${queue}.dead`);
