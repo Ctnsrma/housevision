@@ -172,7 +172,7 @@ export function savePng(canvas: HTMLCanvasElement, caption: string, now = new Da
   g.fillText(`Exported ${now.toISOString().slice(0, 16).replace('T', ' ')} UTC. Preliminary design for discussion only, not for construction.`, 10, canvas.height + 37);
   const a = document.createElement('a');
   a.href = out.toDataURL('image/png');
-  a.download = `${caption.replace(/[^\w -]/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'design'}-3d.png`;
+  a.download = `${caption.split(':')[0].replace(/[^\w -]/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'design'}-3d.png`;
   a.click();
 }
 

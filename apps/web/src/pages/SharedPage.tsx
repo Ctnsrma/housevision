@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import { FloorPlan } from '../entities/design';
+import { FloorPlan, itemNames } from '../entities/design';
 import { useSharedDesign } from '../entities/export';
 import { ApiError, describeError } from '../shared/api';
 import { Alert, Card, Spinner } from '../shared/ui';
@@ -30,6 +30,8 @@ export function SharedPage() {
     return <main id="main" className="page"><Alert title={gone ? 'This link does not work' : undefined}>{gone ? 'It may have expired or been revoked by the project Owner.' : describeError(shared.error)}</Alert></main>;
   }
   const s = shared.data;
+  const names = s.layout ? itemNames(s.layout) : undefined;
+  const caption = `${s.projectName}${s.version ? `: design version ${s.version.number}` : ''} (shared view)`;
   return (
     <main id="main" className="page shared-page">
       <div className="page-head">
@@ -47,13 +49,13 @@ export function SharedPage() {
       {s.layout && s.shows.model3d && (
         <Card>
           <h2>3D model</h2>
-          <Suspense fallback={<Spinner label="Loading 3D viewer" />}><Viewer3D layout={s.layout} /></Suspense>
+          <Suspense fallback={<Spinner label="Loading 3D viewer" />}><Viewer3D layout={s.layout} caption={caption} /></Suspense>
         </Card>
       )}
       {s.layout && s.shows.plans2d && [...s.layout.floors].sort((a, b) => a.level - b.level).map(f => (
         <Card key={f.level}>
           <h2>{f.level === 0 ? 'Ground floor' : `Floor ${f.level}`}</h2>
-          <FloorPlan layout={s.layout!} level={f.level} />
+          <FloorPlan layout={s.layout!} level={f.level} names={names} />
         </Card>
       ))}
     </main>
