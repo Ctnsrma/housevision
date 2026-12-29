@@ -61,9 +61,11 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/v1/projects)" = 401
       - name: Metrics on the internal port, not through the gateway (ADR-034)
         run: |
-          $STACK exec -T api-gateway wget -qO- http://localhost:9464/metrics | grep -q 'hv_http_requests_total{service="api-gateway"'
+          $STACK exec -T api-gateway wget -qO- http://127.0.0.1:9464/metrics | grep '^hv_http_requests_total{' | grep -q 'service="api-gateway"'
           $STACK exec -T ai-svc python -c "import urllib.request as u; assert b'hv_http_requests_total' in u.urlopen('http://localhost:9464/metrics').read()"
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:14000/metrics)" = 404   # the gateway has no such route
+          # The public port does not serve metrics (the gateway asks for a token: 401).
+          ! curl -s http://localhost:14000/metrics | grep -q '^hv_'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:14000/metrics)" != 200
       - name: Alert rules, their unit tests, Alertmanager and dashboard config
         run: bash tools/check-observability.sh
       - if: failure()
