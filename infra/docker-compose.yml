@@ -27,13 +27,6 @@ services:
     image: rabbitmq:3-management
     environment: { RABBITMQ_DEFAULT_USER: hv, RABBITMQ_DEFAULT_PASS: hv_dev_only }
     ports: ["${HV_AMQP_PORT:-5672}:5672", "${HV_AMQP_UI_PORT:-15672}:15672"]
-  minio:
-    image: minio/minio   # not pullable from Docker Hub in Dec 2026: choose a replacement when object storage is needed
-    profiles: [storage]   # first user is export-worker (Increment 4)
-    command: server /data --console-address ":9001"
-    environment: { MINIO_ROOT_USER: hv_dev, MINIO_ROOT_PASSWORD: hv_dev_only_pw }
-    ports: ["${HV_S3_PORT:-9000}:9000", "${HV_S3_UI_PORT:-9001}:9001"]
-    volumes: [miniodata:/data]
   mailpit:
     image: axllent/mailpit
     ports: ["${HV_SMTP_PORT:-1025}:1025", "${HV_MAIL_UI_PORT:-8025}:8025"]   # SMTP, web UI for dev emails
@@ -177,6 +170,7 @@ services:
       NOTIFICATION_URL: http://notification-svc:4010
       BILLING_URL: http://billing-svc:4011
       AI_URL: http://ai-svc:4012
+      EXPORT_URL: http://export-worker:4013
       UPSTREAM_TIMEOUT_MS: 90000   # AI answers from Claude can take tens of seconds
       REDIS_URL: redis://redis:6379
       CORS_ORIGINS: http://localhost:5173
@@ -192,6 +186,7 @@ services:
       notification-svc: { condition: service_started }
       billing-svc: { condition: service_started }
       ai-svc: { condition: service_started }
+      export-worker: { condition: service_started }
       redis: { condition: service_healthy }
   realtime-gateway:
     build: { context: .., dockerfile: services/realtime-gateway/Dockerfile }
@@ -263,6 +258,27 @@ services:
       postgres-databases: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
       identity-svc: { condition: service_started }
+  export-worker:
+    build: { context: .., dockerfile: services/export-worker/Dockerfile }
+    profiles: [services]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://hv:hv_dev_only@postgres:5432/housevision_export
+      AMQP_URL: amqp://hv:hv_dev_only@rabbitmq:5672
+      JWKS_URL: http://identity-svc:4001/.well-known/jwks.json
+      PROJECT_URL: http://project-svc:4002
+      SITE_URL: http://site-svc:4003
+      DESIGN_URL: http://design-svc:4004
+      ESTIMATION_URL: http://estimation-svc:4006
+      FILES_DIR: /data/exports   # ADR-033: a volume, behind a store interface an S3 bucket can replace
+      PUBLIC_BASE_URL: http://localhost:${HV_WEB_PORT:-8080}   # download links go through the web container's /v1 proxy
+      LINK_SECRET: hv_dev_only_export_link_secret_not_for_production
+    ports: ["${HV_EXPORT_PORT:-4013}:4013"]
+    volumes: [exportfiles:/data/exports]
+    depends_on:
+      postgres-databases: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      identity-svc: { condition: service_started }
   web:
     build: { context: .., dockerfile: apps/web/Dockerfile }
     profiles: [services]
@@ -270,4 +286,4 @@ services:
     depends_on:
       api-gateway: { condition: service_started }
       realtime-gateway: { condition: service_started }
-volumes: { pgdata: {}, mongodata: {}, miniodata: {} }
+volumes: { pgdata: {}, mongodata: {}, exportfiles: {} }
