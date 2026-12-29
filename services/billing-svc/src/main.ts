@@ -1,9 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import {
-  createAmqpPublisher, createLogger, createTokenVerifier, OutboxRelay, runMigrations, startAmqpConsumer, startHttpApp,
-  type AmqpConsumer, type AmqpPublisher,
-} from '@housevision/shared';
+import { watchPool, createAmqpPublisher, createLogger, createTokenVerifier, OutboxRelay, runMigrations, startAmqpConsumer, startHttpApp, type AmqpConsumer, type AmqpPublisher } from '@housevision/shared';
 import { buildApp } from './app.js';
 import { Billing } from './billing.js';
 import { readConfig } from './config.js';
@@ -13,7 +10,7 @@ import { httpDeliver, SandboxProvider, withRetries, type Deliver } from './provi
 
 const config = readConfig();
 const logger = createLogger({ service: config.SERVICE_NAME, level: config.LOG_LEVEL });
-const pool = new pg.Pool({ connectionString: config.DATABASE_URL, max: 10 });
+const pool = watchPool(new pg.Pool({ connectionString: config.DATABASE_URL, max: 10 }), logger);
 const applied = await runMigrations(pool, fileURLToPath(new URL('../migrations/', import.meta.url)));
 if (applied.length) logger.info({ applied }, 'migrations applied');
 
