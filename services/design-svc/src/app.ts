@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify';
-import { createHttpApp, requireAuth, badRequest, z, type AuthUser, type Logger } from '@housevision/shared';
+import { createHttpApp, requireAuth, badRequest, notFound, z, type AuthUser, type Logger } from '@housevision/shared';
 import type { Config } from './config.js';
 import type { GenerationService } from './requests.js';
 import type { DesignService } from './designs.js';
@@ -10,6 +10,8 @@ export interface AppDeps {
   verify: (token: string) => Promise<AuthUser>;
   generation: GenerationService;
   designs: DesignService;
+  /** Guest view of share links (FR-EXP-01..09); without it the route answers 404. */
+  shared?: (token: string) => Promise<unknown>;
   healthChecks?: Record<string, () => Promise<boolean>>;
 }
 
@@ -25,6 +27,7 @@ const S = {
   command: z.object({ baseRevision: z.number().int().min(0), command: z.unknown(), clientId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional() }).strict(),
   saveVersion: z.object({ label: z.string().trim().min(1).max(120).optional() }).strict(),
   select: z.object({ designId: uuid }).strict(),
+  shareToken: z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/) }),
 };
 
 /** requireAuth has already checked the header; the same token is forwarded to project-svc and site-svc. */
@@ -35,7 +38,7 @@ function idempotencyKey(req: FastifyRequest) {
   return key;
 }
 
-export function buildApp({ config, logger, verify, generation, designs, healthChecks }: AppDeps) {
+export function buildApp({ config, logger, verify, generation, designs, shared, healthChecks }: AppDeps) {
   const app = createHttpApp({ service: config.SERVICE_NAME, logger, healthChecks });
   const auth = { preHandler: requireAuth(verify) };
 
@@ -75,6 +78,15 @@ export function buildApp({ config, logger, verify, generation, designs, healthCh
     v1.get('/designs/:designId/versions/:versionId', auth, async req => {
       const p = S.version.parse(req.params);
       return designs.getVersion(p.designId, p.versionId, bearer(req));
+    });
+
+    // ---- guest view of a share link: no account; the token is the permission (FR-EXP-01..09)
+    v1.get('/shared/:token/design', async (req, reply) => {
+      reply.header('x-robots-tag', 'noindex, nofollow, noarchive'); // FR-EXP-09
+      reply.header('cache-control', 'private, no-store');
+      const p = S.shareToken.safeParse(req.params);
+      if (!p.success || !shared) throw notFound('this link is invalid, expired or revoked');
+      return shared(p.data.token);
     });
   }, { prefix: '/v1' });
 

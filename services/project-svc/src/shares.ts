@@ -60,16 +60,19 @@ export class ShareLinksService {
     });
   }
 
-  /** Guest view (FR-EXP-08): project name and region only — never members, comments or the exact location. */
+  /**
+   * Guest view (FR-EXP-08): project name and region only — never members, comments or the exact location. The project
+   * id lets design-svc find the version to show (its guest view calls this); it grants nothing by itself.
+   */
   async resolve(token: string) {
-    const { rows } = await this.d.pool.query<{ name: string; region: string; version_mode: LinkRow['version_mode']; version_id: string | null; shows: Shows }>(
+    const { rows } = await this.d.pool.query<{ project_id: string; name: string; region: string; version_mode: LinkRow['version_mode']; version_id: string | null; shows: Shows }>(
       `UPDATE share_links s SET view_count = view_count + 1
        FROM projects p
        WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at > now())
          AND p.id = s.project_id AND p.deleted_at IS NULL
-       RETURNING p.name, p.region, s.version_mode, s.version_id, s.shows`, [hashToken(token)]);
+       RETURNING p.id AS project_id, p.name, p.region, s.version_mode, s.version_id, s.shows`, [hashToken(token)]);
     if (!rows[0]) throw notFound('this link is invalid, expired or revoked');
     const r = rows[0];
-    return { projectName: r.name, region: r.region, versionMode: r.version_mode, versionId: r.version_id, shows: r.shows };
+    return { projectId: r.project_id, projectName: r.name, region: r.region, versionMode: r.version_mode, versionId: r.version_id, shows: r.shows };
   }
 }
