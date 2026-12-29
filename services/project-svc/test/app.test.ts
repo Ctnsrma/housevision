@@ -311,7 +311,7 @@ describe.skipIf(!url)('project-svc (PostgreSQL)', () => {
       expect(listed[0].token).toBeUndefined();
       const g = await call('GET', `/shared/${link.token}`);
       expect(g.headers['x-robots-tag']).toContain('noindex');
-      expect(g.json()).toEqual({ projectName: 'Sunrise', region: 'IN-PB-LDH', versionMode: 'latest_approved', versionId: null, shows: link.shows });
+      expect(g.json()).toEqual({ projectId: p.id, projectName: 'Sunrise', region: 'IN-PB-LDH', versionMode: 'latest_approved', versionId: null, shows: link.shows });
       expect(g.body).not.toMatch(/12\.97|77\.59|User \d|@example/);
       await call('GET', `/shared/${link.token}`);
       expect((await call('GET', `/projects/${p.id}/share-links`, owner)).json().items[0].viewCount).toBe(2);

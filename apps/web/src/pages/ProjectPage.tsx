@@ -8,13 +8,15 @@ import { RequirementForm } from '../widgets/RequirementForm';
 import { RulesAssistant } from '../widgets/RulesAssistant';
 import { SiteForm } from '../widgets/SiteForm';
 import { OptionsGallery } from '../widgets/OptionsGallery';
+import { SharingPanel } from '../widgets/SharingPanel';
 
-const TABS = [{ id: 'requirements', label: 'Requirements' }, { id: 'designs', label: 'Designs' }] as const;
+const TABS = [{ id: 'requirements', label: 'Requirements' }, { id: 'designs', label: 'Designs' }, { id: 'sharing', label: 'Sharing and exports' }] as const;
+type Tab = (typeof TABS)[number]['id'];
 
 export function ProjectPage() {
   const { projectId = '' } = useParams();
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === 'designs' ? 'designs' : 'requirements';
+  const tab: Tab = TABS.find(t => t.id === params.get('tab'))?.id ?? 'requirements';
   const project = useProject(projectId);
   const requirement = useLatestRequirement(projectId);
 
@@ -53,9 +55,11 @@ export function ProjectPage() {
               <RulesAssistant />
             </div>
           </div>
-        ) : (
+        ) : tab === 'designs' ? (
           <OptionsGallery projectId={p.id} canGenerate={editable && can.generate(p.myRole)} canSelect={editable && can.select(p.myRole)}
             requirementsComplete={!!requirement.data?.complete} />
+        ) : (
+          <SharingPanel projectId={p.id} isOwner={p.myRole === 'owner'} />
         )}
       </div>
     </main>

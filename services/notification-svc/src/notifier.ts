@@ -12,7 +12,7 @@ export const BINDINGS = [
   'member.added', 'member.removed', 'member.role_changed',
   'comment.added', 'review.requested', 'review.closed', 'design.version_approved',
   'design.options_ready', 'design.generation_failed', 'project.archived', 'project.deleted',
-  'subscription.renewal_upcoming', 'payment.failed',
+  'subscription.renewal_upcoming', 'payment.failed', 'export.ready',
 ];
 
 /** Pushes a user's unread count to their open pages through realtime-gateway (Redis `rt:user:<id>`, FR-NOT-07). */
@@ -137,6 +137,8 @@ export class Notifier {
         return this.notify(evt, [str(data.userId)], content.renewalUpcoming(data as never));
       case 'payment.failed':
         return this.notify(evt, [str(data.userId)], content.paymentFailed(data as never));
+      case 'export.ready':
+        return this.notify(evt, [str(data.userId)], content.exportReady({ projectId, fileName: String(data.fileName ?? 'Your file') }));
       default:
         return;
     }

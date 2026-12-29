@@ -9,6 +9,7 @@ import {
   type Membership, type MembershipClient, type Role,
 } from '@housevision/shared';
 import { buildApp } from '../src/app.js';
+import { sharedDesign, type ShareLink, type ShareResolver } from '../src/shared-view.js';
 import { readConfig } from '../src/config.js';
 import { LayoutStore } from '../src/store.js';
 import { GenerationService, type CompletedData, type GenerationInput } from '../src/requests.js';
@@ -86,6 +87,9 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
   let generation: GenerationService;
   let handle: ReturnType<typeof eventHandler>;
   const membership = new FakeMembership();
+  /** project-svc's answer for live share links, by token. */
+  const links = new Map<string, ShareLink>();
+  const shares: ShareResolver = { async resolve(t) { const l = links.get(t); if (!l) throw notFound('this link is invalid, expired or revoked'); return l; } };
   const site = new FakeSite();
   const estimation = new FakeEstimation();
   const live = { sent: [] as LiveChange[], async publish(c: LiveChange) { this.sent.push(c); } };
@@ -102,7 +106,10 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     const deps = { pool, logger, store, membership, site, estimation, config, live };
     generation = new GenerationService(deps);
     handle = eventHandler(pool, generation);
-    app = buildApp({ config, logger, generation, designs: new DesignService(deps), verify: createTokenVerifier({ key: publicKey }) });
+    app = buildApp({
+      config, logger, generation, designs: new DesignService(deps), verify: createTokenVerifier({ key: publicKey }),
+      shared: token => sharedDesign(pool, store, shares, token),
+    });
   });
   afterAll(async () => { await pool?.end(); await store?.close(); });
   beforeEach(async () => {
@@ -509,6 +516,43 @@ describe.skipIf(!url || !mongoUrl)('design-svc (PostgreSQL + MongoDB)', () => {
     await handle(createEvent({ type: 'design.version_approved', producer: 'collab-svc', correlationId: 'c', data: { projectId, designId: id, versionId: reviewed.id, reviewerId: owner.id, reviewId, approvers: [owner.id] } }));
     const approved = (await call('GET', `/v1/designs/${id}/versions/${reviewed.id}`, owner)).json();
     expect(approved.approvedAt).toEqual(expect.any(String));
+  });
+
+  it('shows a share link guest the version it points at, without notes, names or the layout when not chosen (FR-EXP-01..09)', async () => {
+    const owner = await user();
+    const { projectId, designs } = await generated(owner);
+    const id = designs[0].id;
+    const room = (await call('GET', `/v1/designs/${id}`, owner)).json().head.layout.floors[0].rooms[0];
+    expect((await call('POST', `/v1/designs/${id}/commands`, owner, { baseRevision: 0, command: { type: 'addNote', floor: 0, note: { id: 'n1', x: room.x + 1, y: room.y + 1, text: 'Asha wants this wider' } } })).statusCode).toBe(200);
+    const saved = (await call('POST', `/v1/designs/${id}/versions`, owner, { label: 'With note' }, { 'idempotency-key': crypto.randomUUID() })).json();
+    const shows = { model3d: true, plans2d: false, estimate: false, siteAnalysis: false };
+    const token = 'a'.repeat(43);
+    links.set(token, { projectId, projectName: 'Sunrise', region: 'IN-PB-LDH', versionMode: 'latest_approved', versionId: null, shows });
+    const guest = (t: string) => call('GET', `/v1/shared/${t}/design`);
+
+    const before = await guest(token);
+    expect(before.statusCode).toBe(200);
+    expect(before.headers['x-robots-tag']).toContain('noindex');
+    expect(before.json()).toEqual({ projectName: 'Sunrise', region: 'IN-PB-LDH', shows, versionMode: 'latest_approved', version: null, layout: null });
+
+    await handle(createEvent({ type: 'design.version_approved', producer: 'collab-svc', correlationId: 'c', data: { projectId, designId: id, versionId: saved.id, reviewerId: owner.id, reviewId: crypto.randomUUID(), approvers: [owner.id] } }));
+    const after = (await guest(token)).json();
+    expect(after.version).toMatchObject({ number: saved.number, label: 'With note', approvedAt: expect.any(String) });
+    expect(after.layout.floors[0].rooms.length).toBeGreaterThan(0);
+    expect(after.layout.floors.every((f: { notes?: unknown }) => f.notes === undefined)).toBe(true);
+    expect(JSON.stringify(after)).not.toContain(owner.id);
+    expect(JSON.stringify(after)).not.toContain('Asha');
+
+    // Nothing to draw chosen: no layout. A fixed version: that one; one not in this project: nothing.
+    links.set(token, { ...links.get(token)!, shows: { ...shows, model3d: false } });
+    expect((await guest(token)).json().layout).toBeNull();
+    const first = (await call('GET', `/v1/designs/${id}/versions`, owner)).json().items.at(-1);
+    links.set(token, { ...links.get(token)!, versionMode: 'fixed', versionId: first.id, shows });
+    expect((await guest(token)).json().version).toMatchObject({ number: first.number, approvedAt: null });
+    links.set(token, { ...links.get(token)!, versionId: crypto.randomUUID() });
+    expect((await guest(token)).json()).toMatchObject({ version: null, layout: null });
+    expect((await guest('b'.repeat(43))).statusCode).toBe(404);
+    expect((await guest('short')).statusCode).toBe(404);
   });
 
   it('checks furniture, services and notes by what each edit changes (ROLES.md Matrix 2, FR-EDT-28..31, 36)', async () => {

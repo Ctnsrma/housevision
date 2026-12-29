@@ -163,6 +163,36 @@ paths:
         '200': { description: Version, content: { application/json: { schema: { $ref: '#/components/schemas/Version' } } } }
         default: { $ref: 'common.yaml#/components/responses/Problem' }
 
+  /v1/shared/{token}/design:
+    parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+    get:
+      security: []
+      summary: Guest view of a share link (FR-EXP-01..09); the token is the permission
+      description: >
+        Asks project-svc whether the link is live (which counts the view), then returns the version it points at: a fixed
+        version, or the latest approved one. The layout comes only when the Owner chose to show the 3D model or the plans,
+        and without notes. Never who made the design, comments or the exact location (FR-EXP-08). `X-Robots-Tag: noindex`.
+      responses:
+        '200':
+          description: Shared design
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [projectName, region, shows, versionMode, version, layout]
+                properties:
+                  projectName: { type: string }
+                  region: { type: string }
+                  versionMode: { type: string, enum: [latest_approved, fixed] }
+                  shows: { type: object, properties: { model3d: { type: boolean }, plans2d: { type: boolean }, estimate: { type: boolean }, siteAnalysis: { type: boolean } } }
+                  version:
+                    type: [object, 'null']
+                    description: null while no version has been approved
+                    properties: { number: { type: integer }, label: { type: [string, 'null'] }, approvedAt: { type: [string, 'null'] }, createdAt: { type: string } }
+                  layout: { oneOf: [{ $ref: '../schemas/layout.v1.json' }, { type: 'null' }] }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+        '503': { $ref: 'common.yaml#/components/responses/Problem' }
+
 components:
   parameters:
     ProjectId: { name: projectId, in: path, required: true, schema: { $ref: 'common.yaml#/components/schemas/Uuid' } }

@@ -4,7 +4,7 @@ import { api } from '../../shared/api';
 /** notification-svc (packages/contracts/openapi/notification-svc.yaml, ADR-029). */
 export type NotificationType =
   | 'mention' | 'reply' | 'review_requested' | 'review_outcome' | 'designs_ready' | 'generation_failed' | 'project_archived' | 'project_deleted'
-  | 'access_paused' | 'billing';
+  | 'access_paused' | 'billing' | 'export_ready';
 export interface Notification {
   id: string; type: NotificationType; projectId: string | null; title: string; body: string; link: string;
   count: number; read: boolean; createdAt: string; updatedAt: string;

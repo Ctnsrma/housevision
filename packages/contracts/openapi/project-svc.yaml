@@ -260,8 +260,9 @@ components:
         viewCount: { type: integer }
     SharedProject:
       type: object
-      required: [projectName, region, versionMode, shows]
+      required: [projectId, projectName, region, versionMode, shows]
       properties:
+        projectId: { type: string, format: uuid, description: For design-svc's guest view to find the version; grants nothing by itself }
         projectName: { type: string }
         region: { type: string }
         versionMode: { type: string, enum: [latest_approved, fixed] }

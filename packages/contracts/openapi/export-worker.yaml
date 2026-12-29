@@ -1,0 +1,122 @@
+openapi: 3.1.0
+info:
+  title: export-worker
+  version: 0.1.0
+  description: >
+    Exports of a saved design version (FR-EXP-12..25, ADR-033). A request is checked and its data is gathered at once,
+    with the caller's own token, so the caller's permissions apply. The file is made in the background
+    (`export.requested`), and the requester is notified when it is ready (`export.ready`, FR-EXP-20).
+    Formats: `pdf_plan` (floor plans at a standard scale with dimensions and room names), `svg_plan` (the same drawing
+    as SVG, under the `pdf_plan` plan entitlement), `pdf_report` (requirements, design, scores, site analysis and cost
+    estimate), `xlsx` (the cost estimate), `dxf` (plans in feet, one layer per kind of element), `gltf` (the 3D model,
+    in metres) and `json` (the complete design data). PNG of the 3D view is made in the browser (FR-EXP-12).
+    Every file states the design version, the export date and that it is for preliminary use only (FR-EXP-15).
+    Allowed formats: those in the project Owner's plan (FR-EXP-23) and the caller's role (ROLES.md 4.3, FR-EXP-25):
+    viewers export none here, JSON is Owner-only. PDF and SVG exports on the Free plan carry a watermark (FR-EXP-24).
+    Download links are signed and expire 24 hours after they are issued (FR-EXP-21); asking for the export again
+    issues a fresh link while the file exists. Files are deleted 7 days after they are made (FR-EXP-22), and when the
+    project is moved to the trash.
+servers: [{ url: / }]
+security: [{ bearer: [] }]
+paths:
+  /healthz:
+    get: { security: [], summary: Health, responses: { '200': { $ref: 'common.yaml#/components/responses/Health' } } }
+
+  /v1/exports:
+    get:
+      summary: The caller's exports in one project, newest first
+      parameters:
+        - { name: projectId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Exports
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties: { items: { type: array, items: { $ref: '#/components/schemas/Export' } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+    post:
+      summary: Ask for an export of a saved design version (FR-EXP-13..20)
+      description: >
+        Answers 202 with the queued export. 403 when the caller's role may not export this format, 409 `plan-limit`
+        when the Owner's plan does not include it, 409 `conflict` when a spreadsheet is asked for a version without a
+        saved estimate, 422 when the plan does not fit the chosen paper at the chosen scale.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [designId, versionId, format]
+              properties:
+                designId: { type: string, format: uuid }
+                versionId: { type: string, format: uuid }
+                format: { $ref: '#/components/schemas/Format' }
+                scale: { type: integer, enum: [50, 100, 200], description: '1:N, for pdf_plan and svg_plan. Default: the largest that fits.' }
+                paper: { type: string, enum: [A4, A3], default: A3, description: Landscape, for pdf_plan. }
+      responses:
+        '202': { description: Queued, content: { application/json: { schema: { $ref: '#/components/schemas/Export' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '403': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+        '409': { $ref: 'common.yaml#/components/responses/Problem' }
+        '422': { $ref: 'common.yaml#/components/responses/Problem' }
+        '503': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/exports/{exportId}:
+    parameters: [{ $ref: '#/components/parameters/ExportId' }]
+    get:
+      summary: One of the caller's exports; when ready, with a fresh 24-hour download link
+      responses:
+        '200': { description: Export, content: { application/json: { schema: { $ref: '#/components/schemas/Export' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+
+  /v1/exports/{exportId}/file:
+    parameters: [{ $ref: '#/components/parameters/ExportId' }]
+    get:
+      security: []
+      summary: Download (the signature in the query is the permission)
+      parameters:
+        - { name: expires, in: query, required: true, schema: { type: integer, description: Unix seconds } }
+        - { name: sig, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The file, sent as an attachment }
+        '403': { $ref: 'common.yaml#/components/responses/Problem' }
+        '404': { $ref: 'common.yaml#/components/responses/Problem' }
+        '410': { $ref: 'common.yaml#/components/responses/Problem' }
+
+components:
+  securitySchemes:
+    bearer: { $ref: 'common.yaml#/components/securitySchemes/bearer' }
+  parameters:
+    ExportId: { name: exportId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Format:
+      type: string
+      enum: [pdf_plan, svg_plan, pdf_report, xlsx, dxf, gltf, json]
+    Export:
+      type: object
+      required: [id, projectId, designId, versionId, versionNumber, format, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        designId: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        versionNumber: { type: integer }
+        format: { $ref: '#/components/schemas/Format' }
+        options: { type: object, properties: { scale: { type: integer }, paper: { type: string } } }
+        status: { type: string, enum: [queued, ready, failed, deleted] }
+        error: { type: [string, 'null'] }
+        fileName: { type: [string, 'null'] }
+        sizeBytes: { type: [integer, 'null'] }
+        watermarked: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        readyAt: { type: [string, 'null'], format: date-time }
+        deleteAt: { type: [string, 'null'], format: date-time, description: When the file is deleted (FR-EXP-22) }
+        downloadUrl: { type: [string, 'null'], format: uri, description: Only while ready }
+        linkExpiresAt: { type: [string, 'null'], format: date-time }

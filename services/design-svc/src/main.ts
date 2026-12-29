@@ -14,6 +14,7 @@ import { GenerationService } from './requests.js';
 import { DesignService } from './designs.js';
 import { eventHandler, BINDINGS } from './consumers.js';
 import { createRedisLivePublisher } from './live.js';
+import { createHttpShareResolver, sharedDesign } from './shared-view.js';
 
 const config = readConfig();
 const logger = createLogger({ service: config.SERVICE_NAME, level: config.LOG_LEVEL });
@@ -45,8 +46,10 @@ if (config.AMQP_URL) {
   logger.warn('AMQP_URL not set: events stay in the outbox and generation results are not received');
 }
 
+const shares = createHttpShareResolver(config.PROJECT_URL, config.UPSTREAM_TIMEOUT_MS);
 const app = buildApp({
   config, logger, generation, designs,
+  shared: token => sharedDesign(pool, store, shares, token),
   verify: createTokenVerifier({ jwksUrl: config.JWKS_URL }),
   healthChecks: { db: async () => (await pool.query('SELECT 1')).rowCount === 1, mongo: store.ping },
 });

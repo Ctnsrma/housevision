@@ -17,6 +17,7 @@ export const configSchema = baseConfigSchema.extend({
   NOTIFICATION_URL: optionalUrl,
   BILLING_URL: optionalUrl,
   AI_URL: optionalUrl,
+  EXPORT_URL: optionalUrl,
   /** Defaults to IDENTITY_URL + /.well-known/jwks.json */
   JWKS_URL: optionalUrl,
   /** Shared rate-limit counters across gateway instances; in-memory when unset. */

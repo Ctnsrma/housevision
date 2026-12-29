@@ -13,3 +13,4 @@ export * from './components';
 export * from './diff';
 export * from './evaluate';
 export * from './rebase';
+export * from './model3d';

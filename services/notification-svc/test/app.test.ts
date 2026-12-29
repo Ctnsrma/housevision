@@ -280,6 +280,19 @@ describe.skipIf(!url)('notification-svc (MongoDB)', () => {
     expect((await inbox(viewer)).items).toHaveLength(2);
   });
 
+  it('tells the requester an export is ready, in the app only by default (FR-EXP-20)', async () => {
+    const owner = await user('Owner'), arch = await user('Arch');
+    const p = await project([[owner, 'owner'], [arch, 'architect']]);
+    await handle(event('export.ready', {
+      exportId: crypto.randomUUID(), projectId: p.projectId, userId: arch.id, format: 'pdf_plan', fileName: 'House-v3-plans.pdf',
+      url: 'https://hv.example/v1/exports/x/file?expires=1&sig=s', expiresAt: '2026-12-29T10:00:00.000Z',
+    }));
+    expect((await inbox(arch)).items[0]).toMatchObject({
+      type: 'export_ready', title: 'Your export is ready', body: 'House-v3-plans.pdf can be downloaded for 7 days.', link: `/projects/${p.projectId}?tab=sharing`,
+    });
+    expect((await inbox(owner)).items).toEqual([]);
+  });
+
   it('keeps the member list right when events arrive out of order, and forgets deleted users', async () => {
     const owner = await user('Owner'), arch = await user('Arch');
     const p = await project([[owner, 'owner']]);

@@ -20,6 +20,7 @@ import { MaterialSuggestions } from '../widgets/MaterialSuggestions';
 import { PlanEditor } from '../widgets/PlanEditor';
 import { ReviewPanel } from '../widgets/ReviewPanel';
 import { VersionHistory } from '../widgets/VersionHistory';
+import { ExportPanel } from '../widgets/ExportPanel';
 
 // three.js is large: load the viewer only when the 3D tab opens.
 const Viewer3D = lazy(() => import('../widgets/Viewer3D'));
@@ -166,7 +167,7 @@ function Workspace({ design: d, project, rights }: { design: Design; project: Pr
       {view === '3d' && (
         <Card>
           <Suspense fallback={<Spinner label="Loading 3D viewer" />}>
-            <Viewer3D layout={layout} />
+            <Viewer3D layout={layout} caption={`${project?.name ?? 'Design'}: the plan as it is now (not a saved version)`} />
           </Suspense>
         </Card>
       )}
@@ -236,6 +237,7 @@ function Workspace({ design: d, project, rights }: { design: Design; project: Pr
               <ReviewPanel project={project} designId={d.id} revision={state.revision} settled={() => session.settled()} members={members} me={me} />
             )}
             <VersionHistory designId={d.id} session={session} layout={layout} rights={rights} level={level} />
+            {project && <ExportPanel projectId={d.projectId} designId={d.id} role={project.myRole} />}
             {project && (
               <CommentsPanel projectId={d.projectId} designId={d.id} layout={layout} level={level} selected={selected} names={names}
                 members={members} me={me} isOwner={project.myRole === 'owner'} canComment={project.state === 'active'} pins={pins} onShow={showThread} />

@@ -15,6 +15,7 @@ import { AdminPage } from '../pages/AdminPage';
 import { AccountPage } from '../pages/AccountPage';
 import { NotificationsPage, UnsubscribePage } from '../pages/NotificationsPage';
 import { BillingPage, SandboxCheckoutPage } from '../pages/BillingPage';
+import { SharedPage } from '../pages/SharedPage';
 
 export function createQueryClient() {
   return new QueryClient({
@@ -51,6 +52,7 @@ export function AppRoutes() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/unsubscribe" element={<UnsubscribePage />} />
+      <Route path="/s/:token" element={<SharedPage />} />
       <Route element={<RequireAuth />}>
         <Route path="/" element={<Navigate to="/projects" replace />} />
         <Route path="/projects" element={<ProjectsPage />} />

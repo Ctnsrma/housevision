@@ -1,4 +1,4 @@
-export type Upstream = 'identity' | 'project' | 'site' | 'design' | 'estimation' | 'collab' | 'admin' | 'notification' | 'billing' | 'ai';
+export type Upstream = 'identity' | 'project' | 'site' | 'design' | 'estimation' | 'collab' | 'admin' | 'notification' | 'billing' | 'ai' | 'export';
 
 /**
  * Path -> owning service (HLD 2). Ordered: the first match wins, so nested project resources
@@ -18,6 +18,8 @@ export const ROUTES: { pattern: RegExp; upstream: Upstream }[] = [
   { pattern: /^\/v1\/notifications(\/|$)/, upstream: 'notification' },
   { pattern: /^\/v1\/billing(\/|$)/, upstream: 'billing' },
   { pattern: /^\/v1\/ai(\/|$)/, upstream: 'ai' },
+  { pattern: /^\/v1\/exports(\/|$)/, upstream: 'export' },
+  { pattern: /^\/v1\/shared\/[^/]+\/design$/, upstream: 'design' }, // the guest view's design (ADR-033)
   { pattern: /^\/v1\/(projects|invitations|share-links|shared)(\/|$)/, upstream: 'project' },
 ];
 
@@ -36,6 +38,8 @@ const PUBLIC = new Set([
 /** Token-in-path public endpoints (guest share view, invitation preview/decline). */
 const PUBLIC_PATTERNS: RegExp[] = [
   /^GET \/v1\/shared\/[\w-]+$/,
+  /^GET \/v1\/shared\/[\w-]+\/design$/,
+  /^GET \/v1\/exports\/[\w-]+\/file$/, // the signed query is the permission (FR-EXP-21)
   /^GET \/v1\/invitations\/[\w-]+$/,
   /^POST \/v1\/invitations\/[\w-]+\/decline$/,
 ];
