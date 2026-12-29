@@ -132,9 +132,22 @@ describe('api-gateway', () => {
       .toBe('ai service is not available');
   });
 
+  it('routes /v1/exports to export-worker; only a signed file download needs no token', async () => {
+    const g = gateway({ EXPORT_URL: upstreamUrl });
+    expect((await g.inject({ method: 'POST', url: '/v1/exports', payload: {} })).statusCode).toBe(401);
+    expect((await g.inject({ url: '/v1/exports/abc' })).statusCode).toBe(401);
+    const r = await g.inject({ method: 'POST', url: '/v1/exports', payload: {}, headers: { authorization: `Bearer ${await token()}` } });
+    expect(r.json()).toMatchObject({ url: '/v1/exports' });
+    expect((await g.inject({ url: '/v1/exports/abc-1/file?expires=1&sig=s' })).json().url).toBe('/v1/exports/abc-1/file?expires=1&sig=s');
+    expect((await gateway().inject({ url: '/v1/exports?projectId=x', headers: { authorization: `Bearer ${await token()}` } })).json().detail)
+      .toBe('export service is not available');
+  });
+
   it('lets guests use share views and invitation preview/decline, but not accept', async () => {
     const g = gateway();
     expect((await g.inject({ url: '/v1/shared/abcDEF_123-x' })).json().url).toBe('/v1/shared/abcDEF_123-x');
+    expect((await gateway({ DESIGN_URL: upstreamUrl }).inject({ url: '/v1/shared/abcDEF_123-x/design' })).json().url).toBe('/v1/shared/abcDEF_123-x/design');
+    expect((await g.inject({ url: '/v1/shared/abcDEF_123-x/other' })).statusCode).toBe(401);
     expect((await g.inject({ url: '/v1/invitations/tok_1' })).statusCode).toBe(200);
     expect((await g.inject({ method: 'POST', url: '/v1/invitations/tok_1/decline' })).statusCode).toBe(200);
     expect((await g.inject({ method: 'POST', url: '/v1/invitations/tok_1/accept' })).statusCode).toBe(401);

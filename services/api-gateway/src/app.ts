@@ -36,7 +36,7 @@ export function buildApp({ config, logger, verify, limiter, healthChecks }: Deps
   });
   const upstreams: Record<Upstream, string | undefined> = {
     identity: config.IDENTITY_URL, project: config.PROJECT_URL, site: config.SITE_URL, design: config.DESIGN_URL, estimation: config.ESTIMATION_URL, collab: config.COLLAB_URL, admin: config.ADMIN_URL,
-    notification: config.NOTIFICATION_URL, billing: config.BILLING_URL, ai: config.AI_URL,
+    notification: config.NOTIFICATION_URL, billing: config.BILLING_URL, ai: config.AI_URL, export: config.EXPORT_URL,
   };
 
   app.register(cors, {
