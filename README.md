@@ -10,6 +10,14 @@ AI-based parametric house design and interactive 3D visualization. Start with `C
 ## Demo
 `docs/reports/CAPSTONE-1-DEMO.md` starts the full stack in Docker and walks through it. Results: `docs/reports/CAPSTONE-1-TEST-REPORT.md`.
 
+## Observability
+Add `--profile observability` to the demo stack's `up` for these, each with its demo port:
+- Prometheus on :19090;
+- Alertmanager on :19093, which sends alerts to Mailpit;
+- Grafana on :13000 with the "HouseVision services" dashboard.
+
+`node tools/trace.mjs <correlationId>` prints every service's log lines for one request, in order. The id is in the `x-correlation-id` response header and in every error body. See ADR-034.
+
 ## Layout
 - `packages/contracts` — event schemas + OpenAPI (write these first)
 - `packages/shared` — logger, config, errors, HTTP app, outbox, idempotent consumer

@@ -7,9 +7,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from typing import Any, Callable
 
 import aio_pika
+
+from .observability import EVENTS_HANDLED, SERVICE, bind_correlation, info
 
 EVENTS_EXCHANGE = "housevision.events"
 DEAD_LETTER_EXCHANGE = "housevision.dlx"
@@ -36,16 +39,25 @@ async def start_consumer(url: str, queue_name: str, bindings: tuple[str, ...], h
             body = json.loads(msg.body)
         except ValueError:
             log.warning("dead-lettering unreadable message %s", msg.message_id)
+            EVENTS_HANDLED.labels(SERVICE, queue_name, "unparsed", "dead").inc()
             await msg.nack(requeue=False)
             return
+        etype = body.get("type") if isinstance(body.get("type"), str) else "unparsed"
+        bind_correlation(body.get("correlationId"))  # NFR-OBS-01: logs of this event carry the id of the request behind it
+        started = time.perf_counter()
         try:
-            await asyncio.to_thread(handle, body)
+            result = await asyncio.to_thread(handle, body)
             await msg.ack()
+            outcome = "duplicate" if result is False else "processed"
+            EVENTS_HANDLED.labels(SERVICE, queue_name, etype, outcome).inc()
+            info(log, "event handled", queue=queue_name, type=etype, outcome=outcome, ms=round((time.perf_counter() - started) * 1000))
         except Exception:
             log.exception("event %s failed (attempt %d)", body.get("id"), attempts)
             if attempts >= max_attempts:
+                EVENTS_HANDLED.labels(SERVICE, queue_name, etype, "dead").inc()
                 await msg.nack(requeue=False)
                 return
+            EVENTS_HANDLED.labels(SERVICE, queue_name, etype, "retry").inc()
             await asyncio.sleep(retry_delay * 2 ** (attempts - 1))
             await ch.default_exchange.publish(
                 aio_pika.Message(msg.body, headers={**(msg.headers or {}), "x-attempts": attempts},

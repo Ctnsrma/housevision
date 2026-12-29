@@ -23,3 +23,15 @@ export async function inTransaction<T>(pool: TxPool, fn: (tx: Queryable) => Prom
     client.release();
   }
 }
+
+/**
+ * Keep a pool's background errors from crashing the service (NFR-REL-01). When the database closes an idle connection
+ * (a restart, a failover), pg emits 'error' on the pool; with no listener Node treats it as an uncaught exception and
+ * the process exits. The pool has already dropped that client and opens a new one for the next query.
+ */
+export function watchPool<P extends { on(event: 'error', listener: (err: Error) => void): unknown }>(
+  pool: P, logger: { warn(obj: object, msg: string): void },
+): P {
+  pool.on('error', err => logger.warn({ err }, 'database connection lost; the pool reconnects on the next query'));
+  return pool;
+}

@@ -42,6 +42,12 @@ Errors:
 | `AI_PROVIDER` | offline |
 | `AI_MODEL` | claude-opus-5-5 |
 | `CONTRACTS_DIR` | the repo's packages/contracts (command and layout schemas) |
+| `METRICS_PORT` | 9464 (`/metrics`, internal only; `off` to disable) |
+
+Observability (ADR-034):
+- **Logs:** JSON lines with `service` and `correlationId`, like the Node services. `x-correlation-id` is read, returned, and passed to project-svc and design-svc.
+- **AI calls:** every call to Claude logs one `ai call` line: kind, the model that answered, outcome, token usage, estimated cost in millionths of a dollar, latency and the request id. It never logs the prompt, the answer or the user (NFR-OBS-07).
+- **Metrics:** `hv_ai_calls_total`, `hv_ai_tokens_total`, `hv_ai_cost_usd_micros_total` and `hv_ai_call_duration_seconds`, plus the same HTTP and event series as the Node services.
 
 On start-up it runs `migrations/`. If the knowledge base is empty, it loads `seed/kb.json`: three **SAMPLE (placeholder)** documents to replace with real bylaws.
 

@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { decodeJwt } from 'jose';
+import { generateKeyPairSync } from 'node:crypto';
+import { decodeJwt, decodeProtectedHeader } from 'jose';
 import { createLogger, runMigrations, validateEventLike } from './helpers.js';
 import { buildApp } from '../src/app.js';
 import { readConfig } from '../src/config.js';
@@ -66,7 +67,18 @@ describe.skipIf(!url)('identity-svc (PostgreSQL)', () => {
 
   it('serves JWKS', async () => {
     const r = await app.inject({ url: '/.well-known/jwks.json' });
-    expect(r.json().keys[0]).toMatchObject({ kty: 'OKP', crv: 'Ed25519', alg: 'EdDSA', kid: 'test' });
+    expect(r.json().keys[0]).toMatchObject({ kty: 'OKP', crv: 'Ed25519', alg: 'EdDSA', kid: expect.stringMatching(/^test-[0-9a-f]{8}$/) });
+  });
+
+  it('a throwaway key gets a key id of its own, so verifiers holding the last one fetch the new one; a configured key keeps its id', async () => {
+    const a = await createSigner({ keyId: 'identity-1', ttlSec: 60 }), b = await createSigner({ keyId: 'identity-1', ttlSec: 60 });
+    const kidA = a.jwks().keys[0].kid!, kidB = b.jwks().keys[0].kid!;
+    expect(kidA).not.toBe(kidB);
+    const token = await a.sign({ userId: crypto.randomUUID(), sessionId: 's', roles: ['user'], accountType: 'homeowner', emailVerified: true });
+    expect(decodeProtectedHeader(token).kid).toBe(kidA);
+    const { privateKey } = generateKeyPairSync('ed25519');
+    const fixed = await createSigner({ keyId: 'identity-1', ttlSec: 60, privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() });
+    expect(fixed.jwks().keys[0].kid).toBe('identity-1');
   });
 
   describe('registration (FR-IDN-01..08)', () => {

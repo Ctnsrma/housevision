@@ -13,6 +13,8 @@ Cross-cutting helpers every Node service uses. See ADR-006.
 | `membership` | `createHttpMembershipClient(projectUrl)` calls project-svc `/membership` with the caller's token (fails closed with 503); `authorize(m, {roles, writable})` applies ROLES.md roles and project-state overrides | ROLES.md Matrix 1, 3 |
 | `membership-replica` | `createMembershipAccess(pool, http)`: `read` answers views from the service's own copy (`MEMBERSHIP_REPLICA_DDL`, fed by `applyMembershipEvent` for `MEMBERSHIP_EVENTS`), `get` asks project-svc for changes | ADR-030 |
 | `amqp-consumer` | `startAmqpConsumer`: durable queue with retries and `<queue>.dead`, or `broadcast: true` for a private per-instance queue (every instance hears every message) | ADR-001, ADR-015 |
+| `metrics` | Prometheus registry (`prom-client`): `hv_http_*` per route template, `hv_events_handled_total` and `hv_event_handling_duration_seconds` from `startAmqpConsumer`, `hv_outbox_pending` from `OutboxRelay`, `hv_errors_total`; `captureError(logger, err, where)` logs the stack with a `fingerprint`; `startMetricsServer(port)` | NFR-OBS-02, 06, ADR-034 |
+| `http` | `createHttpApp`: correlation id, RFC 7807 errors, a log line and metrics per request, `/livez` and `/healthz`. `startHttpApp` also serves `/metrics` on `METRICS_PORT` (default 9464, `off` to disable), never on the public port | NFR-OBS-01, 02, 04 |
 | `ids` | `stableUuid(...parts)`: a deterministic v5-shaped id, so retried work rewrites instead of duplicating | ADR-014 |
 
 ```ts

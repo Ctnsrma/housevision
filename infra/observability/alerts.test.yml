@@ -1,0 +1,118 @@
+# promtool test rules alerts.test.yml (tools/check-observability.sh). Each case feeds made-up series and says which
+# alerts must fire, and when.
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+
+tests:
+  # 3 errors in every 63 requests (4.8%) on design-svc; 1 in 101 (1%) on project-svc.
+  - interval: 1m
+    input_series:
+      - series: 'hv_http_requests_total{service="design-svc",status="200"}'
+        values: '0+60x30'
+      - series: 'hv_http_requests_total{service="design-svc",status="500"}'
+        values: '0+3x30'
+      - series: 'hv_http_requests_total{service="project-svc",status="200"}'
+        values: '0+100x30'
+      - series: 'hv_http_requests_total{service="project-svc",status="503"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 4m      # not yet: the condition must hold for 5 minutes
+        alertname: HighErrorRate
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels: { service: design-svc, severity: page }
+            exp_annotations:
+              summary: 'design-svc: 4.762% of requests fail'
+              description: Server errors above 2% for 5 minutes (NFR-OBS-05). Search the logs for "unexpected error" and group by fingerprint.
+
+  # Too little traffic to judge: 1 failure in 2 requests over 5 minutes does not page.
+  - interval: 1m
+    input_series:
+      - series: 'hv_http_requests_total{service="billing-svc",status="500"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'hv_http_requests_total{service="billing-svc",status="200"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  # Reads: every request in the 0.5-1 s bucket on site-svc; health checks slow too but ignored.
+  - interval: 1m
+    input_series:
+      - series: 'hv_http_request_duration_seconds_bucket{service="site-svc",method="GET",route="/v1/projects/:id/site",le="0.25"}'
+        values: '0+0x30'
+      - series: 'hv_http_request_duration_seconds_bucket{service="site-svc",method="GET",route="/v1/projects/:id/site",le="1"}'
+        values: '0+10x30'
+      - series: 'hv_http_request_duration_seconds_bucket{service="site-svc",method="GET",route="/v1/projects/:id/site",le="+Inf"}'
+        values: '0+10x30'
+      - series: 'hv_http_request_duration_seconds_bucket{service="ai-svc",method="GET",route="/healthz",le="1"}'
+        values: '0+0x30'
+      - series: 'hv_http_request_duration_seconds_bucket{service="ai-svc",method="GET",route="/healthz",le="+Inf"}'
+        values: '0+10x30'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: ReadLatencyHigh
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ReadLatencyHigh
+        exp_alerts:
+          - exp_labels: { service: site-svc, severity: warn }
+            exp_annotations:
+              summary: 'site-svc: read p95 is 962.5ms'
+              description: p95 latency of reads above 300 ms for 10 minutes (NFR-PERF-01, NFR-OBS-05).
+
+  # A generation queue that keeps growing pages after 15 minutes; one that grows then drains does not.
+  - interval: 1m
+    input_series:
+      - series: 'rabbitmq_detailed_queue_messages_ready{queue="generation-worker.jobs"}'
+        values: '0+2x40'
+      - series: 'rabbitmq_detailed_queue_messages_ready{queue="notification-svc.events"}'
+        values: '0+5x10 50-5x10 0+0x20'
+      - series: 'rabbitmq_detailed_queue_messages_ready{queue="export-worker.events.dead"}'
+        values: '0 0 0 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: QueueGrowing
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: QueueGrowing
+        exp_alerts:
+          - exp_labels: { queue: generation-worker.jobs, severity: page }
+            exp_annotations:
+              summary: 'Queue generation-worker.jobs has grown for 15 minutes (0.03333333333333333 more each second)'
+              description: Consumers are not keeping up or are down (NFR-OBS-05). Check the consumer's service and its logs.
+      - eval_time: 6m
+        alertname: DeadLetters
+        exp_alerts:
+          - exp_labels: { queue: export-worker.events.dead, severity: warn }
+            exp_annotations:
+              summary: '1 dead-lettered message(s) in export-worker.events.dead'
+              description: Messages that failed every retry (logged as "event handling failed" with a fingerprint). Fix the cause, then move them back.
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="services",target="export-worker",instance="export-worker:9464"}'
+        values: '1 1 0 0 0 0 0'
+      - series: 'hv_outbox_pending{service="design-svc"}'
+        values: '0 50 150 150 150 150 150 150 150 150 150 150 150 150'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: { job: services, target: export-worker, instance: 'export-worker:9464', severity: page }
+            exp_annotations:
+              summary: export-worker is not answering metrics scrapes
+              description: The service or its container is down (NFR-OBS-04). Check /healthz and the container logs.
+      - eval_time: 13m
+        alertname: OutboxBacklog
+        exp_alerts:
+          - exp_labels: { service: design-svc, severity: warn }
+            exp_annotations:
+              summary: 'design-svc: 150 events waiting in the outbox'
+              description: The outbox relay is not publishing (broker down or the relay stuck); side effects are delayed.

@@ -19,7 +19,7 @@ jobs:
         image: rabbitmq:3
         ports: ["5672:5672"]
         options: >-
-          --health-cmd "rabbitmq-diagnostics -q ping" --health-interval 10s --health-timeout 10s --health-retries 10
+          --health-cmd "test -s /var/lib/rabbitmq/.erlang.cookie && rabbitmq-diagnostics -q ping" --health-interval 10s --health-timeout 10s --health-retries 10
       redis:
         image: redis:7
         ports: ["6379:6379"]
@@ -59,6 +59,13 @@ jobs:
         run: |
           curl -fsS http://localhost:18080/ | grep -q '<div id="root">'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/v1/projects)" = 401
+      - name: Metrics on the internal port, not through the gateway (ADR-034)
+        run: |
+          $STACK exec -T api-gateway wget -qO- http://localhost:9464/metrics | grep -q 'hv_http_requests_total{service="api-gateway"'
+          $STACK exec -T ai-svc python -c "import urllib.request as u; assert b'hv_http_requests_total' in u.urlopen('http://localhost:9464/metrics').read()"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:14000/metrics)" = 404   # the gateway has no such route
+      - name: Alert rules, their unit tests, Alertmanager and dashboard config
+        run: bash tools/check-observability.sh
       - if: failure()
         run: $STACK ps -a; $STACK logs --tail 50
 
