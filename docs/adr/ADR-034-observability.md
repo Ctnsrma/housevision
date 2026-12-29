@@ -121,6 +121,19 @@ Prometheus rules in `infra/observability/alerts.yml`, with thresholds from the N
 - **The stack is a compose profile, `observability`.** It runs Prometheus with 7 days of retention, Alertmanager and Grafana. The ports are bound to localhost, and Grafana is read-only for anonymous local viewers.
 - `tools/check-observability.sh` validates the config, runs the alert tests and checks Alertmanager and the dashboard, using the tools inside the images. It runs in `test-all.sh` and in CI. CI also checks that the metrics answer on the internal port and that the gateway returns 404 for `/metrics`.
 
+### Found while checking it in the running stack
+Watching the stack with these tools showed four existing faults, fixed here:
+- **A database restart took six services down for good.**
+  - pg emits `error` on its pool when the database closes an idle connection. With no listener, Node exits.
+  - Compose had no restart policy, so nothing brought them back.
+  - Fix: every pool now goes through `watchPool` (log it, reconnect on the next query); app services have `restart: unless-stopped`; an unhandled rejection exits after logging, as Node's default does, rather than carrying on in an unknown state.
+- **Restarting identity-svc logged everyone out for up to 10 minutes.**
+  - Without `JWT_PRIVATE_KEY` it makes a new key at every start, but kept the fixed key id `identity-1`.
+  - Verifiers held the old key under that id and rejected every new token until their cache expired.
+  - Fix: a throwaway key now gets a key id of its own, so verifiers see an unknown id and fetch the new key. A configured key keeps its id.
+- **Restarting the gateway broke the web app until nginx was restarted.** nginx resolved `api-gateway` once, at start-up, and kept the old address. Fix: it now asks Docker's DNS again every 10 seconds.
+- **RabbitMQ could fail to start for good.** Its health check runs as root. Run before the broker's first boot finished, it created a root-owned Erlang cookie that the broker could not read. Fix: the check waits for the broker's own cookie.
+
 ## Consequences
 - A service added later gets metrics, health and error capture from the shared package, with nothing to write.
 - Seeing one request across services means reading logs, not a trace UI. The tool makes that one command, but there are no flame graphs.
