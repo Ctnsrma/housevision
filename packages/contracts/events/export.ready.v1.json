@@ -6,7 +6,10 @@
   "additionalProperties": false,
   "required": [
     "exportId",
-    "url"
+    "url",
+    "projectId",
+    "userId",
+    "format"
   ],
   "properties": {
     "exportId": {
@@ -20,6 +23,31 @@
     "expiresAt": {
       "type": "string",
       "format": "date-time"
+    },
+    "projectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "userId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Who asked for it; the only one notified"
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "pdf_plan",
+        "svg_plan",
+        "pdf_report",
+        "xlsx",
+        "dxf",
+        "gltf",
+        "json"
+      ]
+    },
+    "fileName": {
+      "type": "string",
+      "maxLength": 200
     }
   }
 }

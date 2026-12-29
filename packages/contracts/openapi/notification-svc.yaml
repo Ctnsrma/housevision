@@ -139,7 +139,7 @@ components:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
   schemas:
     Type:
-      enum: [mention, reply, review_requested, review_outcome, designs_ready, generation_failed, project_archived, project_deleted, access_paused, billing]
+      enum: [mention, reply, review_requested, review_outcome, designs_ready, generation_failed, project_archived, project_deleted, access_paused, billing, export_ready]
     EmailMode:
       description: instant = one email each (at most EMAILS_PER_HOUR an hour, the rest go to the digest); digest = in the daily email
       enum: [instant, digest, 'off']

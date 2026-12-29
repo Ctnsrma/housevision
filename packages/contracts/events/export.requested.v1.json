@@ -6,11 +6,16 @@
   "additionalProperties": false,
   "required": [
     "exportId",
+    "projectId",
     "versionId",
     "format"
   ],
   "properties": {
     "exportId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "projectId": {
       "type": "string",
       "format": "uuid"
     },
@@ -21,10 +26,13 @@
     "format": {
       "type": "string",
       "enum": [
-        "svg",
-        "pdf",
+        "pdf_plan",
+        "svg_plan",
+        "pdf_report",
+        "xlsx",
+        "dxf",
         "gltf",
-        "report_pdf"
+        "json"
       ]
     }
   }
