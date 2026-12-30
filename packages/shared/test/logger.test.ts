@@ -26,6 +26,22 @@ describe('logger', () => {
     expect(lines[0].body.phone).toBe('***3210');
     expect(lines[0].msg).toBe('login by c***@example.com');
   });
+  it('logs errors with their type, masked message and own fields', () => {
+    const { lines, destination } = capture();
+    const log = createLogger({ service: 's', destination });
+    class ProblemError extends Error { constructor(m: string, public status: number, public apiKey: string) { super(m); } }
+    log.warn({ err: new ProblemError('no account for ann@example.com', 404, 'k-1') }, 'failed');
+    expect(lines[0].err).toMatchObject({ type: 'ProblemError', message: 'no account for a***@example.com', status: 404, apiKey: '[REDACTED]' });
+    expect(lines[0].err.stack).toContain('no account for a***@example.com');
+    expect(lines[0].err).not.toHaveProperty('name'); // only when it says more than the type
+  });
+  it('logs a DOMException, such as a fetch timeout, without throwing (ADR-035)', () => {
+    // Its name, message and code are enumerable getters that throw on anything but a real instance.
+    const { lines, destination } = capture();
+    const log = createLogger({ service: 's', destination });
+    expect(() => log.warn({ err: new DOMException('The operation was aborted due to timeout', 'TimeoutError') }, 'timed out')).not.toThrow();
+    expect(lines[0].err).toMatchObject({ type: 'DOMException', name: 'TimeoutError', message: 'The operation was aborted due to timeout' });
+  });
 });
 
 describe('sanitize/mask', () => {

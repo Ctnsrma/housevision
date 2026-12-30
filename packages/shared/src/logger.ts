@@ -20,14 +20,21 @@ export function sanitize(value: unknown, depth = 0): unknown {
   if (depth > 8) return '[DEPTH]';
   if (typeof value === 'string') return maskString(value);
   if (Array.isArray(value)) return value.map(v => sanitize(v, depth + 1));
-  if (value instanceof Error) {
-    // Stay an instance of the same class: pino's error serializer, which runs after this, names the type from it.
-    const copy = Object.create(Object.getPrototypeOf(value)) as Error;
+  if (value instanceof Error || (typeof DOMException !== 'undefined' && value instanceof DOMException)) {
+    // A plain Error, never an object built on the original's prototype: DOMException (a fetch timeout) has getters that
+    // throw on anything but a real instance, and pino's serializer reads every enumerable property (ADR-035). The
+    // original's constructor goes along as an own property, because the serializer names the type from it.
+    const e = value as Error;
+    const copy = new Error(maskString(e.message));
+    const hidden = (v: unknown) => ({ value: v, enumerable: false, writable: true, configurable: true });
     Object.defineProperties(copy, {
-      message: { value: maskString(value.message), enumerable: false, writable: true, configurable: true },
-      stack: { value: value.stack === undefined ? undefined : maskString(value.stack), enumerable: false, writable: true, configurable: true },
+      // Shown when it says more than the type, as a DOMException's does (TimeoutError, AbortError).
+      name: { ...hidden(e.name), enumerable: e.name !== e.constructor?.name && e.name !== 'Error' },
+      constructor: hidden(e.constructor),
+      stack: hidden(e.stack === undefined ? undefined : maskString(e.stack)),
     });
-    if (value.cause !== undefined) copy.cause = sanitize(value.cause, depth + 1);
+    for (const [k, v] of Object.entries(e)) (copy as unknown as Record<string, unknown>)[k] = SECRET_KEY.test(k) ? '[REDACTED]' : sanitize(v, depth + 1);
+    if (e.cause !== undefined) copy.cause = sanitize(e.cause, depth + 1);
     return copy;
   }
   if (value && typeof value === 'object') {
