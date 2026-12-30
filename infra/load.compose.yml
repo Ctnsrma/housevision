@@ -1,0 +1,22 @@
+# Load tests only (ADR-035): more instances of the services that ran out of CPU, as the deployment would scale them
+# (HLD 7). Their read models are safe with several consumers: each update applies only when it is newer (event time or
+# version), and one instance already handles 10 messages at once. Host ports are dropped because replicas cannot
+# share one. Traffic comes in through the web app's nginx, which balances over every address Docker's DNS returns, and
+# services reach each other by name.
+#   docker compose ... -f infra/docker-compose.yml -f infra/load.compose.yml ...
+services:
+  api-gateway:
+    ports: !reset []
+    deploy: { replicas: "${HV_GATEWAY_REPLICAS:-2}" }
+  design-svc:
+    ports: !reset []
+    deploy: { replicas: "${HV_DESIGN_REPLICAS:-3}" }
+  estimation-svc:
+    ports: !reset []
+    deploy: { replicas: "${HV_ESTIMATION_REPLICAS:-2}" }
+  site-svc:
+    ports: !reset []
+    deploy: { replicas: "${HV_SITE_REPLICAS:-2}" }
+  prometheus:
+    command: [--config.file=/etc/prometheus/prometheus.load.yml, --storage.tsdb.retention.time=7d, --web.enable-lifecycle]
+    volumes: [./observability/prometheus.load.yml:/etc/prometheus/prometheus.load.yml:ro]

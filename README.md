@@ -18,6 +18,9 @@ Add `--profile observability` to the demo stack's `up` for these, each with its 
 
 `node tools/trace.mjs <correlationId>` prints every service's log lines for one request, in order. The id is in the `x-correlation-id` response header and in every error body. See ADR-034.
 
+## Load tests
+k6 scripts in `tests/load` check the performance and scale targets against the demo stack: 1,000 users for 15 minutes, 200 generation runs at once, and 20 editors on one design. See `tests/load/README.md` and ADR-035.
+
 ## Layout
 - `packages/contracts` — event schemas + OpenAPI (write these first)
 - `packages/shared` — logger, config, errors, HTTP app, outbox, idempotent consumer

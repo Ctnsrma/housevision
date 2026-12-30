@@ -9,7 +9,7 @@ export MSYS_NO_PATHCONV=1
 PROM=prom/prometheus:v3.5.0
 AM=prom/alertmanager:v0.28.1
 # promtool resolves rule_files relative to the config, so mount the folder where prometheus.yml expects alerts.yml.
-docker run --rm -v "$dir:/etc/prometheus:ro" --entrypoint promtool "$PROM" check config /etc/prometheus/prometheus.yml
+docker run --rm -v "$dir:/etc/prometheus:ro" --entrypoint promtool "$PROM" check config /etc/prometheus/prometheus.yml /etc/prometheus/prometheus.load.yml
 docker run --rm -v "$dir:/w:ro" -w /w --entrypoint promtool "$PROM" test rules alerts.test.yml
 docker run --rm -v "$dir:/w:ro" --entrypoint amtool "$AM" check-config /w/alertmanager.yml
 node -e "const d=JSON.parse(require('fs').readFileSync('grafana/dashboards/housevision.json','utf8')); if(!d.panels?.length) process.exit(1); console.log('dashboard: '+d.panels.length+' panels')"

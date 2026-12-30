@@ -1,0 +1,32 @@
+# Prometheus for load-test runs (ADR-035, infra/load.compose.yml). The same as prometheus.yml, except that services are
+# found through Docker's DNS, so every replica is its own target. A scrape by name would reach a different replica each
+# time and mix up their counters. Not for normal use: a stopped container drops out of DNS, so ServiceDown cannot fire.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files: [/etc/prometheus/alerts.yml]
+
+alerting:
+  alertmanagers:
+    - static_configs: [{ targets: ['alertmanager:9093'] }]
+
+scrape_configs:
+  - job_name: services
+    dns_sd_configs:
+      - type: A
+        port: 9464
+        refresh_interval: 15s
+        names: [identity-svc, project-svc, site-svc, design-svc, estimation-svc, collab-svc, admin-bff, generation-worker,
+                api-gateway, realtime-gateway, notification-svc, billing-svc, ai-svc, export-worker]
+    relabel_configs:
+      - source_labels: [__meta_dns_name]
+        target_label: target
+
+  - job_name: rabbitmq
+    metrics_path: /metrics/detailed
+    params: { family: [queue_coarse_metrics] }
+    static_configs: [{ targets: ['rabbitmq:15692'] }]
+
+  - job_name: prometheus
+    static_configs: [{ targets: ['localhost:9090'] }]

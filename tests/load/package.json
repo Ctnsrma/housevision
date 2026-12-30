@@ -1,0 +1,19 @@
+{
+  "name": "@housevision/load-tests",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "k6 load tests against the Compose demo stack (ADR-035): launch traffic, a generation burst, a 20-editor room.",
+  "scripts": {
+    "test": "vitest run",
+    "seed:accounts": "node seed.mjs accounts",
+    "seed:sessions": "node seed.mjs sessions",
+    "launch": "bash run.sh launch",
+    "generation": "bash run.sh generation",
+    "editors": "bash run.sh editors"
+  },
+  "devDependencies": {
+    "@housevision/contracts": "*",
+    "vitest": "^5.1.2"
+  }
+}

@@ -33,4 +33,9 @@ export default tseslint.config(
     files: ['**/test/**', '**/eval/**', 'tests/**', 'tools/**', '**/cli/**'],
     rules: { 'no-console': 'off', '@typescript-eslint/no-explicit-any': 'off' },
   },
+  {
+    // k6 scripts run in k6's own runtime, not Node (ADR-035).
+    files: ['tests/load/*.js'],
+    languageOptions: { globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly', open: 'readonly' } },
+  },
 );

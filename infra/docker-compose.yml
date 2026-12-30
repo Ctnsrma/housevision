@@ -14,7 +14,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
   mongo:
-    healthcheck: { test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"], interval: 3s, timeout: 10s, retries: 30 }
+    healthcheck: { test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"], start_period: 90s, start_interval: 2s, interval: 30s, timeout: 10s, retries: 3 }
     image: mongo:7
     ports: ["${HV_MONGO_PORT:-27017}:27017"]
     volumes: [mongodata:/data/db]
@@ -23,9 +23,11 @@ services:
     image: redis:7
     ports: ["${HV_REDIS_PORT:-6379}:6379"]
   rabbitmq:
+    # This check and Mongo's start a whole runtime each time (Erlang, mongosh), up to 4 cores for a moment. Every 3 s that
+    # took more CPU than the broker under load (ADR-035), so they probe quickly only while starting.
     # The check runs as root. Run before the broker has written its Erlang cookie, the CLI would create one owned by root
     # that the broker (user rabbitmq) can then never read: wait for the broker's own cookie first.
-    healthcheck: { test: ["CMD-SHELL", "test -s /var/lib/rabbitmq/.erlang.cookie && rabbitmq-diagnostics -q check_port_connectivity"], interval: 3s, timeout: 10s, retries: 30 }
+    healthcheck: { test: ["CMD-SHELL", "test -s /var/lib/rabbitmq/.erlang.cookie && rabbitmq-diagnostics -q check_port_connectivity"], start_period: 90s, start_interval: 2s, interval: 30s, timeout: 10s, retries: 3 }
     image: rabbitmq:3-management
     environment: { RABBITMQ_DEFAULT_USER: hv, RABBITMQ_DEFAULT_PASS: hv_dev_only }
     ports: ["${HV_AMQP_PORT:-5672}:5672", "${HV_AMQP_UI_PORT:-15672}:15672"]
@@ -184,6 +186,10 @@ services:
       EXPORT_URL: http://export-worker:4013
       UPSTREAM_TIMEOUT_MS: 90000   # AI answers from Claude can take tens of seconds
       REDIS_URL: redis://redis:6379
+      # NFR-SEC-09 limits. Raised only by infra/load.env: one load generator is one IP, and its simulated users share accounts.
+      RATE_API_PER_USER_PER_MIN: ${HV_RATE_API_PER_USER_PER_MIN:-100}
+      RATE_AUTH_PER_IP_PER_MIN: ${HV_RATE_AUTH_PER_IP_PER_MIN:-20}
+      RATE_LOGIN_PER_ACCOUNT_PER_MIN: ${HV_RATE_LOGIN_PER_ACCOUNT_PER_MIN:-5}
       CORS_ORIGINS: http://localhost:5173
     ports: ["${HV_GATEWAY_PORT:-4000}:4000"]
     depends_on:
@@ -210,6 +216,7 @@ services:
       JWKS_URL: http://identity-svc:4001/.well-known/jwks.json
       PROJECT_URL: http://project-svc:4002
       DESIGN_URL: http://design-svc:4004
+      MAX_CONNECTIONS_PER_USER: ${HV_RT_MAX_CONNECTIONS_PER_USER:-10}
     ports: ["${HV_REALTIME_PORT:-4009}:4009"]
     depends_on:
       redis: { condition: service_healthy }
