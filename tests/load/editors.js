@@ -60,8 +60,9 @@ export default function () {
     }
   };
 
-  // Keep the socket's sign-in fresh: the gateway closes a socket whose access token has run out.
-  const reauth = setInterval(() => ws.send(JSON.stringify({ type: 'auth', token: me.token() })), 120_000);
+  // Keep the socket's sign-in fresh: the gateway closes a socket whose access token has run out (4401). Each re-auth
+  // sends a token good for longer than the interval, refreshing first when needed.
+  const reauth = setInterval(() => ws.send(JSON.stringify({ type: 'auth', token: me.token(150_000) })), 120_000);
 
   const edit = () => {
     if (Date.now() - started > DURATION_S * 1000) { clearInterval(reauth); ws.close(); return; }

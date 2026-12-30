@@ -15,8 +15,9 @@ export function session(s) {
   let refreshToken = s.refreshToken, accessToken = null, until = 0;
   return {
     account: seed.accounts[s.a],
-    token() {
-      if (Date.now() < until) return accessToken;
+    /** An access token valid for at least minValidMs more (beyond the minute of margin). */
+    token(minValidMs = 0) {
+      if (Date.now() + minValidMs < until) return accessToken;
       const r = http.post(`${BASE}/v1/auth/refresh`, JSON.stringify({ refreshToken }),
         { headers: { 'content-type': 'application/json' }, tags: { kind: 'auth', name: 'POST /v1/auth/refresh' } });
       if (r.status !== 200) throw new Error(`refresh failed: ${r.status} ${r.body}`);

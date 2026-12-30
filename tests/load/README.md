@@ -16,7 +16,7 @@ You need Docker and Node 22. k6 runs from the `grafana/k6` image on the stack's 
 
 ```bash
 # 1. The demo stack, with the rate limits raised (every simulated user comes from one IP and shares 70 accounts), and
-#    with 2 api-gateway, 3 design-svc (infra/load.compose.yml; HV_GATEWAY_REPLICAS, HV_DESIGN_REPLICAS) and 2 estimation-svc (HV_ESTIMATION_REPLICAS).
+#    with 2 api-gateway, 3 design-svc, 2 estimation-svc and 2 site-svc instances (infra/load.compose.yml; HV_*_REPLICAS).
 docker compose -p housevision-demo --env-file infra/demo.env --env-file infra/load.env \
   -f infra/docker-compose.yml -f infra/load.compose.yml --profile services --profile observability up -d --wait
 
@@ -37,7 +37,7 @@ k6 prints the summary and exits non-zero when a threshold fails. The summary is 
 
 `infra/load.env` only exists for these runs. It raises the gateway's per-user, per-IP and per-account login limits and the realtime connections per user. Never use it in a deployment. Without it, the gateway rate-limits the test after the first few hundred requests.
 
-`infra/load.compose.yml` runs more instances of the three services that hit one core's limit, as a deployment scales them out (HLD 7). With one instance each, the laptop stack tops out at about 650 requests a second. The overlay drops those services' host ports, because replicas cannot share them, and points Prometheus at `prometheus.load.yml`, which scrapes each replica separately. To go back to the normal stack, run `up` again without the overlay and without `infra/load.env`.
+`infra/load.compose.yml` runs more instances of the services that hit one core's limit, as a deployment scales them out (HLD 7). With one instance each, the laptop stack tops out at about 650 requests a second. The overlay drops those services' host ports, because replicas cannot share them, and points Prometheus at `prometheus.load.yml`, which scrapes each replica separately. To go back to the normal stack, run `up` again without the overlay and without `infra/load.env`.
 
 `seed.mjs` settings, from the environment: `BASE` (http://localhost:18080), `MAIL` (Mailpit, http://localhost:18025), `ACCOUNTS` (70), `SESSIONS` (1000), `EDITOR_SESSIONS` (20), `CONCURRENCY` (8). `run.sh` settings: `NETWORK` (housevision-demo_default), `BASE` (http://web:8080), `K6_IMAGE`.
 
