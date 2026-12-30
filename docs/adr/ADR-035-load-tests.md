@@ -34,16 +34,33 @@ The runs used one laptop for everything: an Intel i7-12650H (16 threads) with 16
 | 2. After the nginx keepalive fix | 1.36 s / 2.03 s | 2.07 s | 0 | 651 req/s |
 | 3. + 2 api-gateway, 3 design-svc | 1.52 s / 2.49 s | 155 ms | 0 | 797 req/s |
 | 4. + 2 estimation-svc | **383 ms** / 740 ms | 436 ms | 0 | 859 req/s |
+| 5. + 2 site-svc, logger fix | 435 ms / 647 ms | 496 ms | 0 | 833 req/s |
 | Target | 300 ms / 1 s | 500 ms | < 1 % | |
 
-On this laptop, run 4 meets every launch target except read p95, which is 383 ms against 300 ms. At that point every replica was at its one-core limit and Postgres was at about 1.9 cores, with the machine nearly out of CPU. A run with 3 gateways was voided twice when the laptop suspended in the middle; after the second, Docker Desktop stopped starting and stopping containers.
+On this laptop, runs 4 and 5 meet every launch target except read p95, which is 383–435 ms against 300 ms. At that point every replica was at its one-core limit and Postgres was at about 1.9 cores, with the machine out of CPU. Adding another instance (run 5) only moved CPU between containers, so the laptop's limit is about 850 requests a second. Three more launch runs were voided because the laptop suspended in the middle: two with 3 gateways, and one after which Docker Desktop stopped starting and stopping containers until it was restarted.
 
-Generation and editors were checked only at a small size so far (6 runs in 8 s; 3 editors with change delivery p95 52 ms). The full-size runs (200 jobs, 20 editors) are still to do.
+| Generation, 200 runs requested at the same moment | Queued | Rejected | Finished | Request to designs p95 |
+|---|---|---|---|---|
+| A. Overlay without site-svc | 197 | 3 × 500 (logger bug, below) | 197 | 89 s |
+| B. After the logger fix | 194 | 6 × 503 (site-svc timeout) | 194 | 91 s |
+| C. + 2 site-svc | **200** | **0** | **200** | 129 s |
+| Target | all | 0 | all | 60 s |
+
+Run C meets NFR-SCAL-03: every run was queued and finished. It misses NFR-PERF-07 on this machine for want of cores, not because anything failed. The worker spread over up to 9.8 cores, about 6.4 CPU-seconds per run, so finishing 200 runs within 60 s needs about 21 cores. The deployment scales generation-worker on queue depth (HLD 7). In run B, 71 runs could not get the cost model from estimation-svc within the 2 s upstream timeout (HLD 4). They were not refused: as designed, they scored budget by wall length instead. With 2 site-svc instances (estimation reads from site-svc), that number fell to 4.
+
+| Editors, 20 on one design for 7 min | Edits applied | Conflicts | Changes delivered | Change to other editors p95 / p99 | Edit p95 |
+|---|---|---|---|---|---|
+| Result | 2,074 | 14 | 39,406 (19 per edit) | **42 ms** / 93 ms | 42 ms |
+| Target | | | | 500 ms | 500 ms |
+
+NFR-SCAL-04 and NFR-PERF-08 are met with a wide margin.
 
 ### Found and fixed on the way
 - **nginx opened a new upstream connection per request.** The `proxy_pass $variable` from ADR-034 (re-resolving the gateway's address) disables upstream keepalive. At about 400 req/s the gateway's listen queue overflowed (187,233 drops) and nginx used about 27k ephemeral ports. Most requests then waited out a 1 s SYN retry: the gateway measured p95 90 ms while k6 saw 3.2 s. Fix: an `upstream` block with `server … resolve` (open source since nginx 1.27.3), `keepalive 128` and a 30 s idle timeout, which stays below Fastify's 72 s. The re-resolution is kept. After it there were 0 overflows and 36 sockets in TIME_WAIT.
 - **RabbitMQ's and MongoDB's health checks took up to 4 cores.** Every 3 s, `rabbitmq-diagnostics` boots an Erlang VM and `mongosh` a Node runtime. The idle broker swung between 0.6 % and 395 % CPU. They now use `start_interval: 2s` while starting and `interval: 30s` after that.
-- **One Node process per service caps it at roughly one core.** design-svc had a busy event loop (its `/healthz` took 240 ms against 16 ms for `/livez`), and profiling showed no single hotspot: driver I/O, JSON, BSON, fetch and GC. The architecture's answer is more instances (HLD 7). `infra/load.compose.yml` adds replicas for the load runs, and `prometheus.load.yml` scrapes each replica separately through DNS discovery. Their read models are safe with several consumers: updates apply only when newer, by event time or version.
+- **Logging a DOMException turned a warning into a 500.** ADR-034 made the shared logger copy errors onto their own prototype, to keep the type name. A fetch timeout (`AbortSignal.timeout`) throws a DOMException, and its `name`, `message` and `code` are enumerable getters that throw on anything but a real instance. pino's serializer reads them all. So design-svc's "estimation service not available" warning threw, and the request it was meant to protect failed. The copy is now a plain Error, with the original's name and constructor as own properties. It also keeps the error's own fields, such as a status, which the old copy dropped. A test covers it.
+- **The editors script let its socket token expire after 5 minutes.** Re-auth sent the cached token, which could have seconds left. It now sends one that is good for longer than the re-auth interval.
+- **One Node process per service caps it at roughly one core.** design-svc had a busy event loop (its `/healthz` took 240 ms against 16 ms for `/livez`), and profiling showed no single hotspot: driver I/O, JSON, BSON, fetch and GC. The architecture's answer is more instances (HLD 7). `infra/load.compose.yml` adds replicas for the load runs (2 api-gateway, 3 design-svc, 2 estimation-svc, 2 site-svc), and `prometheus.load.yml` scrapes each replica separately through DNS discovery. Their read models are safe with several consumers: updates apply only when newer, by event time or version.
 
 Not fixed, for later: estimation context fans out to 4 HTTP calls per request (undici `fetch` was 20 % of its CPU). A per-request cache of the design and requirement would cut that.
 
