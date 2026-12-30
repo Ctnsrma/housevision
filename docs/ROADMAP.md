@@ -42,7 +42,7 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 - [x] export-worker: drawing (SVG/PDF), model (glTF), report (PDF), share links (ADR-033; also DXF, spreadsheet, JSON, PNG in the browser, guest view)
 - Hardening:
   - [x] Observability: metrics, alerts, dashboard, correlation-id tracing, error fingerprints, AI call records (ADR-034; OpenTelemetry and browser error collection not built yet)
-  - [ ] Load tests
+  - [ ] Load tests: k6 launch (1,000 users), generation burst (200 runs) and 20-editor scenarios against the Compose stack (ADR-035). Launch run done; full-size generation and editors runs still to do
   - [ ] Security review (OWASP/IDOR)
   - [ ] Accessibility audit
 - [ ] Evaluation plan runs (validity, diversity, NDCG@5, latency, convergence, RAG citation accuracy, SUS)

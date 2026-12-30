@@ -8,4 +8,5 @@ Observability (ADR-034):
 - **Errors:** grouped by fingerprint.
 - **Health:** `/livez` and `/healthz`.
 - **Alerts and dashboard:** Prometheus alerts with unit tests, sent by e-mail through Alertmanager, and a Grafana dashboard (compose profile `observability`).
+Load tests (ADR-035): k6 scripts in `tests/load` run against the Compose stack through nginx, with sessions seeded through the public API. Thresholds come from NFR-PERF-01/02/07/08 and NFR-SCAL-01/03/04, and `run.sh launch` is the release check.
 Resilience: timeouts, retries with jitter, circuit breakers, bulkheads (generation isolated), graceful degradation (AI/billing/notification down ≠ editing down).
