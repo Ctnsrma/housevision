@@ -14,6 +14,9 @@ services:
   estimation-svc:
     ports: !reset []
     deploy: { replicas: "${HV_ESTIMATION_REPLICAS:-2}" }
+  site-svc:
+    ports: !reset []
+    deploy: { replicas: "${HV_SITE_REPLICAS:-2}" }
   prometheus:
     command: [--config.file=/etc/prometheus/prometheus.load.yml, --storage.tsdb.retention.time=7d, --web.enable-lifecycle]
     volumes: [./observability/prometheus.load.yml:/etc/prometheus/prometheus.load.yml:ro]
