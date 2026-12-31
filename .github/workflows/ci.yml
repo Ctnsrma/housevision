@@ -68,6 +68,21 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:14000/metrics)" != 200
       - name: Alert rules, their unit tests, Alertmanager and dashboard config
         run: bash tools/check-observability.sh
+      - name: API responses carry one set of security headers (ADR-036)
+        run: |
+          h=$(curl -s -D - -o /dev/null http://localhost:18080/v1/projects)
+          test "$(echo "$h" | grep -ci '^content-security-policy:')" = 1
+          echo "$h" | grep -qi "^content-security-policy: default-src 'none'"
+          echo "$h" | grep -qi '^x-content-type-options: nosniff'
+          echo "$h" | grep -qi '^x-frame-options: deny'
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      # Live probes at the production rate limits, so each takes two to three minutes (NFR-SEC-14).
+      - name: IDOR probe, a stranger against every contract operation (ADR-036)
+        run: node tests/security/idor.mjs
+      - name: Role-matrix probe, every role against ROLES.md (ADR-036)
+        run: node tests/security/roles.mjs
       - if: failure()
         run: $STACK ps -a; $STACK logs --tail 50
 
