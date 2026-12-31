@@ -1,0 +1,19 @@
+{
+  "name": "@housevision/evaluation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The evaluation plan (paper Table II, ADR-038): latency, collaboration convergence, ranking (NDCG@5) and usability (SUS).",
+  "scripts": {
+    "test": "vitest run",
+    "latency": "node latency.mjs",
+    "convergence": "node --import tsx convergence.ts",
+    "sus": "node sus.mjs",
+    "ranking": "node ranking.mjs"
+  },
+  "devDependencies": {
+    "@housevision/design-engine": "*",
+    "tsx": "^4.19.0",
+    "vitest": "^5.1.2"
+  }
+}
