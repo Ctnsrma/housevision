@@ -23,6 +23,8 @@ k6 scripts in `tests/load` check the performance and scale targets against the d
 
 The security review is in `docs/security/SECURITY-REVIEW.md`. Two live probes in `tests/security` run in CI against the demo stack. One has a stranger call every API operation with someone else's ids (IDOR). The other checks every role against every cell of the permission matrix. See ADR-036.
 
+The accessibility audit (`tests/a11y`, ADR-037) also runs in CI. It checks every page in Chrome with axe-core against WCAG 2.1 AA, walks it by keyboard, and checks that nothing scrolls sideways at 320 px. The report is in `docs/accessibility/ACCESSIBILITY-AUDIT.md`.
+
 ## Layout
 - `packages/contracts` — event schemas + OpenAPI (write these first)
 - `packages/shared` — logger, config, errors, HTTP app, outbox, idempotent consumer

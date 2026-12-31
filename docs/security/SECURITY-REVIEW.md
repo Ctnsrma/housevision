@@ -53,7 +53,7 @@ No finding was rated high or critical.
 **A04 Insecure design.**
 - Constraint-first: the design engine decides validity, never a model (CLAUDE.md).
 - Approval binds to an immutable version and is refused while a hard constraint fails.
-- Rate limits (NFR-SEC-09): sign-in 5/min per account, auth 20/min per IP, API 100/min per user, shared across gateway instances through Redis.
+- Rate limits (NFR-SEC-09): sign-in 5/min per account, auth 20/min per IP, API 100/min per user, shared across gateway instances through Redis. Token refresh is limited separately, 10/min per token and 300/min per IP (ADR-037), so page loads do not use up the sign-in budget.
 - Lockout: 15 minutes after 5 failed sign-ins.
 - Per-plan quotas on generation runs.
 
