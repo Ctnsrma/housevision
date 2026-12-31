@@ -26,6 +26,18 @@ describe('auth', () => {
       expect(r.statusCode).toBe(401);
     }
   });
+  it('rejects an unsigned token (alg none), an HS256 token and one from another key (ADR-036)', async () => {
+    const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const claims = { sub: 'u1', sid: 's1', roles: ['super_admin'], acct: 'homeowner', ev: true, iss: TOKEN_ISSUER, aud: TOKEN_AUDIENCE, iat: now, exp: now + 300 };
+    const unsigned = `${b64({ alg: 'none', typ: 'JWT' })}.${b64(claims)}.`;
+    const hs256 = await new SignJWT(claims).setProtectedHeader({ alg: 'HS256' }).sign(new TextEncoder().encode('a-guessable-shared-secret-value!'));
+    const other = await new SignJWT(claims).setProtectedHeader({ alg: 'EdDSA' }).sign((await generateKeyPair('EdDSA')).privateKey);
+    for (const t of [unsigned, hs256, other]) {
+      expect((await app.inject({ url: '/me', headers: { authorization: `Bearer ${t}` } })).statusCode).toBe(401);
+      expect((await app.inject({ url: '/admin', headers: { authorization: `Bearer ${t}` } })).statusCode).toBe(401);
+    }
+  });
   it('requireRole denies by default and allows listed roles', async () => {
     expect((await app.inject({ url: '/admin', headers: { authorization: `Bearer ${await sign({})}` } })).statusCode).toBe(403);
     expect((await app.inject({ url: '/admin', headers: { authorization: `Bearer ${await sign({ roles: ['support'] })}` } })).statusCode).toBe(200);

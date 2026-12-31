@@ -14,6 +14,13 @@ describe('loadConfig', () => {
       expect((e as ConfigError).issues.map(i => i.split(':')[0]).sort()).toEqual(['DATABASE_URL', 'PORT', 'SERVICE_NAME']);
     }
   });
+  it('refuses a development-only secret in production, and only there (ADR-036)', () => {
+    const env = { SERVICE_NAME: 'x', DATABASE_URL: 'postgres://hv:hv_dev_only@h/db' };
+    expect(loadConfig(schema, env).DATABASE_URL).toContain('dev_only');
+    try { loadConfig(schema, { ...env, NODE_ENV: 'production' }); expect.fail('should throw'); }
+    catch (e) { expect((e as ConfigError).issues).toEqual(['DATABASE_URL: a development-only value is not allowed in production']); }
+    expect(loadConfig(schema, { ...env, NODE_ENV: 'production', DATABASE_URL: 'postgres://hv:s3cret@h/db' }).NODE_ENV).toBe('production');
+  });
 });
 
 describe('problem errors (RFC 7807)', () => {
