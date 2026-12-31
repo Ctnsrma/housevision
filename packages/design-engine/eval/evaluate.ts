@@ -2,10 +2,15 @@
  * Generator evaluation (NFR-CORR-01, NFR-PERF-07, FR-GEN-20, 21, 31): many seeds over a set of typical requirements
  * with the production settings. Run: npm run eval -w @housevision/design-engine [-- seedsPerCase]
  * Splits the work over SHARDS processes, so times include some CPU contention.
+ * Diversity (Table II of the paper): the mean pairwise layout distance of the presented designs, against two baselines
+ * on the same run: five random valid layouts (random genomes, decoded and validated), and the same search with the
+ * diversity threshold off (minDistance 0). Quality is reported beside it, as the mean composite score.
+ * `--json <file>` also writes every run.
  */
 import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { generate, generationRules, layoutDistance, validate, type GenerationRequest, type Layout, type RequirementInput, type RequirementRules, type Side } from '../src/index.ts';
+import { GENERATOR_VERSION, createRng, decode, designChecks, generate, generationRules, genomeLength, layoutDistance, priorityWeights, score, validate, type GenerationRequest, type Layout, type RequirementInput, type RequirementRules, type Side } from '../src/index.ts';
 
 const SHARDS = 4;
 // The placeholder rule set IN-PB@1 (services/site-svc/migrations).
@@ -52,7 +57,27 @@ function independent(l: Layout, r: Omit<GenerationRequest, 'seed'>): string[] {
   return bad;
 }
 
-interface Row { c: number; ms: number; n: number; invalid: number; disputed: string[]; minDist: number | null; repeatable?: boolean }
+interface Set5 { meanDist: number | null; composite: number }
+interface Row { c: number; seed: number; ms: number; n: number; invalid: number; disputed: string[]; minDist: number | null; repeatable?: boolean; ours: Set5; random: Set5 & { tries: number }; noDiversity: Set5 }
+
+const mean = (xs: number[]) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
+const pairwise = (ls: Layout[]) => ls.flatMap((a, k) => ls.slice(k + 1).map(b => layoutDistance(a, b)));
+const set5 = (ls: Layout[], composites: number[]): Set5 => { const d = pairwise(ls); return { meanDist: d.length ? mean(d) : null, composite: mean(composites) }; };
+
+/** The baseline: as many random valid layouts as the generator presented, from random genomes. */
+function randomValid(req: GenerationRequest, n: number) {
+  const { rules: vr, options } = designChecks(req), L = genomeLength(req.requirement, req.rules), rng = createRng(req.seed ^ 0x5bd1e995);
+  const weights = priorityWeights(req.preferences.priorities, req.preferences.vastu);
+  const parkingArea = req.requirement.rooms.parkingSlots * req.rules.parkingSlotArea;
+  const found: Layout[] = [];
+  let tries = 0;
+  while (found.length < n && tries < 20_000) {
+    tries++;
+    const l = decode(Array.from({ length: L }, rng), req);
+    if (validate(l, vr, options).valid) found.push(l);
+  }
+  return { ...set5(found, found.map(l => score(l, weights, { parkingArea }).scores.composite)), tries };
+}
 
 if (process.env.EVAL_SHARD !== undefined) {
   const shard = Number(process.env.EVAL_SHARD), seeds = Number(process.env.EVAL_SEEDS);
@@ -63,15 +88,20 @@ if (process.env.EVAL_SHARD !== undefined) {
     const vr = generationRules(req.requirement, rules);
     const opts = { roadSides: base.site.roadSides, loadBearing: base.requirement.constructionType === 'load_bearing', floorPlacements: [] };
     const ls = out.candidates.map(x => x.layout), d = ls.flatMap((a, k) => ls.slice(k + 1).map(b => layoutDistance(a, b)));
+    const off = generate({ ...req, settings: { minDistance: 0 } });
     const row: Row = {
-      c, ms, n: ls.length, invalid: ls.filter(l => !validate(l, vr, opts).valid).length,
+      c, seed, ms, n: ls.length,
+      ours: set5(ls, out.candidates.map(x => x.scores.composite)),
+      random: randomValid(req, Math.max(ls.length, 2)),
+      noDiversity: set5(off.candidates.map(x => x.layout), off.candidates.map(x => x.scores.composite)), invalid: ls.filter(l => !validate(l, vr, opts).valid).length,
       disputed: ls.flatMap(l => independent(l, base)), minDist: d.length ? Math.min(...d) : null,
       ...(seed === 1000 ? { repeatable: JSON.stringify(generate(req)) === JSON.stringify(out) } : {}),
     };
     process.stdout.write(JSON.stringify(row) + '\n');
   }
 } else {
-  const seeds = Number(process.argv[2] ?? 30);
+  const seeds = Number(process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 30);
+  const jsonAt = process.argv.indexOf('--json');
   const shard = (i: number) => new Promise<Row[]>((resolve, reject) => {
     const p = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url)], { env: { ...process.env, EVAL_SHARD: String(i), EVAL_SEEDS: String(seeds) }, stdio: ['ignore', 'pipe', 'inherit'] });
     let s = '';
@@ -94,5 +124,17 @@ if (process.env.EVAL_SHARD !== undefined) {
   console.log(`\nSame seed repeated: ${rep.filter(r => r.repeatable).length}/${rep.length} identical.`);
   const disputed = [...new Set(rows.flatMap(r => r.disputed.map(d => `${CASES[r.c][0]}: ${d}`)))];
   if (disputed.length) console.log('Second check:', disputed.slice(0, 10));
+  const f = (x: number) => x.toFixed(3);
+  console.log('\n### Diversity: mean pairwise distance of the presented designs (higher is more varied), and mean quality\n');
+  console.log('| Case | Ours: distance | Random valid: distance | No diversity step: distance | Ours: quality | Random valid: quality | No diversity step: quality | Runs where ours is more varied than random |\n|---|---|---|---|---|---|---|---|');
+  const div = (name: string, r: Row[]) => {
+    const m = (pick: (x: Row) => number | null) => mean(r.map(pick).filter((x): x is number => x !== null));
+    const wins = r.filter(x => x.ours.meanDist !== null && x.random.meanDist !== null && x.ours.meanDist > x.random.meanDist).length;
+    console.log(`| ${name} | ${f(m(x => x.ours.meanDist))} | ${f(m(x => x.random.meanDist))} | ${f(m(x => x.noDiversity.meanDist))} | ${f(m(x => x.ours.composite))} | ${f(m(x => x.random.composite))} | ${f(m(x => x.noDiversity.composite))} | ${wins}/${r.length} |`);
+  };
+  CASES.forEach(([name], c) => div(name, rows.filter(r => r.c === c)));
+  div('**All**', rows);
+  console.log(`\nRandom genomes tried per run to find the valid ones: median ${q(rows.map(r => r.random.tries), .5)}.`);
+  if (jsonAt > 0) writeFileSync(process.argv[jsonAt + 1], JSON.stringify({ generatorVersion: GENERATOR_VERSION, cases: CASES.map(([n]) => n), rows }, null, 1));
   if (rows.some(r => r.invalid) || disputed.length || rep.some(r => !r.repeatable)) process.exitCode = 1;
 }

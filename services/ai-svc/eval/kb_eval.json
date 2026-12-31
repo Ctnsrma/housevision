@@ -1,0 +1,54 @@
+[
+  {"title": "SAMPLE (placeholder) – Staircases", "source": "Evaluation corpus written for HouseVision (ADR-038). Illustrative values, not a building code.", "sections": [
+    {"heading": "Riser and tread", "text": "PLACEHOLDER VALUES. In this sample a residential stair has risers of at most 7 inches and treads of at least 10 inches, measured nosing to nosing. All risers in one flight should be equal within a quarter inch."},
+    {"heading": "Stair width and headroom", "text": "PLACEHOLDER VALUES. A stair inside a house is at least 3 ft wide between handrails, with headroom of at least 6 ft 8 in above every tread."},
+    {"heading": "Handrails", "text": "PLACEHOLDER VALUES. A flight with more than three risers needs a handrail on at least one side, fixed between 34 and 38 inches above the tread nosing."}
+  ]},
+  {"title": "SAMPLE (placeholder) – Light and ventilation", "source": "Evaluation corpus written for HouseVision (ADR-038). Illustrative values, not a building code.", "sections": [
+    {"heading": "Window area", "text": "PLACEHOLDER VALUES. Every habitable room has windows whose glazed area is at least one tenth of the floor area of the room, opening onto an open space or a ventilation shaft."},
+    {"heading": "Kitchen ventilation", "text": "PLACEHOLDER VALUES. A kitchen needs an opening of at least 1 square metre to the outside, or an exhaust fan of at least 100 cubic feet per minute above the cooking platform."},
+    {"heading": "Bathroom ventilation", "text": "PLACEHOLDER VALUES. A bathroom or water closet without a window to the outside must have a ventilator of at least 0.3 square metres opening into a shaft, or a mechanical exhaust."}
+  ]},
+  {"title": "SAMPLE (placeholder) – Room sizes", "source": "Evaluation corpus written for HouseVision (ADR-038). Illustrative values, not a building code.", "sections": [
+    {"heading": "Habitable rooms", "text": "PLACEHOLDER VALUES. In this sample a habitable room is at least 9.5 square metres, with no side shorter than 2.4 metres. The ceiling height of a habitable room is at least 2.75 metres."},
+    {"heading": "Kitchen size", "text": "PLACEHOLDER VALUES. A kitchen is at least 5 square metres with a width of at least 1.8 metres; a kitchen with a dining space is at least 7.5 square metres."},
+    {"heading": "Bathroom size", "text": "PLACEHOLDER VALUES. A bathroom is at least 1.8 square metres with one side at least 1.2 metres; a combined bathroom and water closet is at least 2.8 square metres."}
+  ]},
+  {"title": "SAMPLE (placeholder) – Parking", "source": "Evaluation corpus written for HouseVision (ADR-038). Illustrative values, not a building code.", "sections": [
+    {"heading": "Car parking space", "text": "PLACEHOLDER VALUES. One car parking space measures at least 2.5 by 5 metres, with a driveway at least 3 metres wide from the road."},
+    {"heading": "Two-wheeler parking", "text": "PLACEHOLDER VALUES. A scooter or motorcycle space is at least 1 by 2 metres. Houses on plots under 100 square metres may provide two-wheeler parking only."}
+  ]},
+  {"title": "SAMPLE (placeholder) – Rainwater harvesting", "source": "Evaluation corpus written for HouseVision (ADR-038). Illustrative values, not a building code.", "sections": [
+    {"heading": "When it is required", "text": "PLACEHOLDER VALUES. In this sample rule, every plot of 100 square metres or more must collect rooftop rainwater, either in a storage tank or in a recharge pit."},
+    {"heading": "Recharge pit", "text": "PLACEHOLDER VALUES. A recharge pit is at least 1 metre across and 1.5 metres deep, filled with layers of boulders, gravel and coarse sand, and placed at least 3 metres from the foundation."}
+  ]},
+  {"title": "SAMPLE (placeholder) – Fire safety in houses", "source": "Evaluation corpus written for HouseVision (ADR-038). Illustrative values, not a building code.", "sections": [
+    {"heading": "Escape routes", "text": "PLACEHOLDER VALUES. Every bedroom on an upper floor should reach the stair without passing through another bedroom, and the stair should lead to an exit door at ground level."},
+    {"heading": "Gas cylinders", "text": "PLACEHOLDER VALUES. LPG cylinders are kept upright in a ventilated place, never in a basement, at least 1 metre from any electrical switch or naked flame."},
+    {"heading": "Smoke alarms", "text": "PLACEHOLDER VALUES. A smoke alarm on each floor, outside the bedrooms, is recommended; test it monthly and replace the battery every year."}
+  ]},
+  {"title": "SAMPLE (placeholder) – Foundations and soil", "source": "Evaluation corpus written for HouseVision (ADR-038). Illustrative values; structural advice is advisory and needs an engineer.", "sections": [
+    {"heading": "Soil testing", "text": "ADVISORY, PLACEHOLDER VALUES. A soil test with at least two boreholes to 3 metres is recommended before designing foundations for a house of two or more storeys."},
+    {"heading": "Footing depth", "text": "ADVISORY, PLACEHOLDER VALUES. Isolated footings for a two-storey frame house are usually at least 1.5 metres below ground, below the depth affected by seasonal moisture."},
+    {"heading": "Expansive clay", "text": "ADVISORY, PLACEHOLDER VALUES. On black cotton soil, which swells when wet, under-reamed piles or a deeper footing on a sand cushion are common; ask a structural engineer."}
+  ]},
+  {"title": "SAMPLE (placeholder) – Roofs and waterproofing", "source": "Evaluation corpus written for HouseVision (ADR-038). Illustrative values, not a building code.", "sections": [
+    {"heading": "Roof slope", "text": "PLACEHOLDER VALUES. A flat concrete roof is laid to a fall of at least 1 in 100 towards the rainwater outlets, with one outlet for every 40 square metres of roof."},
+    {"heading": "Damp-proof course", "text": "PLACEHOLDER VALUES. A damp-proof course of 40 mm cement concrete with waterproofing compound is laid at plinth level under every wall to stop rising damp."},
+    {"heading": "Terrace waterproofing", "text": "PLACEHOLDER VALUES. A terrace gets a membrane or brickbat coba treatment, turned up 300 mm at the parapet, before the first monsoon."}
+  ]},
+  {"title": "SAMPLE (placeholder) – Electrical layout", "source": "Evaluation corpus written for HouseVision (ADR-038). Illustrative values, not a wiring code.", "sections": [
+    {"heading": "Sockets per room", "text": "PLACEHOLDER VALUES. A bedroom has at least three 6 A sockets and one 16 A socket for an air conditioner; a kitchen has at least two 16 A sockets above the counter."},
+    {"heading": "Earthing and RCD", "text": "PLACEHOLDER VALUES. Every house has an earth electrode and a residual current device of 30 mA protecting the socket circuits."},
+    {"heading": "Switch heights", "text": "PLACEHOLDER VALUES. Switches are fixed about 1.2 metres above the floor; sockets in bathrooms are kept at least 0.6 metres from the shower or tap."}
+  ]},
+  {"title": "SAMPLE (placeholder) – Solar water heating and rooftop solar", "source": "Evaluation corpus written for HouseVision (ADR-038). Illustrative values, not a regulation.", "sections": [
+    {"heading": "Solar water heater", "text": "PLACEHOLDER VALUES. A house with a built-up area over 150 square metres provides a solar water heater of at least 100 litres a day on the terrace."},
+    {"heading": "Rooftop solar panels", "text": "PLACEHOLDER VALUES. About 10 square metres of shade-free roof gives one kilowatt of rooftop solar panels, facing south in northern India."}
+  ]},
+  {"title": "SAMPLE (placeholder) – Concrete and steel", "source": "Evaluation corpus written for HouseVision (ADR-038). Illustrative values; structural advice is advisory.", "sections": [
+    {"heading": "Concrete grade", "text": "ADVISORY, PLACEHOLDER VALUES. Reinforced concrete for slabs, beams and columns in a house is at least grade M20; plain concrete under footings may be M10."},
+    {"heading": "Curing", "text": "PLACEHOLDER VALUES. Concrete is kept wet for at least 7 days after casting, and 10 days in hot dry weather, by ponding or wet hessian."},
+    {"heading": "Cover to steel", "text": "ADVISORY, PLACEHOLDER VALUES. Reinforcement has a clear concrete cover of at least 20 mm in slabs, 25 mm in beams, 40 mm in columns and 50 mm in footings."}
+  ]}
+]

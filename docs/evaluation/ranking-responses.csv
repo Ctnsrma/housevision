@@ -1,0 +1,2 @@
+# Option ratings from task 3, one row per option: system_rank is the position HouseVision showed it in (1 = first); rating 1 = would not consider ... 5 = would choose
+participant,run,option,system_rank,rating

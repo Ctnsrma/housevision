@@ -1,0 +1,2 @@
+# One row per participant and task: completed yes/no, seconds from start to done, help yes/no
+participant,task,completed,seconds,help

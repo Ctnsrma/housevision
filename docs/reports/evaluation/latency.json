@@ -1,0 +1,256 @@
+{
+ "at": "2026-12-31T10:07:16.033Z",
+ "summary": {
+  "runs": 30,
+  "completed": 30,
+  "withOptions": 30,
+  "serverP50": 1537,
+  "serverP95": 2393,
+  "serverMax": 2418,
+  "serverMean": 1514,
+  "observedP95": 3271,
+  "targetP95Ms": 30000
+ },
+ "rows": [
+  {
+   "case": "2BHK, 1 floor, 30x40",
+   "seed": 2000,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1547,
+   "observedMs": 2635
+  },
+  {
+   "case": "3BHK, 2 floors, 30x50",
+   "seed": 2001,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1707,
+   "observedMs": 2619
+  },
+  {
+   "case": "3BHK + parking + puja",
+   "seed": 2002,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1813,
+   "observedMs": 2617
+  },
+  {
+   "case": "3BHK load-bearing",
+   "seed": 2003,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1370,
+   "observedMs": 2615
+  },
+  {
+   "case": "4BHK, 3 floors, 40x60",
+   "seed": 2004,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 2418,
+   "observedMs": 3271
+  },
+  {
+   "case": "2BHK narrow plot, 18x60",
+   "seed": 2005,
+   "status": "completed",
+   "designs": 4,
+   "serverMs": 1564,
+   "observedMs": 2624
+  },
+  {
+   "case": "2BHK, 1 floor, 30x40",
+   "seed": 2006,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 924,
+   "observedMs": 1965
+  },
+  {
+   "case": "3BHK, 2 floors, 30x50",
+   "seed": 2007,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1272,
+   "observedMs": 1962
+  },
+  {
+   "case": "3BHK + parking + puja",
+   "seed": 2008,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1720,
+   "observedMs": 2638
+  },
+  {
+   "case": "3BHK load-bearing",
+   "seed": 2009,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1225,
+   "observedMs": 1958
+  },
+  {
+   "case": "4BHK, 3 floors, 40x60",
+   "seed": 2010,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1764,
+   "observedMs": 2627
+  },
+  {
+   "case": "2BHK narrow plot, 18x60",
+   "seed": 2011,
+   "status": "completed",
+   "designs": 4,
+   "serverMs": 1391,
+   "observedMs": 2619
+  },
+  {
+   "case": "2BHK, 1 floor, 30x40",
+   "seed": 2012,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1672,
+   "observedMs": 2618
+  },
+  {
+   "case": "3BHK, 2 floors, 30x50",
+   "seed": 2013,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1360,
+   "observedMs": 2612
+  },
+  {
+   "case": "3BHK + parking + puja",
+   "seed": 2014,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1537,
+   "observedMs": 2617
+  },
+  {
+   "case": "3BHK load-bearing",
+   "seed": 2015,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1295,
+   "observedMs": 2624
+  },
+  {
+   "case": "4BHK, 3 floors, 40x60",
+   "seed": 2016,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 2393,
+   "observedMs": 3283
+  },
+  {
+   "case": "2BHK narrow plot, 18x60",
+   "seed": 2017,
+   "status": "completed",
+   "designs": 4,
+   "serverMs": 1380,
+   "observedMs": 2620
+  },
+  {
+   "case": "2BHK, 1 floor, 30x40",
+   "seed": 2018,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 811,
+   "observedMs": 1961
+  },
+  {
+   "case": "3BHK, 2 floors, 30x50",
+   "seed": 2019,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1071,
+   "observedMs": 1964
+  },
+  {
+   "case": "3BHK + parking + puja",
+   "seed": 2020,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1658,
+   "observedMs": 2629
+  },
+  {
+   "case": "3BHK load-bearing",
+   "seed": 2021,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1175,
+   "observedMs": 1964
+  },
+  {
+   "case": "4BHK, 3 floors, 40x60",
+   "seed": 2022,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1825,
+   "observedMs": 2631
+  },
+  {
+   "case": "2BHK narrow plot, 18x60",
+   "seed": 2023,
+   "status": "completed",
+   "designs": 4,
+   "serverMs": 1616,
+   "observedMs": 2625
+  },
+  {
+   "case": "2BHK, 1 floor, 30x40",
+   "seed": 2024,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1216,
+   "observedMs": 1972
+  },
+  {
+   "case": "3BHK, 2 floors, 30x50",
+   "seed": 2025,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1211,
+   "observedMs": 1980
+  },
+  {
+   "case": "3BHK + parking + puja",
+   "seed": 2026,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1837,
+   "observedMs": 2625
+  },
+  {
+   "case": "3BHK load-bearing",
+   "seed": 2027,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1374,
+   "observedMs": 2637
+  },
+  {
+   "case": "4BHK, 3 floors, 40x60",
+   "seed": 2028,
+   "status": "completed",
+   "designs": 5,
+   "serverMs": 1565,
+   "observedMs": 2617
+  },
+  {
+   "case": "2BHK narrow plot, 18x60",
+   "seed": 2029,
+   "status": "completed",
+   "designs": 4,
+   "serverMs": 1709,
+   "observedMs": 2614
+  }
+ ]
+}

@@ -1,0 +1,4 @@
+distance, ours - random valid        pairs 210 (0 identical)  mean +0.0034  95% CI -0.0049 to 0.0118  ours higher in 106  Wilcoxon z 0.77, p 0.4415
+distance, ours - no diversity step   pairs 210 (61 identical)  mean +0.0472  95% CI 0.0399 to 0.0546  ours higher in 140  Wilcoxon z 10.30, p < 0.0001
+quality, ours - random valid         pairs 210 (1 identical)  mean +0.0393  95% CI 0.0366 to 0.0420  ours higher in 202  Wilcoxon z 12.38, p < 0.0001
+quality, ours - no diversity step    pairs 210 (61 identical)  mean -0.0078  95% CI -0.0093 to -0.0063  ours higher in 3  Wilcoxon z -10.43, p < 0.0001

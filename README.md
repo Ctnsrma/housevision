@@ -25,6 +25,8 @@ The security review is in `docs/security/SECURITY-REVIEW.md`. Two live probes in
 
 The accessibility audit (`tests/a11y`, ADR-037) also runs in CI. It checks every page in Chrome with axe-core against WCAG 2.1 AA, walks it by keyboard, and checks that nothing scrolls sideways at 320 px. The report is in `docs/accessibility/ACCESSIBILITY-AUDIT.md`.
 
+The evaluation plan (paper Table II, ADR-038) is in `docs/reports/EVALUATION.md`, with raw results in `docs/reports/evaluation/`. CI runs the 100-question RAG evaluation on every push, and short latency and convergence checks against the demo stack. The usability study protocol (SUS, option ratings for NDCG@5) is in `docs/evaluation/USABILITY-STUDY.md`, and the scripts are in `tests/evaluation`.
+
 ## Layout
 - `packages/contracts` — event schemas + OpenAPI (write these first)
 - `packages/shared` — logger, config, errors, HTTP app, outbox, idempotent consumer
