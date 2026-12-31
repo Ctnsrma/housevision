@@ -1,0 +1,137 @@
+{
+ "at": "2026-12-31T10:11:18.468Z",
+ "summary": {
+  "rounds": 10,
+  "clients": 4,
+  "roundSeconds": 15,
+  "converged": 10,
+  "convergenceRate": 1,
+  "edits": 1023,
+  "rebased": 309,
+  "refused409": 101,
+  "ackedNotes": 364,
+  "lostNotes": 0
+ },
+ "rows": [
+  {
+   "round": 1,
+   "clients": 4,
+   "executed": 102,
+   "revision": 52,
+   "converged": true,
+   "sessionsMatching": 4,
+   "ackedNotes": 52,
+   "lostNotes": 0,
+   "refused409": 6,
+   "rebased": 39
+  },
+  {
+   "round": 2,
+   "clients": 4,
+   "executed": 106,
+   "revision": 97,
+   "converged": true,
+   "sessionsMatching": 4,
+   "ackedNotes": 31,
+   "lostNotes": 0,
+   "refused409": 11,
+   "rebased": 29
+  },
+  {
+   "round": 3,
+   "clients": 4,
+   "executed": 101,
+   "revision": 151,
+   "converged": true,
+   "sessionsMatching": 4,
+   "ackedNotes": 41,
+   "lostNotes": 0,
+   "refused409": 10,
+   "rebased": 38
+  },
+  {
+   "round": 4,
+   "clients": 4,
+   "executed": 101,
+   "revision": 199,
+   "converged": true,
+   "sessionsMatching": 4,
+   "ackedNotes": 40,
+   "lostNotes": 0,
+   "refused409": 11,
+   "rebased": 32
+  },
+  {
+   "round": 5,
+   "clients": 4,
+   "executed": 102,
+   "revision": 240,
+   "converged": true,
+   "sessionsMatching": 4,
+   "ackedNotes": 34,
+   "lostNotes": 0,
+   "refused409": 12,
+   "rebased": 25
+  },
+  {
+   "round": 6,
+   "clients": 4,
+   "executed": 103,
+   "revision": 287,
+   "converged": true,
+   "sessionsMatching": 4,
+   "ackedNotes": 41,
+   "lostNotes": 0,
+   "refused409": 10,
+   "rebased": 29
+  },
+  {
+   "round": 7,
+   "clients": 4,
+   "executed": 101,
+   "revision": 335,
+   "converged": true,
+   "sessionsMatching": 4,
+   "ackedNotes": 36,
+   "lostNotes": 0,
+   "refused409": 9,
+   "rebased": 31
+  },
+  {
+   "round": 8,
+   "clients": 4,
+   "executed": 102,
+   "revision": 380,
+   "converged": true,
+   "sessionsMatching": 4,
+   "ackedNotes": 28,
+   "lostNotes": 0,
+   "refused409": 12,
+   "rebased": 26
+  },
+  {
+   "round": 9,
+   "clients": 4,
+   "executed": 99,
+   "revision": 427,
+   "converged": true,
+   "sessionsMatching": 4,
+   "ackedNotes": 29,
+   "lostNotes": 0,
+   "refused409": 10,
+   "rebased": 30
+  },
+  {
+   "round": 10,
+   "clients": 4,
+   "executed": 106,
+   "revision": 474,
+   "converged": true,
+   "sessionsMatching": 4,
+   "ackedNotes": 32,
+   "lostNotes": 0,
+   "refused409": 10,
+   "rebased": 30
+  }
+ ]
+}

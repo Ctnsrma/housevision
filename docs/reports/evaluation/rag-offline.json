@@ -1,0 +1,1508 @@
+{
+ "provider": "offline",
+ "summary": {
+  "in_scope": 75,
+  "out_of_scope": 25,
+  "correct_with_citation_pct": 92.0,
+  "cited_expected_section_pct": 92.0,
+  "retrieval_hit_pct": 96.0,
+  "answered_pct": 96.0,
+  "correct_declines_pct": 96.0,
+  "targets": {
+   "table_ii_correct_citation_pct": 90,
+   "nfr_aiq_02_correct_with_citation_pct": 85,
+   "nfr_aiq_02_declines_pct": 90
+  }
+ },
+ "rows": [
+  {
+   "kind": "in_scope",
+   "q": "What front setback does a house need?",
+   "expected": "Setbacks",
+   "known": true,
+   "cited": [
+    "Setbacks",
+    "Setbacks"
+   ],
+   "retrieved": [
+    "Setbacks"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How much space must I leave at the back and sides of my plot?",
+   "expected": "Setbacks",
+   "known": true,
+   "cited": [
+    "Car parking space"
+   ],
+   "retrieved": [
+    "Room directions",
+    "Car parking space",
+    "Setbacks",
+    "Two-wheeler parking"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": false,
+   "fact_found": false,
+   "correct": false
+  },
+  {
+   "kind": "in_scope",
+   "q": "Is the side setback the same as the rear setback?",
+   "expected": "Setbacks",
+   "known": true,
+   "cited": [
+    "Setbacks",
+    "Setbacks"
+   ],
+   "retrieved": [
+    "Setbacks"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What is the maximum floor area ratio?",
+   "expected": "Floor area ratio",
+   "known": true,
+   "cited": [
+    "Floor area ratio",
+    "Floor area ratio"
+   ],
+   "retrieved": [
+    "Floor area ratio",
+    "Window area"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How much can I build on my plot in total floor area?",
+   "expected": "Floor area ratio",
+   "known": true,
+   "cited": [
+    "Floor area ratio",
+    "Window area"
+   ],
+   "retrieved": [
+    "Floor area ratio",
+    "Window area",
+    "Setbacks"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Which direction should the kitchen face according to Vastu?",
+   "expected": "Room directions",
+   "known": true,
+   "cited": [
+    "Room directions",
+    "Room directions"
+   ],
+   "retrieved": [
+    "Room directions",
+    "Kitchen size",
+    "Kitchen ventilation"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Where should the master bedroom go in Vastu?",
+   "expected": "Room directions",
+   "known": true,
+   "cited": [
+    "Room directions",
+    "Room directions"
+   ],
+   "retrieved": [
+    "Room directions",
+    "Escape routes"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Are AAC blocks better than clay bricks for walls?",
+   "expected": "AAC blocks and clay bricks",
+   "known": true,
+   "cited": [
+    "AAC blocks and clay bricks",
+    "AAC blocks and clay bricks"
+   ],
+   "retrieved": [
+    "AAC blocks and clay bricks"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Which walling material is lighter, AAC or brick?",
+   "expected": "AAC blocks and clay bricks",
+   "known": true,
+   "cited": [
+    "AAC blocks and clay bricks",
+    "AAC blocks and clay bricks"
+   ],
+   "retrieved": [
+    "AAC blocks and clay bricks"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What is the maximum riser height for a stair?",
+   "expected": "Riser and tread",
+   "known": true,
+   "cited": [
+    "Riser and tread",
+    "Riser and tread"
+   ],
+   "retrieved": [
+    "Riser and tread",
+    "Stair width and headroom"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How deep should each stair tread be?",
+   "expected": "Riser and tread",
+   "known": true,
+   "cited": [
+    "Stair width and headroom",
+    "Escape routes"
+   ],
+   "retrieved": [
+    "Escape routes",
+    "Stair width and headroom",
+    "Riser and tread"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": false,
+   "fact_found": false,
+   "correct": false
+  },
+  {
+   "kind": "in_scope",
+   "q": "Can the steps in one flight have different heights?",
+   "expected": "Riser and tread",
+   "known": false,
+   "cited": [],
+   "retrieved": [],
+   "retrieval_hit": false,
+   "cited_expected": false,
+   "fact_found": false,
+   "correct": false
+  },
+  {
+   "kind": "in_scope",
+   "q": "How wide must a staircase be inside a house?",
+   "expected": "Stair width and headroom",
+   "known": true,
+   "cited": [
+    "Stair width and headroom"
+   ],
+   "retrieved": [
+    "Stair width and headroom"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What headroom is needed above the stairs?",
+   "expected": "Stair width and headroom",
+   "known": true,
+   "cited": [
+    "Stair width and headroom",
+    "Handrails"
+   ],
+   "retrieved": [
+    "Stair width and headroom",
+    "Handrails",
+    "Escape routes"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "When does a stair need a handrail?",
+   "expected": "Handrails",
+   "known": true,
+   "cited": [
+    "Handrails",
+    "Stair width and headroom"
+   ],
+   "retrieved": [
+    "Handrails",
+    "Stair width and headroom"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "At what height is a stair handrail fixed?",
+   "expected": "Handrails",
+   "known": true,
+   "cited": [
+    "Handrails",
+    "Stair width and headroom"
+   ],
+   "retrieved": [
+    "Handrails",
+    "Stair width and headroom",
+    "Switch heights"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How big must the windows of a bedroom be?",
+   "expected": "Window area",
+   "known": true,
+   "cited": [
+    "Window area",
+    "Escape routes"
+   ],
+   "retrieved": [
+    "Window area",
+    "Escape routes",
+    "Sockets per room"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What window area does a habitable room need relative to its floor area?",
+   "expected": "Window area",
+   "known": true,
+   "cited": [
+    "Window area",
+    "Floor area ratio"
+   ],
+   "retrieved": [
+    "Window area",
+    "Floor area ratio",
+    "Habitable rooms"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Does a kitchen need an exhaust fan?",
+   "expected": "Kitchen ventilation",
+   "known": true,
+   "cited": [
+    "Kitchen ventilation"
+   ],
+   "retrieved": [
+    "Kitchen ventilation"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How large should the kitchen opening to the outside be?",
+   "expected": "Kitchen ventilation",
+   "known": true,
+   "cited": [
+    "Kitchen ventilation"
+   ],
+   "retrieved": [
+    "Kitchen ventilation"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What ventilation does a bathroom without a window need?",
+   "expected": "Bathroom ventilation",
+   "known": true,
+   "cited": [
+    "Bathroom ventilation",
+    "Window area"
+   ],
+   "retrieved": [
+    "Bathroom ventilation",
+    "Window area",
+    "Kitchen ventilation",
+    "Bathroom size"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Can a water closet have no window?",
+   "expected": "Bathroom ventilation",
+   "known": true,
+   "cited": [
+    "Bathroom ventilation"
+   ],
+   "retrieved": [
+    "Bathroom ventilation"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What is the minimum size of a habitable room?",
+   "expected": "Habitable rooms",
+   "known": true,
+   "cited": [
+    "Habitable rooms",
+    "Habitable rooms"
+   ],
+   "retrieved": [
+    "Habitable rooms",
+    "Window area",
+    "Room directions"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What is the minimum ceiling height of a room?",
+   "expected": "Habitable rooms",
+   "known": true,
+   "cited": [
+    "Habitable rooms",
+    "Habitable rooms"
+   ],
+   "retrieved": [
+    "Habitable rooms"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How narrow can a habitable room be?",
+   "expected": "Habitable rooms",
+   "known": true,
+   "cited": [
+    "Habitable rooms",
+    "Habitable rooms"
+   ],
+   "retrieved": [
+    "Habitable rooms",
+    "Window area"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What is the minimum area of a kitchen?",
+   "expected": "Kitchen size",
+   "known": true,
+   "cited": [
+    "Floor area ratio",
+    "Floor area ratio"
+   ],
+   "retrieved": [
+    "Floor area ratio",
+    "Kitchen size",
+    "Window area"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": false,
+   "fact_found": false,
+   "correct": false
+  },
+  {
+   "kind": "in_scope",
+   "q": "How big should a kitchen with a dining space be?",
+   "expected": "Kitchen size",
+   "known": true,
+   "cited": [
+    "Kitchen size",
+    "Kitchen ventilation"
+   ],
+   "retrieved": [
+    "Kitchen size",
+    "Kitchen ventilation"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What is the smallest allowed bathroom?",
+   "expected": "Bathroom size",
+   "known": true,
+   "cited": [
+    "Bathroom size",
+    "Bathroom ventilation"
+   ],
+   "retrieved": [
+    "Bathroom size",
+    "Bathroom ventilation"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How large is a combined bathroom and water closet?",
+   "expected": "Bathroom size",
+   "known": true,
+   "cited": [
+    "Bathroom size",
+    "Bathroom ventilation"
+   ],
+   "retrieved": [
+    "Bathroom size",
+    "Bathroom ventilation"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What size is one car parking space?",
+   "expected": "Car parking space",
+   "known": true,
+   "cited": [
+    "Car parking space",
+    "Two-wheeler parking"
+   ],
+   "retrieved": [
+    "Car parking space",
+    "Two-wheeler parking"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How wide should the driveway be?",
+   "expected": "Car parking space",
+   "known": false,
+   "cited": [],
+   "retrieved": [],
+   "retrieval_hit": false,
+   "cited_expected": false,
+   "fact_found": false,
+   "correct": false
+  },
+  {
+   "kind": "in_scope",
+   "q": "How much space does a scooter need for parking?",
+   "expected": "Two-wheeler parking",
+   "known": true,
+   "cited": [
+    "Two-wheeler parking",
+    "Car parking space"
+   ],
+   "retrieved": [
+    "Two-wheeler parking",
+    "Car parking space"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Can a small plot provide only two-wheeler parking?",
+   "expected": "Two-wheeler parking",
+   "known": true,
+   "cited": [
+    "Two-wheeler parking",
+    "Car parking space"
+   ],
+   "retrieved": [
+    "Two-wheeler parking",
+    "Car parking space"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Is rainwater harvesting compulsory for my plot?",
+   "expected": "When it is required",
+   "known": true,
+   "cited": [
+    "When it is required"
+   ],
+   "retrieved": [
+    "When it is required",
+    "Recharge pit",
+    "Curing"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Which plots must collect rooftop rainwater?",
+   "expected": "When it is required",
+   "known": true,
+   "cited": [
+    "When it is required",
+    "Rooftop solar panels"
+   ],
+   "retrieved": [
+    "When it is required",
+    "Rooftop solar panels",
+    "Roof slope"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How deep should a rainwater recharge pit be?",
+   "expected": "Recharge pit",
+   "known": true,
+   "cited": [
+    "Recharge pit",
+    "When it is required"
+   ],
+   "retrieved": [
+    "Recharge pit",
+    "When it is required"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What is a recharge pit filled with?",
+   "expected": "Recharge pit",
+   "known": true,
+   "cited": [
+    "Recharge pit",
+    "When it is required"
+   ],
+   "retrieved": [
+    "Recharge pit",
+    "When it is required"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How far from the foundation should the recharge pit be?",
+   "expected": "Recharge pit",
+   "known": true,
+   "cited": [
+    "Recharge pit",
+    "Soil testing"
+   ],
+   "retrieved": [
+    "Recharge pit",
+    "Soil testing",
+    "When it is required"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Can an upstairs bedroom escape route go through another bedroom?",
+   "expected": "Escape routes",
+   "known": true,
+   "cited": [
+    "Escape routes"
+   ],
+   "retrieved": [
+    "Escape routes"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Where should the stair lead in a fire?",
+   "expected": "Escape routes",
+   "known": true,
+   "cited": [
+    "Escape routes"
+   ],
+   "retrieved": [
+    "Escape routes"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Where should I keep the LPG cylinder?",
+   "expected": "Gas cylinders",
+   "known": true,
+   "cited": [
+    "Gas cylinders"
+   ],
+   "retrieved": [
+    "Gas cylinders"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Can gas cylinders be stored in a basement?",
+   "expected": "Gas cylinders",
+   "known": true,
+   "cited": [
+    "Gas cylinders"
+   ],
+   "retrieved": [
+    "Gas cylinders"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How far should an LPG cylinder be from a switch?",
+   "expected": "Gas cylinders",
+   "known": true,
+   "cited": [
+    "Gas cylinders"
+   ],
+   "retrieved": [
+    "Gas cylinders"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Where should smoke alarms be installed?",
+   "expected": "Smoke alarms",
+   "known": true,
+   "cited": [
+    "Smoke alarms"
+   ],
+   "retrieved": [
+    "Smoke alarms"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How often should I test a smoke alarm?",
+   "expected": "Smoke alarms",
+   "known": true,
+   "cited": [
+    "Smoke alarms"
+   ],
+   "retrieved": [
+    "Smoke alarms"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Do I need a soil test before building?",
+   "expected": "Soil testing",
+   "known": true,
+   "cited": [
+    "Soil testing"
+   ],
+   "retrieved": [
+    "Soil testing"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How many boreholes are recommended for a soil test?",
+   "expected": "Soil testing",
+   "known": true,
+   "cited": [
+    "Soil testing",
+    "Expansive clay"
+   ],
+   "retrieved": [
+    "Soil testing",
+    "Expansive clay",
+    "Smoke alarms"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How deep should the footings of a two-storey house be?",
+   "expected": "Footing depth",
+   "known": true,
+   "cited": [
+    "Footing depth",
+    "Soil testing"
+   ],
+   "retrieved": [
+    "Footing depth",
+    "Soil testing",
+    "Stair width and headroom"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What foundation is used on black cotton soil?",
+   "expected": "Expansive clay",
+   "known": true,
+   "cited": [
+    "Expansive clay",
+    "Soil testing"
+   ],
+   "retrieved": [
+    "Expansive clay",
+    "Soil testing",
+    "Footing depth"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "My plot has clay that swells when wet; what foundation should I use?",
+   "expected": "Expansive clay",
+   "known": true,
+   "cited": [
+    "Expansive clay",
+    "Soil testing"
+   ],
+   "retrieved": [
+    "Expansive clay",
+    "Soil testing",
+    "Footing depth"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What slope should a flat roof have?",
+   "expected": "Roof slope",
+   "known": true,
+   "cited": [
+    "Roof slope"
+   ],
+   "retrieved": [
+    "Roof slope"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How many rainwater outlets does a roof need?",
+   "expected": "Roof slope",
+   "known": true,
+   "cited": [
+    "Roof slope"
+   ],
+   "retrieved": [
+    "Roof slope"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What is a damp-proof course?",
+   "expected": "Damp-proof course",
+   "known": true,
+   "cited": [
+    "Damp-proof course"
+   ],
+   "retrieved": [
+    "Damp-proof course"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How do I stop rising damp in walls?",
+   "expected": "Damp-proof course",
+   "known": true,
+   "cited": [
+    "Damp-proof course"
+   ],
+   "retrieved": [
+    "Damp-proof course"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How should a terrace be waterproofed?",
+   "expected": "Terrace waterproofing",
+   "known": true,
+   "cited": [
+    "Terrace waterproofing"
+   ],
+   "retrieved": [
+    "Terrace waterproofing",
+    "Damp-proof course",
+    "Solar water heater",
+    "Roof slope"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How high is the waterproofing turned up at the parapet?",
+   "expected": "Terrace waterproofing",
+   "known": true,
+   "cited": [
+    "Terrace waterproofing",
+    "Damp-proof course"
+   ],
+   "retrieved": [
+    "Terrace waterproofing",
+    "Damp-proof course"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How many sockets should a bedroom have?",
+   "expected": "Sockets per room",
+   "known": true,
+   "cited": [
+    "Sockets per room",
+    "Escape routes"
+   ],
+   "retrieved": [
+    "Sockets per room",
+    "Escape routes"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What sockets does a kitchen need above the counter?",
+   "expected": "Sockets per room",
+   "known": true,
+   "cited": [
+    "Sockets per room",
+    "Kitchen ventilation"
+   ],
+   "retrieved": [
+    "Sockets per room",
+    "Kitchen ventilation",
+    "Switch heights",
+    "Handrails"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Does a house need an RCD?",
+   "expected": "Earthing and RCD",
+   "known": false,
+   "cited": [],
+   "retrieved": [],
+   "retrieval_hit": false,
+   "cited_expected": false,
+   "fact_found": false,
+   "correct": false
+  },
+  {
+   "kind": "in_scope",
+   "q": "Is earthing required for the house wiring?",
+   "expected": "Earthing and RCD",
+   "known": true,
+   "cited": [
+    "Earthing and RCD"
+   ],
+   "retrieved": [
+    "Earthing and RCD"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "At what height are light switches fixed?",
+   "expected": "Switch heights",
+   "known": true,
+   "cited": [
+    "Switch heights"
+   ],
+   "retrieved": [
+    "Switch heights"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How far should a bathroom socket be from the shower?",
+   "expected": "Switch heights",
+   "known": true,
+   "cited": [
+    "Switch heights",
+    "Sockets per room"
+   ],
+   "retrieved": [
+    "Sockets per room",
+    "Switch heights",
+    "Bathroom size",
+    "Bathroom ventilation"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Do I need a solar water heater?",
+   "expected": "Solar water heater",
+   "known": true,
+   "cited": [
+    "Solar water heater",
+    "Rooftop solar panels"
+   ],
+   "retrieved": [
+    "Solar water heater",
+    "Rooftop solar panels"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What capacity should the solar water heater have?",
+   "expected": "Solar water heater",
+   "known": true,
+   "cited": [
+    "Solar water heater",
+    "Rooftop solar panels"
+   ],
+   "retrieved": [
+    "Solar water heater",
+    "Rooftop solar panels"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How much roof area do rooftop solar panels need per kilowatt?",
+   "expected": "Rooftop solar panels",
+   "known": true,
+   "cited": [
+    "Rooftop solar panels",
+    "Floor area ratio"
+   ],
+   "retrieved": [
+    "Rooftop solar panels",
+    "Floor area ratio"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Which way should solar panels face?",
+   "expected": "Rooftop solar panels",
+   "known": true,
+   "cited": [
+    "Rooftop solar panels"
+   ],
+   "retrieved": [
+    "Rooftop solar panels"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What grade of concrete should I use for columns?",
+   "expected": "Concrete grade",
+   "known": true,
+   "cited": [
+    "Concrete grade",
+    "Cover to steel"
+   ],
+   "retrieved": [
+    "Concrete grade",
+    "Cover to steel",
+    "Curing"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What concrete grade is used under footings?",
+   "expected": "Concrete grade",
+   "known": true,
+   "cited": [
+    "Concrete grade",
+    "Cover to steel"
+   ],
+   "retrieved": [
+    "Concrete grade",
+    "Cover to steel",
+    "Curing",
+    "Footing depth"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How long should concrete be cured?",
+   "expected": "Curing",
+   "known": true,
+   "cited": [
+    "Concrete grade",
+    "Curing"
+   ],
+   "retrieved": [
+    "Concrete grade",
+    "Curing"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How do I cure concrete in hot weather?",
+   "expected": "Curing",
+   "known": true,
+   "cited": [
+    "Curing",
+    "Concrete grade"
+   ],
+   "retrieved": [
+    "Curing",
+    "Concrete grade",
+    "Cover to steel"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What cover is needed for steel in a slab?",
+   "expected": "Cover to steel",
+   "known": true,
+   "cited": [
+    "Cover to steel"
+   ],
+   "retrieved": [
+    "Cover to steel"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "How much concrete cover do footings need over the reinforcement?",
+   "expected": "Cover to steel",
+   "known": true,
+   "cited": [
+    "Cover to steel",
+    "Concrete grade"
+   ],
+   "retrieved": [
+    "Cover to steel",
+    "Concrete grade",
+    "Curing"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "What is the clear cover for column reinforcement?",
+   "expected": "Cover to steel",
+   "known": true,
+   "cited": [
+    "Cover to steel"
+   ],
+   "retrieved": [
+    "Cover to steel"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Kitchen ke liye kitna ventilation chahiye?",
+   "expected": "Kitchen ventilation",
+   "known": true,
+   "cited": [
+    "Kitchen ventilation"
+   ],
+   "retrieved": [
+    "Bathroom ventilation",
+    "Kitchen ventilation"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "in_scope",
+   "q": "Ghar ke saamne kitna setback chhodna padta hai?",
+   "expected": "Setbacks",
+   "known": true,
+   "cited": [
+    "Setbacks",
+    "Setbacks"
+   ],
+   "retrieved": [
+    "Setbacks"
+   ],
+   "retrieval_hit": true,
+   "cited_expected": true,
+   "fact_found": true,
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "Who won the cricket world cup?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "What is the weather in Ludhiana tomorrow?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "What is the current price of gold?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "How do I make butter chicken?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "Write a poem about the monsoon.",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "What is the capital of Australia?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "How do I reverse a linked list in Python?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "Which stocks should I buy this year?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "How do I file my income tax return?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "Can you recommend a good movie?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "What is the best smartphone under 20000 rupees?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "How do I train for a marathon?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "What time does the train to Delhi leave?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "Translate 'good morning' into French.",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "Who is the prime minister of Japan?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "How do I get a passport renewed?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "What is the boiling point of water on Mount Everest?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "How many players are on a football team?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "What interest rate do banks give on home loans?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "How do I win a property dispute with my neighbour in court?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "What is the setback in the cricket team's batting order?",
+   "known": true,
+   "cited": [
+    "Setbacks",
+    "Setbacks"
+   ],
+   "correct": false
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "Which car should I buy for my family?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "How do I care for a pet dog in summer?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "What are the symptoms of dengue?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  },
+  {
+   "kind": "out_of_scope",
+   "q": "How do I start a YouTube channel?",
+   "known": false,
+   "cited": [],
+   "correct": true
+  }
+ ]
+}
