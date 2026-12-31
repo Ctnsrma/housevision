@@ -83,6 +83,9 @@ jobs:
         run: node tests/security/idor.mjs
       - name: Role-matrix probe, every role against ROLES.md (ADR-036)
         run: node tests/security/roles.mjs
+      # The runner's own Google Chrome; playwright-core downloads no browser.
+      - name: Accessibility audit, WCAG 2.1 AA on every page at 1280 and 320 px (ADR-037)
+        run: node tests/a11y/audit.mjs
       - if: failure()
         run: $STACK ps -a; $STACK logs --tail 50
 
