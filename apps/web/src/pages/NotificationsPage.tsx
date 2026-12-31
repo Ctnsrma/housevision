@@ -48,7 +48,7 @@ export function NotificationsPage() {
                 {n.body && <p className="body">{n.body}</p>}
               </div>
               <span className="when">{dateTime(n.updatedAt)}</span>
-              {!n.read && <Button variant="link" onClick={() => read.mutate(n.id)} aria-label={`Mark "${n.title}" as read`}>Mark read</Button>}
+              {!n.read && <Button variant="link" onClick={() => read.mutate(n.id)} aria-label={`Mark read: ${n.title}`}>Mark read</Button>}
             </li>
           ))}
         </ul>

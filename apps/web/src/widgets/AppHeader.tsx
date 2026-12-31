@@ -27,8 +27,9 @@ export function AppHeader() {
         {adminAccess(me.data?.roles).any && <NavLink to="/admin">Admin</NavLink>}
       </nav>
       <div className="header-user">
-        <NavLink to="/notifications" className="bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
-          Notifications{unread > 0 && <span className="badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+        {/* The name is the visible text plus a hidden word, so speech input can say what is shown (WCAG 2.5.3). */}
+        <NavLink to="/notifications" className="bell">
+          Notifications{unread > 0 && <>{' '}<span className="badge">{unread > 99 ? '99+' : unread}{' '}<span className="visually-hidden">unread</span></span></>}
         </NavLink>
         {me.data && <Link to="/account" title="Account security">{me.data.name}</Link>}
         <Button variant="secondary" onClick={async () => { await logout(); qc.clear(); void navigate('/login'); }}>Sign out</Button>

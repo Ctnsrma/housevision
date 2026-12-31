@@ -76,12 +76,12 @@ describe('notifications in the web app (FR-NOT-10, 11, 13, 16)', () => {
       'GET /v1/notifications/unread-count': () => ({ body: { unread: 3 } }),
     });
     renderAt('/projects');
-    expect(await screen.findByRole('link', { name: 'Notifications, 3 unread' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Notifications 3 unread' })).toBeInTheDocument();
     await waitFor(() => expect(FakeSocket.all.length).toBe(1));
     const ws = FakeSocket.all[0];
     ws.open(); await act(tick);
     act(() => { ws.deliver({ type: 'ready', connId: 'c1' }); ws.deliver({ type: 'notification', unread: 5 }); });
-    expect(await screen.findByRole('link', { name: 'Notifications, 5 unread' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Notifications 5 unread' })).toBeInTheDocument();
     act(() => ws.deliver({ type: 'notification', unread: 0 }));
     expect(await screen.findByRole('link', { name: 'Notifications' })).toBeInTheDocument();
   });
