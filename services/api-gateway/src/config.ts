@@ -31,6 +31,10 @@ export const configSchema = baseConfigSchema.extend({
   RATE_LOGIN_PER_ACCOUNT_PER_MIN: perMin(5),
   RATE_AUTH_PER_IP_PER_MIN: perMin(20),
   RATE_API_PER_USER_PER_MIN: perMin(100),
+  // A refresh token is 256 random bits, single use, and reuse ends the session (ADR-006): there is nothing to guess,
+  // so a page load is not counted with sign-ins. Its own limits are per token and, loosely, per address (ADR-037).
+  RATE_REFRESH_PER_TOKEN_PER_MIN: perMin(10),
+  RATE_REFRESH_PER_IP_PER_MIN: perMin(300),
 }).refine(c => c.JWKS_URL || c.IDENTITY_URL, { message: 'set IDENTITY_URL or JWKS_URL', path: ['JWKS_URL'] });
 export type Config = z.infer<typeof configSchema>;
 

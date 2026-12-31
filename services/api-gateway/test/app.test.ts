@@ -171,6 +171,26 @@ describe('api-gateway', () => {
     expect((await g.inject({ method: 'POST', url: '/v1/auth/register', payload: {} })).statusCode).toBe(429);
   });
 
+  describe('token refresh limits (ADR-037)', () => {
+    const refresh = (g: ReturnType<typeof gateway>, refreshToken: string) => g.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken } });
+    it('does not count page loads with sign-ins', async () => {
+      const g = gateway();
+      for (let i = 0; i < 25; i++) expect((await refresh(g, `token-${i}`)).statusCode).toBe(200); // more than the 20 auth calls
+      expect((await g.inject({ method: 'POST', url: '/v1/auth/password-reset', payload: { email: 'u@x.co' } })).statusCode).toBe(200);
+    });
+    it('limits one token to 10 a minute', async () => {
+      const g = gateway();
+      for (let i = 0; i < 10; i++) expect((await refresh(g, 'same')).statusCode).toBe(200);
+      expect((await refresh(g, 'same')).statusCode).toBe(429);
+      expect((await refresh(g, 'another')).statusCode).toBe(200);
+    });
+    it('still bounds refreshes from one address', async () => {
+      const g = gateway({ RATE_REFRESH_PER_IP_PER_MIN: '3' });
+      for (let i = 0; i < 3; i++) expect((await refresh(g, `t${i}`)).statusCode).toBe(200);
+      expect((await refresh(g, 't9')).statusCode).toBe(429);
+    });
+  });
+
   it('limits API calls per user and reports remaining quota', async () => {
     const g = gateway({ RATE_API_PER_USER_PER_MIN: '3' });
     const a = { authorization: `Bearer ${await token('11111111-1111-4111-8111-111111111111')}` };
