@@ -47,6 +47,10 @@ jobs:
           pip install -r requirements-dev.txt
           python -m compileall -q src
           python -m pytest -q test
+      # NFR-AIQ-05: the AI evaluation runs on every change, and a drop below the targets fails the build (ADR-038).
+      - name: RAG evaluation, 100 questions (ADR-038)
+        working-directory: services/ai-svc
+        run: python eval/rag_eval.py
 
   demo-stack:
     runs-on: ubuntu-latest
@@ -86,6 +90,11 @@ jobs:
       # The runner's own Google Chrome; playwright-core downloads no browser.
       - name: Accessibility audit, WCAG 2.1 AA on every page at 1280 and 320 px (ADR-037)
         run: node tests/a11y/audit.mjs
+      # Shorter than the recorded runs in docs/reports/EVALUATION.md, as a regression check (ADR-038).
+      - name: Time to first options, 12 requests (ADR-038)
+        run: node tests/evaluation/latency.mjs 12
+      - name: Collaboration convergence, 3 rounds of 4 editors (ADR-038)
+        run: node --import tsx tests/evaluation/convergence.ts 3
       - if: failure()
         run: $STACK ps -a; $STACK logs --tail 50
 
