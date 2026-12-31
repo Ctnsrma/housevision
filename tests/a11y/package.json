@@ -1,0 +1,16 @@
+{
+  "name": "@housevision/a11y-tests",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Accessibility audit of the web app (ADR-037): axe-core WCAG 2.1 AA in a real browser on every page, plus keyboard checks.",
+  "scripts": {
+    "test": "vitest run",
+    "audit": "node audit.mjs"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1",
+    "playwright-core": "^1.66.1",
+    "vitest": "^5.1.2"
+  }
+}

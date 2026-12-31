@@ -178,6 +178,14 @@ describe.skipIf(!url)('identity-svc (PostgreSQL)', () => {
       const types = (await get('/users/me/security-events', t2.accessToken)).json().items.map((e: any) => e.type);
       expect(types).toContain('refresh_reuse_detected');
     });
+    it('security events cannot be edited or deleted, except by the cascade from their user (NFR-SEC-16)', async () => {
+      await registerAndLogin();
+      await expect(pool.query(`UPDATE security_events SET type = 'nothing'`)).rejects.toThrow(/append-only/);
+      await expect(pool.query('DELETE FROM security_events')).rejects.toThrow(/append-only/);
+      expect((await pool.query('SELECT count(*)::int AS n FROM security_events')).rows[0].n).toBeGreaterThan(0);
+      await pool.query('DELETE FROM users');
+      expect((await pool.query('SELECT count(*)::int AS n FROM security_events')).rows[0].n).toBe(0);
+    });
     it('logout ends the current session only; logout-all ends every one', async () => {
       const a = await registerAndLogin();
       const b = (await login()).json();

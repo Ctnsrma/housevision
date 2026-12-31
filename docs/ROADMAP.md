@@ -43,7 +43,7 @@ Increment 1 = Capstone-I (Aug–Dec 2026). Increments 2–4 = Capstone-II (Jan�
 - Hardening:
   - [x] Observability: metrics, alerts, dashboard, correlation-id tracing, error fingerprints, AI call records (ADR-034; OpenTelemetry and browser error collection not built yet)
   - [x] Load tests: k6 launch (1,000 users), generation burst (200 runs) and 20-editor scenarios against the Compose stack (ADR-035). On the laptop, read p95 (383–435 ms) and generation p95 (129 s) miss their targets for lack of CPU; rerun on deployment hardware
-  - [ ] Security review (OWASP/IDOR)
-  - [ ] Accessibility audit
+  - [x] Security review (OWASP/IDOR): live IDOR probe over every contract operation and role-matrix probe (177 cells) in CI; append-only security events, dev secrets refused in production, single API header set (ADR-036, docs/security/SECURITY-REVIEW.md). TLS, HSTS, encryption at rest, secret store and SHA-pinned actions are open until deployment
+  - [x] Accessibility audit: axe-core WCAG 2.1 AA, keyboard and 320 px reflow checks on every page in Chrome, in CI; label, reflow and sign-out fixes; token refresh limited apart from sign-in (ADR-037, docs/accessibility/ACCESSIBILITY-AUDIT.md). Screen-reader pass and page titles open
 - [ ] Evaluation plan runs (validity, diversity, NDCG@5, latency, convergence, RAG citation accuracy, SUS)
 - [ ] Deploy + final report + viva prep

@@ -18,6 +18,7 @@ What it does to every `/v1/*` request:
 | `TRUST_PROXY` | `false`; set `true` behind the TLS proxy so limits use the client IP |
 | `UPSTREAM_TIMEOUT_MS` | 10000 (the compose stack uses 90000: a Claude-backed AI answer can take tens of seconds) |
 | `RATE_LOGIN_PER_ACCOUNT_PER_MIN` / `RATE_AUTH_PER_IP_PER_MIN` / `RATE_API_PER_USER_PER_MIN` | 5 / 20 / 100 |
+| `RATE_REFRESH_PER_TOKEN_PER_MIN` / `RATE_REFRESH_PER_IP_PER_MIN` | 10 / 300. Token refreshes (every page load) are not counted with sign-ins: a refresh token cannot be guessed (ADR-037) |
 
     IDENTITY_URL=http://localhost:4001 npm run dev -w @housevision/api-gateway
     npm test -w @housevision/api-gateway          # TEST_REDIS_URL adds the Redis limiter test

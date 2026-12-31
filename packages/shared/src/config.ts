@@ -13,6 +13,12 @@ export class ConfigError extends Error {
 export function loadConfig<S extends z.ZodTypeAny>(schema: S, env: Record<string, string | undefined> = process.env): z.infer<S> {
   const r = schema.safeParse(env);
   if (!r.success) throw new ConfigError(r.error.issues.map(i => `${i.path.join('.') || '(root)'}: ${i.message}`));
+  // The compose file's development secrets say "dev_only"; production refuses any of them (ADR-036, NFR-SEC-03).
+  if (r.data && typeof r.data === 'object' && (r.data as { NODE_ENV?: unknown }).NODE_ENV === 'production') {
+    const dev = Object.entries(r.data as Record<string, unknown>)
+      .filter(([, v]) => typeof v === 'string' && /dev_only/i.test(v)).map(([k]) => `${k}: a development-only value is not allowed in production`);
+    if (dev.length) throw new ConfigError(dev);
+  }
   return r.data;
 }
 

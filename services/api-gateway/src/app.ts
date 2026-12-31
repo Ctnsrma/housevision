@@ -7,7 +7,7 @@ import {
   type AuthUser, type Logger,
 } from '@housevision/shared';
 import type { Config } from './config.js';
-import { matchRoute, isPublic, isLogin, type Upstream } from './routes.js';
+import { matchRoute, isPublic, isLogin, isRefresh, type Upstream } from './routes.js';
 import type { RateLimiter } from './rate-limit.js';
 
 export interface Deps {
@@ -83,7 +83,11 @@ export function buildApp({ config, logger, verify, limiter, healthChecks }: Deps
     const upstream = matchRoute(path);
     if (!upstream) throw notFound(`no route ${req.method} ${path}`);
 
-    if (isPublic(req.method, path)) {
+    if (isRefresh(req.method, path)) {
+      await limit(reply, `refresh-ip:${req.ip}`, config.RATE_REFRESH_PER_IP_PER_MIN);
+      const token = (req.body as { refreshToken?: unknown } | undefined)?.refreshToken;
+      if (typeof token === 'string') await limit(reply, `refresh:${sha(token)}`, config.RATE_REFRESH_PER_TOKEN_PER_MIN);
+    } else if (isPublic(req.method, path)) {
       await limit(reply, `ip:${req.ip}`, config.RATE_AUTH_PER_IP_PER_MIN);
       const email = (req.body as { email?: unknown } | undefined)?.email;
       if (isLogin(req.method, path) && typeof email === 'string')

@@ -71,13 +71,28 @@ export async function accessToken(): Promise<string | null> {
   return refreshSession();
 }
 
-/** Restore the session on load; signing out in another tab signs out here too. */
-export async function bootstrapSession() {
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+/** Waits before each retry of a refresh on load, unless the gateway's Retry-After says otherwise (capped at 30 s). */
+const LOAD_RETRY_MS = [1_000, 3_000, 8_000];
+
+/**
+ * Restore the session on load; signing out in another tab signs out here too. Only a rejected refresh token ends the
+ * session: a rate limit, a server error or a dropped connection is retried while the page says "Signing in", so a
+ * user who reloads often, or many users behind one address, are not sent to the sign-in page (ADR-037).
+ */
+export async function bootstrapSession({ wait = sleep }: { wait?: (ms: number) => Promise<void> } = {}) {
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', e => {
       if (e.key === REFRESH_KEY && e.newValue === null) useSession.getState().clear();
     });
   }
   if (!localStorage.getItem(REFRESH_KEY)) { useSession.getState().clear(); return; }
-  try { await refreshSession(); } catch { useSession.setState({ status: 'anonymous' }); }
+  for (let attempt = 0; ; attempt++) {
+    try { await refreshSession(); return; }
+    catch (e) {
+      const transient = e instanceof ApiError && (e.status === 0 || e.status === 429 || e.status >= 500);
+      if (!transient || attempt >= LOAD_RETRY_MS.length) { useSession.setState({ status: 'anonymous' }); return; }
+      await wait(Math.min(30_000, (e.problem.retryAfter ?? 0) * 1000 || LOAD_RETRY_MS[attempt]));
+    }
+  }
 }

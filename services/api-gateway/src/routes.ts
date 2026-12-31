@@ -48,3 +48,4 @@ export const isPublic = (method: string, path: string) => {
   return PUBLIC.has(key) || PUBLIC_PATTERNS.some(p => p.test(key));
 };
 export const isLogin = (method: string, path: string) => method === 'POST' && path === '/v1/auth/login';
+export const isRefresh = (method: string, path: string) => method === 'POST' && path === '/v1/auth/refresh';
