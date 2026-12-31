@@ -2,6 +2,8 @@
 export interface Problem {
   type?: string; title: string; status: number; detail?: string; correlationId?: string;
   errors?: { path: string; message: string }[];
+  /** Seconds, from a 429's or 503's Retry-After header. */
+  retryAfter?: number;
 }
 
 export class ApiError extends Error {
@@ -19,7 +21,9 @@ export class ApiError extends Error {
 export async function toApiError(res: Response): Promise<ApiError> {
   let body: Partial<Problem> = {};
   try { body = (await res.json()) as Partial<Problem>; } catch { /* not JSON */ }
-  return new ApiError({ title: body.title ?? res.statusText ?? 'Request failed', status: res.status, ...body } as Problem);
+  const retryAfter = Number(res.headers?.get?.('retry-after'));
+  return new ApiError({ title: body.title ?? res.statusText ?? 'Request failed', status: res.status, ...body,
+    ...(retryAfter > 0 ? { retryAfter } : {}) } as Problem);
 }
 
 /** A sentence for the user; the correlation id helps support find the logs. */

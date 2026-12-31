@@ -23,6 +23,29 @@ describe('session and API client (ADR-008, ADR-016)', () => {
     expect(localStorage.getItem(REFRESH_KEY)).toBeNull();
   });
 
+  it('retries a rate-limited or failed refresh on load instead of signing out (ADR-037)', async () => {
+    localStorage.setItem(REFRESH_KEY, 'refresh-0');
+    const answers = [
+      { status: 429, headers: { 'retry-after': '2' }, body: { title: 'Too Many Requests', status: 429 } },
+      { status: 503, body: { title: 'Unavailable', status: 503 } },
+      { body: tokens(1) },
+    ];
+    fakeGateway({ 'POST /v1/auth/refresh': () => answers.shift()! });
+    const waits: number[] = [];
+    await bootstrapSession({ wait: async ms => { waits.push(ms); } });
+    expect(useSession.getState()).toMatchObject({ status: 'authenticated', accessToken: 'access-1' });
+    expect(waits).toEqual([2_000, 3_000]); // Retry-After first, then the schedule
+  });
+
+  it('gives up after a few transient failures, keeping the stored token for the next load', async () => {
+    localStorage.setItem(REFRESH_KEY, 'refresh-0');
+    const gw = fakeGateway({ 'POST /v1/auth/refresh': () => ({ status: 429, body: { title: 'Too Many Requests', status: 429 } }) });
+    await bootstrapSession({ wait: async () => {} });
+    expect(useSession.getState().status).toBe('anonymous');
+    expect(gw.calls).toHaveLength(4);
+    expect(localStorage.getItem(REFRESH_KEY)).toBe('refresh-0');
+  });
+
   it('refreshes once for concurrent 401s and retries each request once (single-use refresh tokens)', async () => {
     useSession.getState().setTokens(tokens(1));
     let refreshes = 0;
