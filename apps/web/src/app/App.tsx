@@ -16,6 +16,7 @@ import { AccountPage } from '../pages/AccountPage';
 import { NotificationsPage, UnsubscribePage } from '../pages/NotificationsPage';
 import { BillingPage, SandboxCheckoutPage } from '../pages/BillingPage';
 import { SharedPage } from '../pages/SharedPage';
+import { LandingPage } from '../pages/landing/LandingPage';
 
 export function createQueryClient() {
   return new QueryClient({
@@ -37,6 +38,13 @@ function RequireAuth() {
   return <><AppHeader /><Outlet /></>;
 }
 
+/** The front door: the landing page for visitors, the projects list for people signed in. */
+function Home() {
+  const status = useSession(s => s.status);
+  if (status === 'unknown') return <Spinner label="Loading" />;
+  return status === 'authenticated' ? <Navigate to="/projects" replace /> : <LandingPage />;
+}
+
 function GuestOnly({ children }: { children: ReactNode }) {
   const status = useSession(s => s.status);
   if (status === 'unknown') return <Spinner label="Loading" />;
@@ -53,8 +61,8 @@ export function AppRoutes() {
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/unsubscribe" element={<UnsubscribePage />} />
       <Route path="/s/:token" element={<SharedPage />} />
+      <Route path="/" element={<Home />} />
       <Route element={<RequireAuth />}>
-        <Route path="/" element={<Navigate to="/projects" replace />} />
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/projects/:projectId" element={<ProjectPage />} />
         <Route path="/designs/:designId" element={<DesignPage />} />
