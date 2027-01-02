@@ -17,7 +17,7 @@ const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.mi
 // The phone width is 320 px for WCAG 1.4.10 reflow, which also covers NFR-USE-03's 360.
 export const VIEWPORTS = { desktop: { width: 1280, height: 800 }, phone: { width: 320, height: 740 } };
 
-async function build() {
+export async function build() {
   log('setting up: an Owner with a project, designs, a version, two estimates and a share link');
   const A = await signUp('Asha Audit');
   const t = A.token;
@@ -44,6 +44,7 @@ async function build() {
 /** Every page, with what to do on it before the scan; `as` is who visits it. */
 export function pages(w) {
   return [
+    { name: 'landing', as: 'guest', path: '/' },
     { name: 'sign in', as: 'guest', path: '/login' },
     { name: 'sign in, wrong password', as: 'guest', path: '/login', act: async p => {
       // A made-up account, so the Owner's own sign-ins stay under the 5-a-minute limit (NFR-SEC-09).
@@ -90,7 +91,7 @@ async function axe(page) {
 }
 
 /** Through the real form. Sign-in is limited per account and per address (NFR-SEC-09), so a "too many" answer waits. */
-async function signIn(page, w, tries = 4) {
+export async function signIn(page, w, tries = 4) {
   await page.goto(BASE + '/login');
   await page.getByLabel('Email').fill(w.A.email);
   await page.getByLabel('Password').fill(PASSWORD);
