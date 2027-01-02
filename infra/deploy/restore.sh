@@ -11,7 +11,9 @@ dc up -d --wait postgres mongo
 dc stop "${APPS[@]}"   # nobody writes while the data is replaced
 # --clean dumps drop and recreate each database; "cannot drop the currently logged-in role" is expected and harmless.
 dc exec -T postgres psql -q -U hv -d postgres -f - < "$TMP/postgres.sql" > "$TMP/psql.log" 2>&1 || true
-grep -v 'current user cannot be dropped\|already exists' "$TMP/psql.log" | grep -i error && { echo "restore: PostgreSQL errors above" >&2; exit 1; } || true
+if grep -v 'current user cannot be dropped\|already exists' "$TMP/psql.log" | grep -i error; then
+  echo "restore: PostgreSQL errors above" >&2; exit 1
+fi
 dc exec -T mongo mongorestore --quiet --drop --archive --username hv --password "$(envval HV_MONGO_PASSWORD)" --authenticationDatabase admin < "$TMP/mongo.archive"
 dc run --rm --no-deps -T --entrypoint sh export-worker -c 'rm -rf /data/exports/* && tar -C /data/exports -xf -' < "$TMP/exports.tar"
 dc up -d --wait
