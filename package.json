@@ -9,7 +9,7 @@
     "tests/*"
   ],
   "scripts": {
-    "test": "npm test --workspaces --if-present && node --test tools/test/create-service.test.mjs",
+    "test": "npm test --workspaces --if-present && node --test \"tools/test/*.test.mjs\"",
     "build": "npm run build --workspaces --if-present",
     "lint": "eslint . --max-warnings 0",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
