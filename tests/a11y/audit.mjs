@@ -148,6 +148,9 @@ async function keyboard(page, pg) {
   finally { await fresh.close(); }
 }
 
+// Where the run is, for the watchdog's message: a hang names its page and step.
+let at = 'setting up';
+
 async function main() {
   const t0 = Date.now();
   const w = await build();
@@ -160,22 +163,26 @@ async function main() {
       const ownerPage = await owner.newPage();
       await signIn(ownerPage, w);
       for (const pg of pages(w)) {
+        const step = s => { at = `${vpName} ${pg.name}: ${s}`; };
+        step('open');
         const page = pg.as === 'owner' ? ownerPage : await guest.newPage();
         await page.goto(BASE + pg.path);
-        await settle(page);
-        if (pg.act) { await pg.act(page); await settle(page); }
+        step('settle'); await settle(page);
+        if (pg.act) { step('act'); await pg.act(page); await settle(page); }
         // A signed-in page that shows the sign-in form would be audited as the wrong page; it is a finding of its own.
         if (pg.as === 'owner' && new URL(page.url()).pathname === '/login') {
           findings.push({ page: pg.name, viewport: vpName, id: 'signed-out', impact: 'critical', help: 'the Owner was sent to the sign-in page while signed in', nodes: [] });
           await signIn(page, w);
           continue;
         }
-        const violations = await axe(page);
+        step('axe'); const violations = await axe(page);
         for (const v of violations) findings.push({ page: pg.name, viewport: vpName, ...v });
         // Keyboard (desktop only; the phone width is about reflow).
+        step('keyboard');
         if (vpName === 'desktop') for (const f of await keyboard(page, pg)) findings.push({ page: pg.name, viewport: vpName, id: 'keyboard', impact: 'serious', help: f, nodes: [] });
         // WCAG 1.4.10 reflow: nothing scrolls sideways at 360 px except the plan and tables that scroll inside themselves.
         if (vpName === 'phone') {
+          step('reflow');
           const { wide, culprits } = await page.evaluate(() => {
             const W = document.documentElement.clientWidth;
             const over = e => e.getBoundingClientRect().right > W + 1 && !e.closest('.table-wrap, canvas, .plan-scroll');
@@ -187,18 +194,23 @@ async function main() {
           if (wide > 1) findings.push({ page: pg.name, viewport: vpName, id: 'reflow', impact: 'serious', help: `the page scrolls sideways at ${viewport.width}px wide (WCAG 1.4.10)`, nodes: culprits });
         }
         log(`  ${vpName.padEnd(7)} ${pg.name}: ${violations.length ? violations.map(v => v.id).join(', ') : 'ok'}`);
-        if (pg.as === 'guest') await page.close();
+        step('close'); if (pg.as === 'guest') await page.close();
       }
       await guest.close(); await owner.close();
     }
   } finally { await browser.close(); }
   log('\n' + summarize(findings));
+  // In GitHub Actions, each finding also becomes an annotation, readable on the run page without opening the log.
+  if (process.env.GITHUB_ACTIONS) for (const f of findings.slice(0, 20)) {
+    const text = `${f.viewport} ${f.page}: ${f.id} (${f.impact}) ${f.help} ${f.nodes.slice(0, 2).map(n => n.target).join(' ; ')}`;
+    log(`::error title=Accessibility audit::${text.replace(/%/g, '%25').replace(/\r?\n/g, ' ')}`);
+  }
   log(`${findings.length ? `${findings.length} FINDING(S)` : 'no findings'} in ${Math.round((Date.now() - t0) / 1000)} s`);
   process.exit(findings.length ? 1 : 0);
 }
 
 if (process.argv[1]?.endsWith('audit.mjs')) {
   // page.evaluate has no timeout of its own: a stuck page fails the run instead of hanging it.
-  setTimeout(() => { log('audit failed: no result in 15 minutes'); process.exit(2); }, 15 * 60_000).unref();
-  main().catch(e => { log('audit failed:', e.stack); process.exit(2); });
+  setTimeout(() => { log(`${process.env.GITHUB_ACTIONS ? '::error title=Accessibility audit::' : ''}audit failed: no result in 15 minutes; stuck at ${at}`); process.exit(2); }, 15 * 60_000).unref();
+  main().catch(e => { log(`${process.env.GITHUB_ACTIONS ? '::error title=Accessibility audit::' : ''}audit failed: ${String(e.message).split('\n')[0]}`); log(e.stack); process.exit(2); });
 }
