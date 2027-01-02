@@ -105,7 +105,7 @@ function Ground({ model }: { model: Model3D }) {
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(x0 + x1) / 2, -0.5, (z0 + z1) / 2]}>
         <planeGeometry args={[(x1 - x0) * 4, (z1 - z0) * 4]} />
-        <meshStandardMaterial color="#d6e3cc" />
+        <meshStandardMaterial color="#33453a" />
       </mesh>
     </group>
   );
@@ -248,7 +248,7 @@ export default function Viewer3D({ layout, caption = 'HouseVision design' }: { l
         <Canvas flat shadows gl={{ antialias: true, preserveDrawingBuffer: true }}>
           <Camera ortho={ortho && !walking} start={rig.last.current} model={model} />
           <ClippingOn />
-          <color attach="background" args={['#eef3f7']} />
+          <color attach="background" args={['#16304d']} />
           {/* flat: no filmic tone mapping, so room colours match the 2D plan. */}
           <ambientLight intensity={0.45} />
           <directionalLight position={[60, 90, 40]} intensity={1.4} castShadow shadow-mapSize={[2048, 2048]}

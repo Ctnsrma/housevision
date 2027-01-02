@@ -5,7 +5,7 @@ export function AuthLayout({ title, children, footer }: { title: string; childre
   return (
     <main className="auth" id="main">
       <div className="auth-card">
-        <Link to="/" className="brand brand-large">HouseVision</Link>
+        <Link to="/" className="brand brand-large">House<span>Vision</span></Link>
         <h1>{title}</h1>
         {children}
         {footer && <div className="auth-footer">{footer}</div>}
