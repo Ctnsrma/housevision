@@ -1,7 +1,7 @@
 # Accessibility audit — WCAG 2.1 AA (NFR-USE-01, 02, 03)
 
 Date: 2026-12-31. Scope: every page of the web app, outside the 3D canvas (NFR-USE-01). For the canvas, the 2D plan and the text summaries are the alternative (NFR-USE-02, ADR-017).
-Method: `tests/a11y/audit.mjs` (ADR-037) runs in Google Chrome against the demo stack. It checks 20 page states, each at 1280 px and at 320 px:
+Method: `tests/a11y/audit.mjs` (ADR-037) runs in Google Chrome against the demo stack. It checks 21 page states (20 until the landing page of ADR-040), each at 1280 px and at 320 px:
 - **axe-core**, with the WCAG 2.0/2.1 A and AA rules, including colour contrast.
 - **A Tab walk on every page**: the first stop is the skip link, focus is visible at every stop, and every page with controls can be reached by keyboard.
 - **A reflow check**: nothing scrolls sideways at 320 px.
