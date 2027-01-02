@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.3",
     "@housevision/design-engine": "*",
     "@housevision/estimation": "*",
     "@react-three/drei": "^10.7.9",

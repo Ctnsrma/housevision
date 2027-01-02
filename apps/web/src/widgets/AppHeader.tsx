@@ -20,8 +20,8 @@ export function AppHeader() {
   return (
     <header className="app-header">
       <a href="#main" className="skip-link">Skip to content</a>
-      <Link to="/projects" className="brand">HouseVision</Link>
-      <nav aria-label="Main">
+      <Link to="/projects" className="brand">House<span>Vision</span></Link>
+      <nav aria-label="Main" className="pill-nav">
         <NavLink to="/projects">Projects</NavLink>
         <NavLink to="/billing">Plan</NavLink>
         {adminAccess(me.data?.roles).any && <NavLink to="/admin">Admin</NavLink>}
@@ -32,7 +32,7 @@ export function AppHeader() {
           Notifications{unread > 0 && <>{' '}<span className="badge">{unread > 99 ? '99+' : unread}{' '}<span className="visually-hidden">unread</span></span></>}
         </NavLink>
         {me.data && <Link to="/account" title="Account security">{me.data.name}</Link>}
-        <Button variant="secondary" onClick={async () => { await logout(); qc.clear(); void navigate('/login'); }}>Sign out</Button>
+        <Button variant="ghost" onClick={async () => { await logout(); qc.clear(); void navigate('/login'); }}>Sign out</Button>
       </div>
     </header>
   );
