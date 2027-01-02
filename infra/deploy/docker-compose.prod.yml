@@ -1,0 +1,187 @@
+# Production override for one VM (ADR-039, HLD 8): layered on infra/docker-compose.yml.
+#
+#   node infra/deploy/gen-secrets.mjs house.example.org           # once: writes infra/deploy/prod.env (mode 600)
+#   docker compose -p housevision --env-file infra/deploy/prod.env \
+#     -f infra/docker-compose.yml -f infra/deploy/docker-compose.prod.yml --profile services up -d --build --wait
+#
+# What changes from the demo stack:
+# - Caddy is the only thing reachable from outside (80 and 443). It obtains and renews the TLS certificate and adds
+#   HSTS (NFR-SEC-01). Every other published port is removed (`!reset`).
+# - NODE_ENV=production everywhere, so a `dev_only` value refuses to start (ADR-036 F3). Every password and key comes
+#   from prod.env, and a missing one stops `up` with a message (`:?`).
+# - PostgreSQL, MongoDB, Redis and RabbitMQ have passwords, even on the internal network.
+# - The gateway trusts X-Forwarded-For: Caddy replaces whatever the client sent, so per-IP limits see real addresses.
+# - Mail goes to HV_SMTP_URL. Until the team has an SMTP relay it is Mailpit, read through an SSH tunnel.
+
+x-prod-node: &node { NODE_ENV: production }
+x-amqp: &amqp amqp://hv:${HV_AMQP_PASSWORD:?run infra/deploy/gen-secrets.mjs}@rabbitmq:5672
+x-redis: &redis redis://:${HV_REDIS_PASSWORD:?run infra/deploy/gen-secrets.mjs}@redis:6379
+x-mongo: &mongo mongodb://hv:${HV_MONGO_PASSWORD:?run infra/deploy/gen-secrets.mjs}@mongo:27017/?authSource=admin
+x-base-url: &base https://${HV_DOMAIN:?set HV_DOMAIN in prod.env}
+x-smtp: &smtp ${HV_SMTP_URL:-smtp://mailpit:1025}
+
+services:
+  caddy:
+    image: caddy:2.10
+    profiles: [services]
+    restart: unless-stopped
+    environment:
+      HV_DOMAIN: ${HV_DOMAIN}
+      HV_ACME_EMAIL: ${HV_ACME_EMAIL:-admin@localhost}   # required for a real domain; gen-secrets asks for it
+    ports: ["${HV_HTTP_PORT:-80}:80", "${HV_HTTPS_PORT:-443}:443", "${HV_HTTPS_PORT:-443}:443/udp"]
+    volumes: [./deploy/Caddyfile:/etc/caddy/Caddyfile:ro, caddydata:/data, caddyconfig:/config]
+    depends_on:
+      web: { condition: service_started }
+
+  postgres:
+    restart: unless-stopped
+    environment: { POSTGRES_PASSWORD: "${HV_PG_PASSWORD:?run infra/deploy/gen-secrets.mjs}" }
+    ports: !reset []
+  postgres-databases:
+    environment: { PGPASSWORD: "${HV_PG_PASSWORD}" }
+  mongo:
+    restart: unless-stopped
+    environment: { MONGO_INITDB_ROOT_USERNAME: hv, MONGO_INITDB_ROOT_PASSWORD: "${HV_MONGO_PASSWORD}" }
+    ports: !reset []
+  redis:
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${HV_REDIS_PASSWORD}"]
+    environment: { REDISCLI_AUTH: "${HV_REDIS_PASSWORD}" }   # for the health check's redis-cli
+    ports: !reset []
+  rabbitmq:
+    restart: unless-stopped
+    environment: { RABBITMQ_DEFAULT_PASS: "${HV_AMQP_PASSWORD}" }
+    ports: !reset []
+  mailpit:
+    restart: unless-stopped
+    # No public port. Read the mails through a tunnel: ssh -L 8025:localhost:8025 <vm>, then http://localhost:8025
+    ports: !override ["127.0.0.1:8025:8025"]
+
+  identity-svc:
+    image: housevision/identity-svc:${HV_TAG:-latest}
+    ports: !reset []
+    environment:
+      <<: *node
+      DATABASE_URL: postgres://hv:${HV_PG_PASSWORD}@postgres:5432/housevision_identity
+      AMQP_URL: *amqp
+      SMTP_URL: *smtp
+      APP_BASE_URL: *base
+      JWT_PRIVATE_KEY: "${HV_JWT_PRIVATE_KEY:?run infra/deploy/gen-secrets.mjs}"
+      TWO_FACTOR_KEY: "${HV_TWO_FACTOR_KEY:?run infra/deploy/gen-secrets.mjs}"
+  project-svc:
+    image: housevision/project-svc:${HV_TAG:-latest}
+    ports: !reset []
+    environment:
+      <<: *node
+      DATABASE_URL: postgres://hv:${HV_PG_PASSWORD}@postgres:5432/housevision_project
+      AMQP_URL: *amqp
+      SMTP_URL: *smtp
+      APP_BASE_URL: *base
+  site-svc:
+    image: housevision/site-svc:${HV_TAG:-latest}
+    ports: !reset []
+    environment:
+      <<: *node
+      DATABASE_URL: postgres://hv:${HV_PG_PASSWORD}@postgres:5432/housevision_site
+      AMQP_URL: *amqp
+  design-svc:
+    image: housevision/design-svc:${HV_TAG:-latest}
+    ports: !reset []
+    environment:
+      <<: *node
+      DATABASE_URL: postgres://hv:${HV_PG_PASSWORD}@postgres:5432/housevision_design
+      MONGO_URL: *mongo
+      AMQP_URL: *amqp
+      REDIS_URL: *redis   # live changes to realtime-gateway (ADR-028)
+  estimation-svc:
+    image: housevision/estimation-svc:${HV_TAG:-latest}
+    ports: !reset []
+    environment:
+      <<: *node
+      DATABASE_URL: postgres://hv:${HV_PG_PASSWORD}@postgres:5432/housevision_estimation
+      AMQP_URL: *amqp
+  collab-svc:
+    image: housevision/collab-svc:${HV_TAG:-latest}
+    ports: !reset []
+    environment:
+      <<: *node
+      DATABASE_URL: postgres://hv:${HV_PG_PASSWORD}@postgres:5432/housevision_collab
+      AMQP_URL: *amqp
+  admin-bff:
+    image: housevision/admin-bff:${HV_TAG:-latest}
+    ports: !reset []
+    environment:
+      <<: *node
+      DATABASE_URL: postgres://hv:${HV_PG_PASSWORD}@postgres:5432/housevision_admin
+      AMQP_URL: *amqp
+  generation-worker:
+    image: housevision/generation-worker:${HV_TAG:-latest}
+    environment:
+      <<: *node
+      AMQP_URL: *amqp
+  api-gateway:
+    image: housevision/api-gateway:${HV_TAG:-latest}
+    ports: !reset []
+    environment:
+      <<: *node
+      REDIS_URL: *redis
+      TRUST_PROXY: "true"
+      CORS_ORIGINS: *base
+  realtime-gateway:
+    image: housevision/realtime-gateway:${HV_TAG:-latest}
+    ports: !reset []
+    environment:
+      <<: *node
+      REDIS_URL: *redis
+      AMQP_URL: *amqp
+  notification-svc:
+    image: housevision/notification-svc:${HV_TAG:-latest}
+    ports: !reset []
+    environment:
+      <<: *node
+      MONGO_URL: *mongo
+      AMQP_URL: *amqp
+      REDIS_URL: *redis
+      SMTP_URL: *smtp
+      APP_BASE_URL: *base
+      UNSUBSCRIBE_SECRET: "${HV_UNSUBSCRIBE_SECRET:?run infra/deploy/gen-secrets.mjs}"
+  billing-svc:
+    image: housevision/billing-svc:${HV_TAG:-latest}
+    ports: !reset []
+    environment:
+      <<: *node
+      DATABASE_URL: postgres://hv:${HV_PG_PASSWORD}@postgres:5432/housevision_billing
+      AMQP_URL: *amqp
+      APP_BASE_URL: *base
+      WEBHOOK_SECRET: "${HV_WEBHOOK_SECRET:?run infra/deploy/gen-secrets.mjs}"
+  ai-svc:
+    image: housevision/ai-svc:${HV_TAG:-latest}
+    ports: !reset []
+    environment:
+      DATABASE_URL: postgres://hv:${HV_PG_PASSWORD}@postgres:5432/housevision_ai
+      AMQP_URL: *amqp
+  export-worker:
+    image: housevision/export-worker:${HV_TAG:-latest}
+    ports: !reset []
+    environment:
+      <<: *node
+      DATABASE_URL: postgres://hv:${HV_PG_PASSWORD}@postgres:5432/housevision_export
+      AMQP_URL: *amqp
+      PUBLIC_BASE_URL: *base
+      LINK_SECRET: "${HV_LINK_SECRET:?run infra/deploy/gen-secrets.mjs}"
+  web:
+    image: housevision/web:${HV_TAG:-latest}
+    ports: !reset []
+
+  # Observability stays on 127.0.0.1 (tunnel to read it); Grafana gets a real password and no anonymous viewers.
+  grafana:
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${HV_GRAFANA_PASSWORD:?run infra/deploy/gen-secrets.mjs}"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+  prometheus:
+    restart: unless-stopped
+  alertmanager:
+    restart: unless-stopped
+
+volumes: { caddydata: {}, caddyconfig: {} }

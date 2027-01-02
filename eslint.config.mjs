@@ -30,7 +30,7 @@ export default tseslint.config(
     rules: { 'react-hooks/rules-of-hooks': 'error', 'react-hooks/exhaustive-deps': 'error' },
   },
   {
-    files: ['**/test/**', '**/eval/**', 'tests/**', 'tools/**', '**/cli/**'],
+    files: ['**/test/**', '**/eval/**', 'tests/**', 'tools/**', '**/cli/**', 'infra/**'],
     rules: { 'no-console': 'off', '@typescript-eslint/no-explicit-any': 'off' },
   },
   {

@@ -10,7 +10,8 @@ Method: code reading, two live probes against the demo stack (ADR-036), the exis
 | Live IDOR probe (`tests/security/idor.mjs`) | 78 operations refused to a stranger, 9 excluded with a reason, 0 findings |
 | Live role-matrix probe (`tests/security/roles.mjs`) | 177 cells (5 roles × 37 actions, ROLES.md Matrix 1 and 2), 0 findings |
 | Fixed in this review | duplicate security headers on API responses; security events could be edited; development secrets accepted in production; no test for JWT algorithm confusion |
-| Open, for deployment | TLS and HSTS, encryption at rest, a secret store, actions pinned by SHA, ASVS L2 walk-through |
+| Closed by the deployment (ADR-039) | TLS and HSTS (Caddy), encryption at rest (provider volumes and AES-256 backups), secret store (generated owner-only env file) |
+| Still open | Actions pinned by SHA, ASVS L2 walk-through |
 | Not built yet | file uploads (soil report, knowledge-base documents), so their checks (NFR-SEC-11) are not yet applicable |
 
 No finding was rated high or critical.
@@ -42,7 +43,7 @@ No finding was rated high or critical.
 - Two-factor secrets: AES-256-GCM, sealed with `TWO_FACTOR_KEY` (ADR-024).
 - Tokens: invitation, share, refresh and reset tokens are stored as SHA-256 hashes.
 - Signatures: HMAC-SHA256 for webhooks, export links and unsubscribe links, all compared with `timingSafeEqual`.
-- Open: TLS, HSTS and encryption at rest (NFR-SEC-01, 02) belong to the deployment.
+- TLS, HSTS and encryption at rest (NFR-SEC-01, 02): provided by the deployment (ADR-039).
 
 **A03 Injection.**
 - Every SQL statement passes user values as `$n` parameters. The few interpolated fragments, the WHERE builders in collab-svc `threads.ts` and estimation-svc `estimates.ts`, interpolate only constant column names.
@@ -63,7 +64,7 @@ No finding was rated high or critical.
 - CORS answers only configured origins.
 - Errors are `application/problem+json` without stack traces.
 - Metrics are served on an internal port, not through the gateway (ADR-034).
-- Open: HSTS at the TLS proxy.
+- HSTS: sent by Caddy, the TLS proxy (ADR-039).
 
 **A06 Vulnerable components.** `npm audit --audit-level=high` and `pip-audit` run in their own CI job (NFR-SEC-12). Current state: F7.
 
@@ -102,16 +103,16 @@ No finding was rated high or critical.
 
 | NFR | Status |
 |---|---|
-| 01 TLS 1.2+, HSTS | Deployment (open) |
-| 02 Encryption at rest | Deployment (open); two-factor secrets already sealed in the application |
-| 03 Secrets manager | Partial: env only, dev values refused in production (F3); a secret store at deployment |
+| 01 TLS 1.2+, HSTS | Met at deployment: Caddy, TLS 1.2/1.3, HSTS for one year, HTTP redirected (ADR-039) |
+| 02 Encryption at rest | Met at deployment: provider-encrypted volumes, AES-256 backups, two-factor secrets sealed in the application (ADR-039) |
+| 03 Secrets manager | Partial: a generated, owner-only env file on the VM with a copy in the team's password manager; dev values refused (F3); a cloud secret manager with Kubernetes (ADR-039) |
 | 04 Password hashing | Met (scrypt) |
 | 05 Short-lived tokens | Met (5 min access, capped at 15; rotating refresh) |
 | 06 Schema validation, parameterized queries | Met |
 | 07 CSP | Met (F1 fixed) |
 | 08 CSRF | Not applicable (no cookies) |
 | 09 Rate limits | Met |
-| 10 Security headers | Met; HSTS at deployment |
+| 10 Security headers | Met; HSTS from Caddy (ADR-039) |
 | 11 Uploads | Not applicable yet: no upload endpoint is built. The gateway body limit is 1 MiB |
 | 12 Dependency scan | Met (CI) |
 | 13 ASVS L2 | Partial: this review covers V2–V5, V7–V9, V13. A walk-through of all chapters is open |

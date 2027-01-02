@@ -39,6 +39,10 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+      # npm test also renders the production compose file and fails on a development secret, an unauthenticated
+      # store URL or a public port (tools/test/deploy.test.mjs). shellcheck is on the runner image.
+      - name: Deploy scripts (ADR-039)
+        run: shellcheck -x -e SC1091 infra/deploy/*.sh
       - uses: actions/setup-python@v5
         with: { python-version: '3.11', cache: pip, cache-dependency-path: services/ai-svc/requirements.lock }
       - name: ai-svc (Python)
