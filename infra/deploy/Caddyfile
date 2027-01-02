@@ -1,0 +1,25 @@
+# TLS in front of the web container (ADR-039, NFR-SEC-01). Caddy gets and renews a Let's Encrypt certificate for
+# HV_DOMAIN by itself, redirects HTTP to HTTPS and speaks TLS 1.2 and 1.3 only (its default). For HV_DOMAIN=localhost
+# it uses its own local authority instead, which is how the stack is tried on a laptop.
+{
+	email {$HV_ACME_EMAIL}
+	# No trusted_proxies: nothing sits in front of Caddy, so it trusts no client's X-Forwarded-For and sends the
+	# connection's own address on. The gateway (TRUST_PROXY=true) then limits by real addresses.
+}
+
+{$HV_DOMAIN} {
+	encode zstd gzip
+	header {
+		# One year, subdomains too. Add `preload` only once the domain is meant to stay HTTPS-only for good.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	# The web container serves the app and proxies /v1 and /realtime (WebSocket) to the gateways.
+	reverse_proxy web:8080 {
+		header_up X-Forwarded-Proto https
+	}
+	log {
+		output stdout
+		format json
+	}
+}
